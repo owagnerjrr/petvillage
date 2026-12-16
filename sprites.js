@@ -22,24 +22,24 @@ if(species==='bird'||species==='bat'){
  if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53');poly([[-5,3],[7,3],[1,12]],'#bd9862')}
  c.restore();if(jump<3){rect(-12,36,5,8,ink);rect(8,36,5,8,ink)}c.restore();return;
 }
-let hip=nap?13:crouch?9:sick?12:0;let body=[.69,.86,1][age]||1;
+let hip=nap?13:crouch?9:sick?12:0;let body=[.84,.93,1][age]||1;
 c.save();c.translate(0,hip);c.scale(body,1);
 if(species==='fox'){poly([[-26,4],[-49,-5],[-67,-31],[-49,-34],[-25,-18],[-16,-3]],fur);poly([[-67,-31],[-49,-34],[-43,-24],[-55,-17]],cream,null)}
 else if(species==='rabbit'||species==='hamster')oval(-33,5,10,10,cream);
 else{c.save();c.translate(-28,0);c.rotate(Math.sin(t/180)*(species==='dog'?.25:.08));poly([[0,8],[-16,4],[-22,-10],[-22,-28],[-14,-28],[-14,-9],[2,-2]],fur);c.restore()}
 const foot=(phase,len,stance,lift)=>phase<stance?[len*stance/2-len*phase,0]:[-len*stance/2+len*stance*(phase-stance)/(1-stance),Math.sin(Math.PI*(phase-stance)/(1-stance))*lift];
 for(const [px,off] of [[-24,.5],[19,.75],[-24,0],[19,.25]]){let len=run?37:28,ph=(distance/len+off)%1,[dx,dy]=walk?foot(ph,len,run?.46:.68,run?10:7):[0,0];if(air){dx=px>0?22:-15;dy=px>0?12:4}if(nap)dy=9;limb(px,14,px+dx*.5,28-dy*.5,px+dx,38-dy);paw(px+dx,39-dy)}
-poly([[-35,0],[-23,-15],[17,-15],[32,0],[30,24],[-30,24],[-36,14]],fur);
+poly([[-35,0],[-23,-15],[17,-15],[32,0],[30,34],[-30,34],[-36,14]],fur);
 if(species==='cat')for(let i=0;i<3;i++)rect(-23+i*9,-12,4,12,stripe);
 if(blanket)poly([[-34,-5],[8,-5],[12,23],[-30,23]],'#8eaccb');
-c.restore();c.save();c.translate(species==='hamster'?8:baby?13:27,(baby?2:-14)+(nap?22:groom?11:crouch?15:sick?17:0)+Math.sin(t/650)*1.2);c.scale(baby?1.017:age===1?1.04:1,baby?1.017:age===1?1.04:1);c.rotate(Math.sin(t/1100)*.035);
+c.restore();c.save();c.translate(species==='hamster'?8:27,(-14)+(nap?22:groom?11:crouch?15:sick?17:0)+Math.sin(t/650)*1.2);c.scale(baby?1.017:age===1?1.04:1,baby?1.017:age===1?1.04:1);c.rotate(Math.sin(t/1100)*.035);
 if(species==='rabbit'){for(const s of [-1,1]){poly([[s*8,-20],[s*12,-65],[s*25,-65],[s*27,-20]],fur);rect(s===1?17:-23,-56,6,28,'#e69c9b')}}
 else if(species==='dog'){poly([[-25,-20],[-42,-36],[-47,-25],[-39,0],[-27,-3]],stripe);poly([[25,-20],[42,-36],[47,-25],[39,0],[27,-3]],stripe)}
 else if(species==='hamster'){oval(-26,-24,12,12,fur);oval(26,-24,12,12,fur);oval(-26,-24,7,7,light);oval(26,-24,7,7,light)}
 else{poly([[-30,-12],[-30,-47],[-9,-32],[9,-32],[30,-47],[30,-12]],fur);poly([[-26,-39],[-14,-30],[-26,-24]],'#d78f92',null);poly([[26,-39],[14,-30],[26,-24]],'#d78f92',null)}
 if(species==='fox'){poly([[-34,-19],[-21,-33],[21,-33],[34,-19],[27,3],[0,27],[-27,3]],fur);poly([[-29,-2],[-13,0],[0,19],[13,0],[29,-2],[0,25]],cream,null)}
 else poly([[-31,-21],[-20,-33],[20,-33],[31,-21],[34,1],[25,15],[-25,15],[-34,1]],fur);
-if(species==='cat')for(let i=-1;i<=1;i++)rect(i*9-2,-32,4,10,stripe);
+if(species==='cat'){for(let i=-1;i<=1;i++)rect(i*9-2,-32,4,10,stripe);poly([[-30,-20],[-20,-29],[20,-29],[30,-20],[30,-16],[-30,-16]],light,null);for(let i=-1;i<=1;i++)rect(i*9-2,-29,4,10,stripe);}
 eye(-21,-19,closed);eye(9,-19,closed);
 if(species!=='fox')poly([[-20,3],[-12,-3],[12,-3],[20,3],[13,12],[-13,12]],cream,null);
 let ny=species==='fox'?13:0;poly([[-4,ny],[4,ny],[0,ny+4]],species==='dog'?ink:'#b77b7b',null);
