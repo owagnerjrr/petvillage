@@ -10,7 +10,7 @@ const eye=(x,y,closed)=>{rect(x,y,12,closed?3:15,'#49382e');if(!closed){rect(x+2
 const walk=pose==='walk'||pose==='run',run=pose==='run',cold=pose==='cold',sick=pose==='sick',nap=pose==='nap',groom=pose==='groom',happy=['purr','love','knead'].includes(pose),crouch=pose==='crouch',air=pose==='jump',reach=pose==='reach',closed=nap||happy||cold||t%3900<140;
 oval(x,y+44,35,5,'#769969');c.save();c.translate(x+(cold?Math.sin(t/32)*1.8:0),y-jump);let size=[.76,.89,1][age]||1;c.scale(dir*size,size);
 if(species==='cat'){
-c.scale(1.22,1.22);c.translate(0,8);
+c.translate(0,44/size-23*1.22);c.scale(1.22,1.22);
 const o='#75482f',coat=fur==='#e6b37a'?'#efa95f':fur,hi=fur==='#e6b37a'?'#ffc77d':fur,mark=fur==='#e6b37a'?'#b77a4c':'#80706b',step=walk?Math.sin(distance/5)*3:0;
 if(cold||sick)c.translate(0,5);
 poly([[-25,5],[-37,-3],[-39,-24],[-33,-24],[-32,-7],[-22,-1]],coat,o);
