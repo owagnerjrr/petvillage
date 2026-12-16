@@ -1,0 +1,26 @@
+import { neon } from '@neondatabase/serverless';
+import { OAuth2Client } from 'google-auth-library';
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ if(!['GET','POST'].includes(req.method))return res.status(405).end();
+ if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
+ let sub;
+ try{const token=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];if(!token)throw Error();sub=(await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({idToken:token,audience:process.env.GOOGLE_CLIENT_ID})).getPayload()?.sub;if(!sub)throw Error()}catch{return res.status(401).json({error:'Sessão inválida'})}
+ const sql=neon(process.env.DATABASE_URL);
+ try{
+ const [me]=await sql`SELECT id FROM players WHERE google_subject=${sub}`;
+ if(!me)return res.status(409).json({error:'Inicialize sua conta'});
+ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+ if(req.method==='POST'){
+ const {action,hostId}=req.body||{};
+ if(action==='leave'){await sql`DELETE FROM visits WHERE visitor_id=${me.id}`;return res.json({ok:true})}
+ if(action!=='join'||!uuid(hostId)||hostId===me.id)return res.status(400).json({error:'Visita inválida'});
+ const rows=await sql`INSERT INTO visits(visitor_id,host_id,expires_at) SELECT ${me.id},${hostId}::uuid,now()+interval '90 seconds' WHERE EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND ((requester=${me.id} AND recipient=${hostId}) OR (recipient=${me.id} AND requester=${hostId}))) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${me.id} AND died_at IS NULL) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${hostId} AND died_at IS NULL) ON CONFLICT(visitor_id) DO UPDATE SET host_id=EXCLUDED.host_id,expires_at=EXCLUDED.expires_at RETURNING host_id`;
+ return res.status(rows.length?200:403).json({ok:!!rows.length});
+ }
+ const [visit]=await sql`SELECT host_id FROM visits WHERE visitor_id=${me.id} AND expires_at>now() AND EXISTS(SELECT 1 FROM friendships f WHERE f.status='accepted' AND ((f.requester=${me.id} AND f.recipient=visits.host_id) OR (f.recipient=${me.id} AND f.requester=visits.host_id)))`;
+ const host=visit?.host_id||me.id;
+ const pets=await sql`SELECT p.id,p.owner_id,p.name,p.species,p.color,p.born_at,p.fed_at,p.watered_at,p.sick_since,p.cold_since,p.blanket FROM pets p WHERE p.died_at IS NULL AND (p.owner_id=${host} OR EXISTS(SELECT 1 FROM visits v JOIN friendships f ON f.status='accepted' AND ((f.requester=v.visitor_id AND f.recipient=v.host_id) OR (f.recipient=v.visitor_id AND f.requester=v.host_id)) WHERE v.visitor_id=p.owner_id AND v.host_id=${host} AND v.expires_at>now()))`;
+ return res.json({hostId:host,pets});
+ }catch{return res.status(500).json({error:'Falha ao acessar jardim'})}
+}
