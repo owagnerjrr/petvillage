@@ -89,7 +89,7 @@ export function start(m, beh, t, ctx = {}) {
   if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
   if (beh !== 'ball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
   if (beh !== 'hunt') m.insect = null;
-  if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit') m.facing = 'side'; }
+  if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit' && beh !== 'lie' && beh !== 'stand') m.facing = 'side'; }
   if (beh === 'walkTo') goTo(m, ctx.to);
   if (beh === 'walk') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 130));
   if (beh === 'explore') goTo(m, N.randomFree(m.scene));
@@ -197,11 +197,11 @@ export function update(m, t, dt, ctx) {
         jump = Math.sin(Math.PI * u) * 10; pose = u < .2 ? 'crouch' : 'jump'; m.facing = 'side';
         if (u >= 1) { m.stage = 2; m.start = t; }
       } else if (m.stage === 2) {                      // ajeita-se e deita
-        pose = e < 500 ? 'sit' : 'lie'; m.facing = 'side';
+        pose = e < 500 ? 'sit' : 'lie'; if (m.onBed) m.facing = 'side';
         if (e > 1300) { m.stage = 3; m.start = t; }
       } else if (m.stage === 3) {                      // dorme 3–5 min sem interrupções
         pose = 'nap';
-        if (e >= m.sleepMs) { m.stage = 4; m.start = t; }
+        if (e >= m.sleepMs) { m.stage = 4; m.start = t; m.facing = 'side'; }
       } else if (m.stage === 4) {                      // acorda: espreguiça e boceja
         pose = e < 2200 ? 'stretch' : 'yawn';
         if (e > 3800) { if (m.onBed) { m.stage = 5; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = 1; } else next(m, t, ctx); }
@@ -291,10 +291,16 @@ export function update(m, t, dt, ctx) {
     }
   }
   // Parado: depois de um instante, vira de lado/de frente em vez de ficar de costas.
-  if (moving(m)) m.stillSince = t; else if (m.facing === 'back' && pose !== 'crouch' && t - (m.stillSince || t) > 600) m.facing = Math.random() < .5 ? 'side' : 'front';
-  if (!moving(m) && !['walk', 'run', 'sit'].includes(pose) && m.facing !== 'back') m.facing = 'side';
+  if (moving(m)) m.stillSince = t; else if (m.facing === 'back' && !['crouch', 'lie', 'nap'].includes(pose) && t - (m.stillSince || t) > 600) m.facing = Math.random() < .5 ? 'side' : 'front';
+  if (!moving(m) && !['walk', 'run', 'sit', 'lie', 'nap', 'stand'].includes(pose) && m.facing !== 'back') m.facing = 'side';
+  // Transição suave entre sentar e deitar (ida e volta).
+  let ease = 1;
+  if (m.beh === 'lie') ease = Math.min(1, e / 650, Math.max(0, (m.hold - e) / 550));
+  if (m.beh === 'nap' && m.stage === 2) ease = Math.max(0, Math.min(1, (e - 500) / 750));
+  if (m.beh === 'shelter' && pose === 'lie') ease = Math.min(1, (e - 2500) / 700);
+  if (m.beh === 'nap' && m.stage === 4 && pose !== 'stretch' && pose !== 'yawn') ease = 0;
   const stuffed = ctx.kind === 'hamster' && m.beh === 'food' && m.stage === 1 ? Math.min(1, (t - m.start) / 1400) : 0;
-  return { pose, jump, sortY, tilt: m.tilt || 0, stuffed };
+  return { pose, jump, sortY, tilt: m.tilt || 0, stuffed, ease };
 }
 
 // ---------- brincadeira com a bolinha ----------
