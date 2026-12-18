@@ -204,7 +204,7 @@ export function props(sceneName, env) {
         if (x < 200 && fed) for (let i = 0; i < 4; i++) rect(x - 6 + i * 3, 329, 2, 2, '#e0a466');
       }
     } },
-    { y: 438, draw: c => { const { rect, oval } = tools(c);
+    { id: 'plant', y: 438, draw: c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
       rect(25, 420, 18, 20, col('#c8764f')); rect(23, 418, 22, 5, col('#a85f3e'));
       for (const [x, y, w, h] of [[30, 398, 4, 22], [24, 404, 8, 4], [36, 402, 9, 4], [20, 410, 8, 3], [38, 410, 9, 3], [32, 392, 3, 8]]) rect(x, y, w, h, col('#5f9a5a'));
