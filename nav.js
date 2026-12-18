@@ -32,6 +32,7 @@ export const SCENES = {
       { id: 'plant', x: 34, y: 438, rx: 12, ry: 5 },
     ],
     bed: { x: 58, y: 334, approach: { x: 112, y: 352 } },
+    wheel: { x: 40, y: 438, r: 33, stand: { x: 86, y: 440 } },     // rodinha do hamster (no lugar do vaso)
     food: { x: 180, y: 334, stand: { x: 180, y: 355 } },
     water: { x: 215, y: 334, stand: { x: 215, y: 355 } },
     napSpots: [],
@@ -192,7 +193,8 @@ export function orient(a) {
   const vx = a.vx || 0, vy = (a.vy || 0) * 1.6, sp = Math.hypot(vx, vy);
   if (sp < 0.008) return;
   if (Math.abs(vx) > 0.004) a.dir = Math.sign(vx);
-  const vertical = Math.abs(vy) > Math.abs(vx) * (a.facing === 'side' ? 1.5 : 0.8);
+  // Diagonais usam a vista de frente/costas; só o movimento quase horizontal fica de lado.
+  const vertical = Math.abs(vy) > Math.abs(vx) * (a.facing === 'side' ? 0.9 : 0.55);
   a.facing = vertical ? (vy > 0 ? 'front' : 'back') : 'side';
 }
 

@@ -6,14 +6,14 @@ import { pawReach, REACH_MS, REACH_CONTACT } from './sprites.js';
 
 const BAGS = {
   cat: ['walk', 'walk', 'walk', 'run', 'hunt', 'ball', 'groom', 'nap', 'sit', 'stretch', 'lie', 'roll', 'yawn', 'scratch', 'explore'],
-  dog: ['walk', 'walk', 'walk', 'run', 'ball', 'ball', 'wag', 'nap', 'sit', 'scratch', 'explore'],
+  dog: ['walk', 'walk', 'walk', 'run', 'ball', 'ball', 'wag', 'nap', 'sit', 'scratch', 'explore', 'sniffwalk', 'stand'],
   fox: ['walk', 'run', 'hunt', 'ball', 'groom', 'sniff', 'nap', 'explore'],
-  rabbit: ['hop', 'hop', 'walk', 'groom', 'nap', 'sit'],
-  hamster: ['walk', 'run', 'groom', 'nap', 'sit', 'explore'],
-  bird: ['walk', 'hop', 'fly', 'peck', 'nap'],
-  bat: ['walk', 'hop', 'fly', 'nap'],
+  rabbit: ['hop', 'hop', 'walk', 'groom', 'nap', 'sit', 'binky', 'stand'],
+  hamster: ['walk', 'dash', 'groom', 'nap', 'sit', 'explore', 'stand', 'stand', 'wheel', 'dash'],
+  bird: ['fly', 'fly', 'fly', 'perch', 'perch', 'hop', 'peck', 'walk', 'nap'],
+  bat: ['fly', 'fly', 'hop', 'walk', 'nap'],
 };
-const HOLD = { sit: [1200, 2600], lie: [3500, 6000], roll: [2800, 2800], yawn: [1600, 1600], stretch: [2200, 2200], scratch: [3000, 3000], groom: [5600, 7000], wag: [3000, 3500], sniff: [2500, 3500], peck: [2500, 3200], purr: [4200, 4200], alert: [1300, 1300] };
+const HOLD = { stand: [2500, 3800], sit: [1200, 2600], lie: [3500, 6000], roll: [2800, 2800], yawn: [1600, 1600], stretch: [2200, 2200], scratch: [3000, 3000], groom: [5600, 7000], wag: [3000, 3500], sniff: [2500, 3500], peck: [2500, 3200], purr: [4200, 4200], alert: [1300, 1300] };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SLEEP = ['nap'];
 
@@ -25,6 +25,7 @@ function bagFor(ctx) {
   if (P.energy < .4) bag.push('nap', 'lie', 'sit');
   if (P.curiosity > .6) bag.push('explore', 'explore', ...(flier ? ['peck'] : ['sniff']));
   if (P.affection > .6) bag.push('seek', 'seek');
+  if (ctx.kind === 'rabbit' && ctx.mood === 'happy') bag.push('binky', 'binky');
   return bag;
 }
 
@@ -57,30 +58,54 @@ const gaitPose = m => Math.hypot(m.vx, m.vy) > .075 ? 'run' : 'walk';
 
 // ---------- escolha do próximo comportamento ----------
 function next(m, t, ctx) {
+  if (m.chain?.length) return start(m, m.chain.shift(), t, ctx);
   if (ctx.scene === 'garden' && ctx.raining && !m.sheltered) return start(m, 'shelter', t, ctx);
-  if (ctx.night && t - (m.wokeAt ?? -1e9) > 180000 && Math.random() < (ctx.personality && ctx.personality.energy < .4 ? .6 : .45)) return start(m, 'nap', t, ctx);
+  const night = ctx.kind === 'bat' ? !ctx.night : ctx.night;   // morcego é noturno
+  if (night && t - (m.wokeAt ?? -1e9) > 180000 && Math.random() < (ctx.personality && ctx.personality.energy < .4 ? .6 : .45)) return start(m, 'nap', t, ctx);
   if (!m.queue.length) m.queue = bagFor(ctx).sort(() => Math.random() - .5);
   let b = m.queue.shift();
   if (b === m.lastBeh && m.queue.length) { m.queue.push(b); b = m.queue.shift(); }
   // Cochilos de 3–5 min só depois de um tempo acordado (de dia, ~10 min; à noite, ~3 min).
-  if (b === 'nap' && t - (m.wokeAt ?? -1e9) < (ctx.night ? 180000 : 900000)) b = 'walk';
+  if (b === 'nap' && t - (m.wokeAt ?? -1e9) < (night ? 180000 : 900000)) b = 'walk';
+  if (b === 'wheel' && ctx.scene !== 'house') b = 'dash';
   if (b === 'hunt' && ctx.scene === 'house') b = 'explore';
   if (b === 'fly' && ctx.age === 0) b = 'hop';
   if ((ctx.sick || ctx.cold) && ['run', 'ball', 'hunt', 'fly', 'hop'].includes(b)) b = Math.random() < .5 ? 'lie' : 'sit';
-  if (ctx.kind === 'bird' || ctx.kind === 'bat') { if (b === 'ball') b = 'hop'; }
+  if (ctx.kind === 'bird' || ctx.kind === 'bat') { if (b === 'ball') b = 'hop'; if ((b === 'walk' || b === 'explore' || b === 'seek') && Math.random() < .6 && ctx.age > 0) b = 'fly'; if (b === 'perch' && ctx.age === 0) b = 'hop'; }
   return start(m, b, t, ctx);
 }
 
+const PERCH = { garden: { x: 84, y: 306, h: 48 }, house: { x: 70, y: 300, h: 85 } };   // morcego: embaixo do galho
+// Poleiros da calopsita: galho da árvore, telhado e entrada da casinha (dentro de casa).
+const BIRD = { garden: { branch: { x: 94, y: 306, h: 57 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 }, branch: { x: 100, y: 300, h: 93 } } };
+
 export function start(m, beh, t, ctx = {}) {
-  if (m.beh === 'nap' && beh !== 'nap') m.wokeAt = t;
+  if (beh === 'nap' && ctx.kind === 'bat') beh = 'roost';
+  if (beh === 'nap' && ctx.kind === 'bird' && ctx.age > 0) { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.hole, nest: true } : { ...BIRD.garden.branch, pose: 'nap' }; }
+  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...(Math.random() < .5 ? BIRD.house.roof : BIRD.house.branch), pose: 'sit' } : { ...BIRD.garden.branch, pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
+  if (beh === 'roost' && ctx.kind === 'bat') m.perch = null;
+  if ((m.beh === 'nap' || m.beh === 'roost') && beh !== 'nap' && beh !== 'roost') m.wokeAt = t;
+  if (m.beh === 'wheel' && beh !== 'wheel' && m.stage > 0) { const W = N.SCENES.house.wheel.stand; m.fx = W.x; m.fy = W.y; }
+  if ((m.beh === 'fly' || m.beh === 'roost') && !['fly', 'roost'].includes(beh) && N.blockedAt(m.scene, m.fx, m.fy)) { const q = N.nearestFree(m.scene, m.fx, m.fy); m.fx = q.x; m.fy = q.y; }   // voo interrompido sobre um obstáculo
+  if (ctx.chain) m.chain = [...ctx.chain]; else if (!m.chain?.length) m.chain = null;
+  m.tilt = 0; m.inWheel = false;
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
+  if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
   if (beh !== 'ball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
   if (beh !== 'hunt') m.insect = null;
-  if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit') m.facing = 'side'; }
+  if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit' && beh !== 'lie' && beh !== 'stand') m.facing = 'side'; }
   if (beh === 'walkTo') goTo(m, ctx.to);
   if (beh === 'walk') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 130));
   if (beh === 'explore') goTo(m, N.randomFree(m.scene));
+  if (beh === 'sniffwalk') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 120));
+  if (beh === 'sprint') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 90));
+  if (beh === 'dash') { m.chain = ['sprint', 'sprint', 'sprint']; beh = m.beh = 'sit'; m.hold = 300; }
+  if (beh === 'binky') { m.reps = Math.random() < .5 ? 2 : 3; }
+  if (beh === 'frolic') { m.chain = ['hop', 'binky', 'hop', 'binky', 'hop']; beh = m.beh = 'binky'; m.reps = 2; }
+  if (beh === 'wheel') goTo(m, N.SCENES.house.wheel.stand);
+  if (m.beh === 'roost' && beh !== 'roost') { m.hidden = false; }
+  if (beh === 'roost') { const P = m.perch || PERCH[m.scene]; m.from = { x: m.fx, y: m.fy }; m.to = { x: P.x, y: P.y }; const P0 = m.perch || PERCH[m.scene]; m.flyMs = Math.max(700, Math.min(2200, (Math.hypot(P0.x - m.fx, P0.y - m.fy) + P0.h) / .13)); m.sleepMs = m.perchMs || rnd(180000, 300000); m.perchMs = 0; m.hidden = false; }
   if (beh === 'seek') { const b = N.SCENES[m.scene].bounds; goTo(m, N.nearestFree(m.scene, rnd(120, 190), b.y1 - rnd(4, 14))); }
   if (beh === 'run') { let p; for (let k = 0; k < 6; k++) { p = N.randomFree(m.scene); if (Math.hypot(p.x - m.fx, p.y - m.fy) > 90) break; } goTo(m, p); }
   if (beh === 'hop') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 110));
@@ -92,7 +117,7 @@ export function start(m, beh, t, ctx = {}) {
     else { const spots = [...S.napSpots].sort((a, b) => Math.hypot(a.x - m.fx, a.y - m.fy) - Math.hypot(b.x - m.fx, b.y - m.fy)); goTo(m, spots[Math.random() < .7 ? 0 : 1]); }
   }
   if (beh === 'shelter') goTo(m, N.SCENES.garden.shelter);
-  if (beh === 'fly') { const to = N.randomFree(m.scene); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyMs = Math.max(1600, Math.hypot(to.x - m.fx, to.y - m.fy) / .07); }
+  if (beh === 'fly') { const to = N.randomFree(m.scene); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyH = rnd(55, 110); m.flyMs = Math.max(1800, Math.hypot(to.x - m.fx, to.y - m.fy) / .065); if (ctx.kind === 'bird' && !m.chain?.length && Math.random() < .4) m.chain = ['fly']; }
   if (beh === 'hunt') {
     const p = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 120);
     m.insect = { x: p.x, y: p.y, h: rnd(14, 26), born: t, flee: 0 };
@@ -102,7 +127,7 @@ export function start(m, beh, t, ctx = {}) {
     const bx = Math.max(N.ballBounds(m.scene).x0 + 4, Math.min(N.ballBounds(m.scene).x1 - 4, m.fx + side * 70 * d));
     const ball = m.toy && t < m.toyUntil ? { ...m.toy, vx: 0, vy: 0, z: 0, vz: 0 } : { x: bx, y: m.fy, z: 0, vx: 0, vy: 0, vz: 0, spin: 0 }; m.toy = null;
     if (N.blockedAt(m.scene, ball.x, ball.y, { rx: 8, ry: 4 })) { const q = N.nearestFree(m.scene, ball.x, ball.y); ball.x = q.x; ball.y = q.y; }
-    m.ball = ball; m.hits = 0; m.maxHits = ctx.fromPlayer ? 15 : Math.round(rnd(8, 15)); m.retarget = 0; m.pounced = false;
+    m.ball = ball; m.throwAt = 0; m.hits = 0; m.maxHits = ctx.fromPlayer ? 15 : Math.round(rnd(8, 15)); m.retarget = 0; m.pounced = false;
   }
   if (['food', 'water', 'medicine'].includes(beh)) {
     const S = N.SCENES[m.scene];
@@ -114,12 +139,15 @@ export function start(m, beh, t, ctx = {}) {
 
 // Interações do jogador.
 export function trigger(m, action, t, ctx) {
-  if (action === 'love') { m.wasAsleep = m.beh === 'nap'; return start(m, 'purr', t, ctx); }
-  if (action === 'play') return start(m, ctx.kind === 'bird' || ctx.kind === 'bat' ? 'hop' : 'ball', t, { ...ctx, fromPlayer: true });
+  if (action === 'love') {
+    if (m.beh === 'roost' && m.stage < 2) { m.stage = 2; m.start = t; m.afterLand = 'purr'; m.from = { x: m.fx, y: m.fy }; m.to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 60); return m; }
+    m.wasAsleep = m.beh === 'nap'; return start(m, 'purr', t, ctx);
+  }
+  if (action === 'play') return start(m, ctx.kind === 'bird' || ctx.kind === 'bat' ? 'hop' : ctx.kind === 'rabbit' ? 'frolic' : 'ball', t, { ...ctx, fromPlayer: true });
   if (['food', 'water', 'medicine'].includes(action)) { if (m.onBed) leaveBed(m); return start(m, action, t, ctx); }
 }
 function leaveBed(m) { const a = N.SCENES.house.bed.approach; m.fx = a.x; m.fy = a.y; m.onBed = false; }
-export const isAsleep = m => m.beh === 'nap' && m.stage === 3;
+export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1 && (!m.perch || m.perch.pose === 'nap' || m.perch.nest));
 
 // ---------- atualização por quadro ----------
 // Retorna o que desenhar: pose, salto, objetos extras (bola, inseto, tigela).
@@ -130,11 +158,12 @@ export function update(m, t, dt, ctx) {
   const e = t - m.start;
   let pose = 'sit', jump = 0, sortY = m.fy;
   switch (m.beh) {
-    case 'walk': case 'explore': case 'run': case 'walkTo': case 'shelter': case 'seek': {
+    case 'walk': case 'explore': case 'run': case 'walkTo': case 'shelter': case 'seek': case 'sniffwalk': case 'sprint': {
       if (m.stage === 0) {
-        const sp = m.beh === 'run' ? .1 : m.beh === 'explore' ? .055 : .05;
+        const sp = m.beh === 'sprint' ? .15 : m.beh === 'run' ? .1 : m.beh === 'explore' ? .055 : m.beh === 'sniffwalk' ? .03 : .05;
         pose = gaitPose(m);
-        if (move(m, dt, sp, ctx)) { m.stage = 1; m.start = t; m.hold = m.beh === 'shelter' ? 1e9 : m.beh === 'seek' ? rnd(3500, 5500) : rnd(500, 1500); if (m.beh === 'shelter') m.sheltered = true; if (m.beh === 'seek') m.facing = 'front'; }
+        if (m.beh === 'sniffwalk' && moving(m)) { m.tilt = .14 * m.dir; }
+        if (move(m, dt, sp, ctx)) { m.tilt = 0; m.stage = 1; m.start = t; m.hold = m.beh === 'shelter' ? 1e9 : m.beh === 'seek' ? rnd(3500, 5500) : m.beh === 'sprint' ? rnd(300, 600) : rnd(500, 1500); if (m.beh === 'shelter') m.sheltered = true; if (m.beh === 'seek') m.facing = 'front'; }
         if (!moving(m) && m.stage === 0) pose = 'sit';
       } else {
         pose = m.beh === 'shelter' && e > 2500 ? 'lie' : 'sit';
@@ -156,7 +185,7 @@ export function update(m, t, dt, ctx) {
       const u = Math.min(1, e / m.flyMs), k = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
       const px = m.fx; m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
       if (Math.abs(m.fx - px) > .01) m.dir = Math.sign(m.fx - px);
-      jump = Math.sin(Math.PI * u) * 80 + (u > .05 && u < .95 ? 6 : 0); pose = 'jump'; m.facing = 'side';
+      jump = Math.sin(Math.PI * u) * (m.flyH || 80) + Math.sin(u * Math.PI * 3) * 8 + (u > .05 && u < .95 ? 6 : 0); pose = 'jump'; m.facing = 'side';
       if (u >= 1) next(m, t, ctx);
       break;
     }
@@ -174,11 +203,11 @@ export function update(m, t, dt, ctx) {
         jump = Math.sin(Math.PI * u) * 10; pose = u < .2 ? 'crouch' : 'jump'; m.facing = 'side';
         if (u >= 1) { m.stage = 2; m.start = t; }
       } else if (m.stage === 2) {                      // ajeita-se e deita
-        pose = e < 500 ? 'sit' : 'lie'; m.facing = 'side';
+        pose = e < 500 ? 'sit' : 'lie'; if (m.onBed) m.facing = 'side';
         if (e > 1300) { m.stage = 3; m.start = t; }
       } else if (m.stage === 3) {                      // dorme 3–5 min sem interrupções
         pose = 'nap';
-        if (e >= m.sleepMs) { m.stage = 4; m.start = t; }
+        if (e >= m.sleepMs) { m.stage = 4; m.start = t; m.facing = 'side'; }
       } else if (m.stage === 4) {                      // acorda: espreguiça e boceja
         pose = e < 2200 ? 'stretch' : 'yawn';
         if (e > 3800) { if (m.onBed) { m.stage = 5; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = 1; } else next(m, t, ctx); }
@@ -201,19 +230,57 @@ export function update(m, t, dt, ctx) {
         pose = 'crouch'; m.dir = side;
         if (e > 1100) { m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; const land = N.nearestFree(m.scene, ins.x - side * 10, ins.y); m.to = N.lineFree(m.scene, m.from, land) ? land : m.from; m.caught = Math.random() < .35; }
       } else if (m.stage === 2) {                      // salto
-        const u = Math.min(1, e / 700);
+        const fox = ctx.kind === 'fox', u = Math.min(1, e / (fox ? 950 : 700));
         m.fx = m.from.x + (m.to.x - m.from.x) * u; m.fy = m.from.y + (m.to.y - m.from.y) * u;
-        jump = 4 * 44 * u * (1 - u); pose = 'jump';
+        jump = 4 * (fox ? 78 : 44) * u * (1 - u); pose = 'jump';
+        if (fox) m.tilt = u > .5 ? side * 1.35 * Math.min(1, (u - .5) / .4) : -side * .25 * Math.sin(Math.PI * u / .5);   // mergulho de focinho
         if (!m.caught) ins.flee = Math.max(ins.flee, u);
         if (u >= 1) { m.stage = 3; m.start = t; if (m.caught) m.insect = null; }
       } else {
         pose = m.caught ? 'love' : 'sit';
+        if (ctx.kind === 'fox') { const k = Math.max(0, 1 - Math.max(0, e - 550) / 300); m.tilt = side * 1.35 * k; if (k > .2) pose = 'crouch'; }
         if (m.insect) m.insect.flee = Math.min(1, m.insect.flee + dt / 900);
         if (e > 1600) next(m, t, ctx);
       }
       break;
     }
-    case 'ball': pose = updateBall(m, t, dt, ctx, e); jump = m.jump || 0; break;
+    case 'ball': pose = ctx.kind === 'dog' ? updateFetch(m, t, dt, ctx, e) : updateBall(m, t, dt, ctx, e); jump = m.jump || 0; break;
+    case 'binky': {                                    // pulinho de alegria do coelho, com giro no ar
+      const cyc = 1000, k = Math.floor(e / cyc), u = (e % cyc) / cyc;
+      if (k >= m.reps) { m.tilt = 0; next(m, t, ctx); break; }
+      if (u < .2 || u > .78) { pose = 'crouch'; m.tilt = 0; }
+      else { const v = (u - .2) / .58; jump = Math.sin(Math.PI * v) * 40; pose = 'jump'; m.tilt = Math.sin(Math.PI * 2 * v) * .45; if (v > .5 && !m.flipped) { m.dir = -m.dir; m.flipped = true; } }
+      if (u < .2) m.flipped = false;
+      m.facing = 'side';
+      break;
+    }
+    case 'wheel': {                                    // hamster correndo na rodinha
+      const W = N.SCENES.house.wheel;
+      if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .06, ctx)) { m.stage = 1; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = -1; m.facing = 'side'; } }
+      else if (m.stage === 1) { const u = Math.min(1, e / 420); m.fx = m.from.x + (W.x - m.from.x) * u; m.fy = m.from.y + (W.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 10; pose = 'jump'; if (u >= 1) { m.stage = 2; m.start = t; m.wheelMs = rnd(6000, 9000); } }
+      else if (m.stage === 2) { pose = 'run'; m.facing = 'side'; m.dir = -1; m.dist += .15 * dt; m.wheelSpin = (m.wheelSpin || 0) + .009 * dt; jump = 7 / N.depthAt(m.scene, W.y); /* pés no fundo da roda */ if (e > m.wheelMs) { m.stage = 3; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = 1; } }
+      else { const u = Math.min(1, e / 420); m.fx = m.from.x + (W.stand.x - m.from.x) * u; m.fy = m.from.y + (W.stand.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 10; pose = 'jump'; if (u >= 1) next(m, t, ctx); }
+      if (m.stage >= 1) sortY = W.y + .5;
+      m.inWheel = m.stage === 2;
+      break;
+    }
+    case 'roost': {                                    // morcego pendurado; calopsita no poleiro ou na casinha
+      sortY = (m.perch || PERCH[m.scene]).y + .6;
+      const P = m.perch || PERCH[m.scene], d = N.depthAt(m.scene, P.y), restPose = P.nest ? 'sit' : P.pose || 'hang';
+      if (m.stage === 0) {
+        const u = Math.min(1, e / m.flyMs), k = u * u * (3 - 2 * u);
+        m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
+        jump = (P.h / d) * k + Math.sin(Math.PI * u) * 20; pose = 'jump'; m.dir = Math.sign(m.to.x - m.from.x) || m.dir; m.facing = 'side';
+        if (u >= 1) { m.stage = 1; m.start = t; m.facing = 'side'; }
+      } else if (m.stage === 1) { jump = P.h / d; pose = restPose; m.hidden = !!P.nest && e > 500; if (P.nest && e < 500) pose = 'jump'; if (e >= m.sleepMs) { m.hidden = false; m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; m.to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 80); } }
+      else {
+        const u = Math.min(1, e / 1500), k = u * u * (3 - 2 * u);
+        m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
+        jump = (P.h / d) * (1 - k) + Math.sin(Math.PI * u) * 18; pose = 'jump'; m.hidden = false;
+        if (u >= 1) { m.perch = null; const a = m.afterLand; m.afterLand = null; m.wokeAt = t; if (a) start(m, a, t, ctx); else next(m, t, ctx); }
+      }
+      break;
+    }
     case 'food': case 'water': case 'medicine': {
       if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .05, ctx)) { m.stage = 1; m.start = t; m.facing = 'back'; } }
       else { pose = 'crouch'; if (m.scene !== 'house' || m.beh === 'medicine') m.facing = 'side'; if (t - m.start > 3500) { m.facing = 'side'; next(m, t, ctx); } }
@@ -232,9 +299,16 @@ export function update(m, t, dt, ctx) {
     }
   }
   // Parado: depois de um instante, vira de lado/de frente em vez de ficar de costas.
-  if (moving(m)) m.stillSince = t; else if (m.facing === 'back' && pose !== 'crouch' && t - (m.stillSince || t) > 600) m.facing = Math.random() < .5 ? 'side' : 'front';
-  if (!moving(m) && !['walk', 'run', 'sit'].includes(pose) && m.facing !== 'back') m.facing = 'side';
-  return { pose, jump, sortY };
+  if (moving(m)) m.stillSince = t; else if (m.facing === 'back' && !['crouch', 'lie', 'nap'].includes(pose) && t - (m.stillSince || t) > 600) m.facing = Math.random() < .5 ? 'side' : 'front';
+  if (!moving(m) && !['walk', 'run', 'sit', 'lie', 'nap', 'stand'].includes(pose) && m.facing !== 'back') m.facing = 'side';
+  // Transição suave entre sentar e deitar (ida e volta).
+  let ease = 1;
+  if (m.beh === 'lie') ease = Math.min(1, e / 650, Math.max(0, (m.hold - e) / 550));
+  if (m.beh === 'nap' && m.stage === 2) ease = Math.max(0, Math.min(1, (e - 500) / 750));
+  if (m.beh === 'shelter' && pose === 'lie') ease = Math.min(1, (e - 2500) / 700);
+  if (m.beh === 'nap' && m.stage === 4 && pose !== 'stretch' && pose !== 'yawn') ease = 0;
+  const stuffed = ctx.kind === 'hamster' && m.beh === 'food' && m.stage === 1 ? Math.min(1, (t - m.start) / 1400) : 0;
+  return { pose, jump, sortY, tilt: m.tilt || 0, stuffed, ease };
 }
 
 // ---------- brincadeira com a bolinha ----------
@@ -297,4 +371,54 @@ function updateBall(m, t, dt, ctx, e) {
   m.dir = Math.sign(b.x - m.fx) || m.dir; m.facing = 'side';
   if (e > 2600 && speed < .01) { start(m, 'purr', t, ctx); m.hold = 2200; return 'purr'; }
   return e > 900 ? 'sit' : 'crouch';
+}
+
+// ---------- cachorro: buscar a bolinha ----------
+function mouthOffset(m, ctx) {
+  const d = N.depthAt(m.scene, m.fy), s = ([.76, .89, 1][ctx.age] || 1);
+  return { dx: m.facing === 'side' ? m.dir * 30 * s * d : 0, z: (m.facing === 'back' ? 30 : 34) * s };
+}
+function throwBall(m, ctx) {
+  const B = N.ballBounds(m.scene), b = m.ball;
+  if (!b.thrown) { b.x = rnd(120, 200); b.y = B.y1 - 3; b.z = 24; }
+  const tx = rnd(B.x0 + 20, B.x1 - 20), ty = rnd(B.y0 + 5, B.y0 + (B.y1 - B.y0) * .55), dx = tx - b.x, dy = ty - b.y, l = Math.hypot(dx, dy) || 1, sp = rnd(.2, .3);
+  b.vx = dx / l * sp; b.vy = dy / l * sp * .8; b.vz = rnd(.18, .26); b.thrown = true;
+}
+function updateFetch(m, t, dt, ctx, e) {
+  const b = m.ball;
+  if (m.stage === 0) {                                  // "você" joga a bolinha
+    if (!m.throwAt) { m.throwAt = t + 500; m.facing = 'front'; }
+    if (t >= m.throwAt) { throwBall(m, ctx); m.throwAt = 0; m.stage = 4; m.start = t; m.path = []; }
+    N.stepBall(m.scene, b, dt);
+    return 'sit';
+  }
+  if (m.stage === 4) {                                  // corre atrás
+    N.stepBall(m.scene, b, dt);
+    const s = ([.76, .89, 1][ctx.age] || 1), d = N.depthAt(m.scene, b.y), side = Math.sign(m.fx - b.x) || 1;
+    const target = N.nearestFree(m.scene, b.x + side * 30 * s * d, b.y);
+    if (t - (m.retarget || 0) > 250 || !m.path.length) { goTo(m, target); m.retarget = t; }
+    move(m, dt, .13, ctx);
+    if (Math.hypot(m.fx - target.x, m.fy - target.y) < 8 && Math.hypot(b.vx, b.vy) < .06 && b.z < 3) { m.stage = 5; m.start = t; m.dir = -side; m.facing = 'side'; m.vx = m.vy = 0; }
+    if (e > 12000) { m.stage = 5; m.start = t; }
+    return moving(m) ? gaitPose(m) : 'sit';
+  }
+  if (m.stage === 5) {                                  // abaixa e pega com a boca
+    const o = mouthOffset(m, ctx), u = Math.min(1, e / 380);
+    b.vx = b.vy = 0; b.x += (m.fx + o.dx - b.x) * u; b.y = m.fy + .6; b.z = o.z * Math.max(0, (u - .6) / .4);
+    if (u >= 1) { m.stage = 6; m.start = t; const B = N.SCENES[m.scene].bounds; goTo(m, N.nearestFree(m.scene, rnd(130, 190), B.y1 - 6)); }
+    return 'crouch';
+  }
+  if (m.stage === 6) {                                  // traz de volta até você
+    const done = move(m, dt, .09, ctx), o = mouthOffset(m, ctx);
+    b.x = m.fx + o.dx; b.y = m.fy + (m.facing === 'back' ? -.6 : .6); b.z = o.z;
+    if (done) { m.stage = 7; m.start = t; m.facing = 'front'; m.hits++; }
+    return moving(m) ? gaitPose(m) : 'sit';
+  }
+  if (m.stage === 7) {                                  // solta na sua frente e espera abanando
+    const u = Math.min(1, e / 300), B = N.ballBounds(m.scene);
+    b.x = m.fx; b.y = Math.min(B.y1, m.fy + 4); b.z = 34 * (1 - u) * ([.76, .89, 1][ctx.age] || 1);
+    if (e > 1300) { if (m.hits >= Math.min(m.maxHits, 6)) { start(m, 'purr', t, ctx); m.hold = 2200; return 'purr'; } m.stage = 0; m.start = t; }
+    return 'sit';
+  }
+  return 'sit';
 }

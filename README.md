@@ -11,12 +11,20 @@ Jogo mobile-first de bichinho virtual (HTML + Canvas 2D + módulos JS), hospedad
 - Sono de 3–5 min na cama (dentro de casa) ou em locais de descanso, com espreguiçar e bocejar ao acordar.
 - Céu com amanhecer/dia/entardecer/noite, sol, lua, estrelas, vaga-lumes; clima real via Open-Meteo (chuva, garoa, tempestade, neve, neblina, nublado).
 
+## Novidades
+- Sons sintetizados no navegador (vozes dos 7 animais, ronronar, interface, chuva, grilos, passarinhos e música), com botões de Som e Música no menu.
+- Doença salva no servidor (`/api/status`): todos os aparelhos veem o mesmo estado; remédio nunca causa morte.
+- Loja (`/api/shop`): laço, chapéu, cachecol, coroa, novelo, cama luxo, canteiro de flores e petisco. A tabela `inventory` é criada automaticamente (veja `db/002_inventory.sql`).
+- Tela de amigos com cartões e retrato de cada animal; tutorial na primeira vez; lembretes (com o jogo aberto em segundo plano).
+- Estações do ano (hemisfério da localização, sul por padrão), passarinhos ao longe, flores ao vento, folhas e pétalas caindo.
+
 ## Arquivos
 - `index.html` — interface, cuidados, necessidades, laço de desenho.
 - `sprites.js` — desenho das espécies e poses (inclui vistas de frente/costas).
 - `brain.js` — comportamentos e rotina do animal.
 - `nav.js` — obstáculos, pathfinding, física da bolinha.
-- `scene.js` — cenários, céu, clima e iluminação (com cache de camadas).
+- `scene.js` — cenários, céu, clima, estações e iluminação (com cache de camadas).
+- `audio.js` — sons sintetizados (Web Audio).
 - `social.js`, `api/*`, `db/schema.sql` — login, persistência e multiplayer.
 
 Não publicar credenciais neste repositório.
