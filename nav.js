@@ -1,0 +1,256 @@
+// Pet Village — navegação, colisões e física da bolinha.
+// Todas as coordenadas estão no espaço do canvas (320×568) e se referem ao
+// ponto dos pés do animal (o centro da sombra), não ao topo do sprite.
+
+export const W = 320, H = 568;
+const CELL = 6, GW = Math.ceil(W / CELL), GH = Math.ceil(H / CELL);
+
+// Escala de profundidade: objetos mais ao fundo (y menor) ficam menores.
+export function depthAt(scene, fy) {
+  if (scene === 'house') return 0.9 + (fy - 300) / 150 * 0.12;
+  return 0.68 + (fy - 289) / 145 * 0.38;
+}
+
+// Área caminhável e obstáculos de cada cenário (elipses no chão).
+// `bed` é especial: bloqueia a passagem, mas o animal pode subir nela para dormir.
+export const SCENES = {
+  garden: {
+    bounds: { x0: 46, x1: 246, y0: 292, y1: 446 },
+    obstacles: [
+      { id: 'tree', x: 52, y: 301, rx: 11, ry: 5 },
+      { id: 'bush', x: 222, y: 330, rx: 20, ry: 7 },
+      { id: 'rocks', x: 102, y: 426, rx: 14, ry: 6 },
+    ],
+    shelter: { x: 74, y: 318 },     // sob a copa da árvore, para a chuva
+    napSpots: [{ x: 84, y: 318 }, { x: 160, y: 360 }, { x: 190, y: 404 }],
+  },
+  house: {
+    bounds: { x0: 40, x1: 240, y0: 302, y1: 446 },
+    obstacles: [
+      { id: 'bed', x: 58, y: 334, rx: 42, ry: 15 },
+      { id: 'bowls', x: 197, y: 334, rx: 30, ry: 5 },
+      { id: 'plant', x: 34, y: 438, rx: 12, ry: 5 },
+    ],
+    bed: { x: 58, y: 334, approach: { x: 112, y: 352 } },
+    food: { x: 180, y: 334, stand: { x: 180, y: 355 } },
+    water: { x: 215, y: 334, stand: { x: 215, y: 355 } },
+    napSpots: [],
+  },
+};
+
+// Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
+const BODY_RX = 22, BODY_RY = 7;
+const grids = {};
+
+function inside(o, x, y, rx, ry) {
+  const dx = (x - o.x) / (o.rx + rx), dy = (y - o.y) / (o.ry + ry);
+  return dx * dx + dy * dy < 1;
+}
+
+export function blockedAt(sceneName, x, y, opt = {}) {
+  const s = SCENES[sceneName], b = s.bounds, rx = opt.rx ?? BODY_RX, ry = opt.ry ?? BODY_RY;
+  if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return true;
+  for (const o of s.obstacles) if (o.id !== opt.ignore && inside(o, x, y, rx, ry)) return true;
+  return false;
+}
+
+function grid(sceneName) {
+  if (grids[sceneName]) return grids[sceneName];
+  const g = new Uint8Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++)
+    g[j * GW + i] = blockedAt(sceneName, i * CELL + CELL / 2, j * CELL + CELL / 2, { rx: BODY_RX + 4, ry: BODY_RY + 2 }) ? 1 : 0;
+  return (grids[sceneName] = g);
+}
+
+const cellOf = (x, y) => [Math.max(0, Math.min(GW - 1, Math.floor(x / CELL))), Math.max(0, Math.min(GH - 1, Math.floor(y / CELL)))];
+function freeCell(g, p) {
+  const [ci, cj] = cellOf(p.x, p.y);
+  if (free(g, ci, cj)) return [ci, cj];
+  for (let r = 1; r < 20; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++)
+    if (free(g, i, j)) return [i, j];
+  return [ci, cj];
+}
+const free = (g, i, j) => i >= 0 && j >= 0 && i < GW && j < GH && !g[j * GW + i];
+
+// Ponto livre mais próximo (busca em espiral na grade).
+export function nearestFree(sceneName, x, y) {
+  if (!blockedAt(sceneName, x, y)) return { x, y };
+  const g = grid(sceneName), [ci, cj] = cellOf(x, y);
+  for (let r = 1; r < 40; r++) {
+    let best = null, bd = Infinity;
+    for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !free(g, i, j)) continue;
+      const px = i * CELL + CELL / 2, py = j * CELL + CELL / 2, d = (px - x) ** 2 + (py - y) ** 2;
+      if (d < bd) { bd = d; best = { x: px, y: py }; }
+    }
+    if (best) return best;
+  }
+  const b = SCENES[sceneName].bounds;
+  return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+}
+
+export function randomFree(sceneName, near, radius = 120) {
+  const b = SCENES[sceneName].bounds;
+  for (let k = 0; k < 30; k++) {
+    let x = b.x0 + Math.random() * (b.x1 - b.x0), y = b.y0 + Math.random() * (b.y1 - b.y0);
+    if (near) {
+      const a = Math.random() * Math.PI * 2, r = radius * (0.35 + Math.random() * 0.65);
+      x = near.x + Math.cos(a) * r; y = near.y + Math.sin(a) * r * 0.55;
+    }
+    if (!blockedAt(sceneName, x, y)) return { x, y };
+  }
+  return nearestFree(sceneName, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
+}
+
+export function lineFree(sceneName, a, b, opt) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 3);
+  for (let k = 1; k <= n; k++) {
+    const u = k / n;
+    if (blockedAt(sceneName, a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, opt)) return false;
+  }
+  return true;
+}
+
+// A* em 8 direções sem cortar cantos, seguido de suavização por linha de visão.
+export function findPath(sceneName, from, to) {
+  const g = grid(sceneName);
+  const goal = nearestFree(sceneName, to.x, to.y);
+  if (lineFree(sceneName, from, goal)) return [goal];
+  const start = blockedAt(sceneName, from.x, from.y) ? nearestFree(sceneName, from.x, from.y) : from;
+  const [si, sj] = freeCell(g, start), [gi, gj] = freeCell(g, goal);
+  const N = GW * GH, gs = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const open = [[0, si, sj]], h = (i, j) => { const dx = Math.abs(i - gi), dy = Math.abs(j - gj); return dx + dy - 0.586 * Math.min(dx, dy); };
+  gs[sj * GW + si] = 0;
+  let found = false, guard = 0;
+  while (open.length && guard++ < 6000) {
+    let bi = 0; for (let k = 1; k < open.length; k++) if (open[k][0] < open[bi][0]) bi = k;
+    const [, i, j] = open.splice(bi, 1)[0], id = j * GW + i;
+    if (closed[id]) continue; closed[id] = 1;
+    if (i === gi && j === gj) { found = true; break; }
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      const ni = i + di, nj = j + dj;
+      if (!free(g, ni, nj) || (di && dj && (!free(g, i + di, j) || !free(g, i, j + dj)))) continue;
+      const nid = nj * GW + ni, cost = gs[id] + (di && dj ? 1.414 : 1);
+      if (cost < gs[nid]) { gs[nid] = cost; came[nid] = id; open.push([cost + h(ni, nj), ni, nj]); }
+    }
+  }
+  if (!found) return [];
+  const cells = [];
+  for (let id = gj * GW + gi; id !== -1 && id !== sj * GW + si; id = came[id])
+    cells.push({ x: (id % GW) * CELL + CELL / 2, y: Math.floor(id / GW) * CELL + CELL / 2 });
+  cells.reverse(); cells[cells.length - 1] = goal;
+  const out = []; let cur = from;
+  for (let k = 0; k < cells.length;) {
+    let far = k;
+    for (let q = cells.length - 1; q > k; q--) if (lineFree(sceneName, cur, cells[q])) { far = q; break; }
+    out.push(cells[far]); cur = cells[far]; k = far + 1;
+  }
+  return out;
+}
+
+// Movimento com aceleração e desaceleração ao seguir um caminho.
+// agent: {fx, fy, vx, vy, path, dir, facing}
+export function follow(sceneName, a, dt, maxSpeed, accel = 0.0004) {
+  if (!a.path?.length) { brake(a, dt, accel); return true; }
+  const wp = a.path[0], dx = wp.x - a.fx, dy = wp.y - a.fy, d = Math.hypot(dx, dy), last = a.path.length === 1;
+  if (d < (last ? 1.2 : 6)) { a.path.shift(); if (!a.path.length) { a.vx = a.vy = 0; return true; } return follow(sceneName, a, 0, maxSpeed, accel); }
+  let remain = d; for (let k = 1; k < a.path.length; k++) remain += Math.hypot(a.path[k].x - a.path[k - 1].x, a.path[k].y - a.path[k - 1].y);
+  const want = Math.min(maxSpeed, Math.sqrt(2 * accel * 1.6 * remain) + 0.01);
+  let sp = Math.hypot(a.vx, a.vy);
+  sp = sp < want ? Math.min(want, sp + accel * dt) : Math.max(want, sp - accel * 2 * dt);
+  // Gira suavemente em direção ao próximo ponto (sem trocar de direção instantaneamente).
+  const cur = Math.atan2(a.vy, a.vx), tgt = Math.atan2(dy, dx);
+  let diff = ((tgt - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  const turn = Math.min(1, dt / 90), ang = Math.hypot(a.vx, a.vy) < 0.01 || d < 18 ? tgt : cur + diff * turn;
+  let step = Math.min(sp * dt, d);
+  let nx = a.fx + Math.cos(ang) * step, ny = a.fy + Math.sin(ang) * step;
+  if (blockedAt(sceneName, nx, ny)) { nx = a.fx + dx / d * step; ny = a.fy + dy / d * step; }
+  if (blockedAt(sceneName, nx, ny) && !blockedAt(sceneName, a.fx, a.fy)) {
+    // Desliza ao longo do obstáculo em vez de parar encostado nele.
+    const sx = a.fx + Math.sign(dx) * Math.min(step, Math.abs(dx)), sy = a.fy + Math.sign(dy) * Math.min(step, Math.abs(dy));
+    if (Math.abs(dx) > 0.5 && !blockedAt(sceneName, sx, a.fy)) { nx = sx; ny = a.fy; }
+    else if (Math.abs(dy) > 0.5 && !blockedAt(sceneName, a.fx, sy)) { nx = a.fx; ny = sy; }
+    else { a.vx = a.vy = 0; a.stuck = (a.stuck || 0) + dt; return false; }
+  }
+  const moved = Math.hypot(nx - a.fx, ny - a.fy);
+  a.vx = dt ? (nx - a.fx) / dt : a.vx; a.vy = dt ? (ny - a.fy) / dt : a.vy;
+  a.fx = nx; a.fy = ny; a.dist = (a.dist || 0) + moved; a.stuck = 0;
+  orient(a);
+  return false;
+}
+
+function brake(a, dt, accel) {
+  const sp = Math.hypot(a.vx || 0, a.vy || 0);
+  if (sp < 0.002) { a.vx = a.vy = 0; return; }
+  const k = Math.max(0, sp - accel * 2 * dt) / sp;
+  a.vx *= k; a.vy *= k;
+}
+
+// Escolhe a vista (lado, frente ou costas) a partir da velocidade, com histerese.
+export function orient(a) {
+  const vx = a.vx || 0, vy = (a.vy || 0) * 1.6, sp = Math.hypot(vx, vy);
+  if (sp < 0.008) return;
+  if (Math.abs(vx) > 0.004) a.dir = Math.sign(vx);
+  const vertical = Math.abs(vy) > Math.abs(vx) * (a.facing === 'side' ? 1.5 : 0.8);
+  a.facing = vertical ? (vy > 0 ? 'front' : 'back') : 'side';
+}
+
+// ---------- Bolinha ----------
+export const BALL_R = 7;
+const BALL_OPT = { rx: BALL_R, ry: 3 };
+
+export function ballBounds(sceneName) {
+  const b = SCENES[sceneName].bounds;
+  return { x0: b.x0 - 6, x1: b.x1 + 6, y0: b.y0 - 2, y1: b.y1 + 2 };
+}
+
+function ballBlocked(sceneName, x, y) {
+  const b = ballBounds(sceneName);
+  if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) return 'wall';
+  for (const o of SCENES[sceneName].obstacles) if (inside(o, x, y, BALL_OPT.rx, BALL_OPT.ry)) return o;
+  return null;
+}
+
+// Integra a bola: atrito de rolamento, quicadas e rebote em paredes e obstáculos.
+export function stepBall(sceneName, ball, dt) {
+  const sub = Math.max(1, Math.ceil(dt / 8)), h = dt / sub;
+  for (let s = 0; s < sub; s++) {
+    const nx = ball.x + ball.vx * h, ny = ball.y + ball.vy * h;
+    const hit = ballBlocked(sceneName, nx, ny);
+    if (!hit) { ball.x = nx; ball.y = ny; }
+    else {
+      const bx = ballBlocked(sceneName, nx, ball.y), by = ballBlocked(sceneName, ball.x, ny);
+      if (bx) ball.vx *= -0.72;
+      if (by) ball.vy *= -0.72;
+      if (!bx && !by) { ball.vx *= -0.72; ball.vy *= -0.72; }
+      if (hit !== 'wall' && bx && by) {               // canto de obstáculo: reflete pela normal da elipse
+        const nxn = (ball.x - hit.x) / (hit.rx + 6) ** 2, nyn = (ball.y - hit.y) / (hit.ry + 3) ** 2, l = Math.hypot(nxn, nyn) || 1;
+        const ux = nxn / l, uy = nyn / l, dot = ball.vx * ux + ball.vy * uy;
+        if (dot < 0) { ball.vx -= 2 * dot * ux; ball.vy -= 2 * dot * uy; }
+      }
+      ball.bumps = (ball.bumps || 0) + 1;
+    }
+    // Altura (pequenos quiques) e rotação visual.
+    ball.vz -= 0.0009 * h; ball.z += ball.vz * h;
+    if (ball.z < 0) { ball.z = 0; ball.vz = Math.abs(ball.vz) > 0.03 ? -ball.vz * 0.45 : 0; }
+    const fr = Math.exp(-h / (ball.z > 0 ? 2600 : 820));
+    ball.vx *= fr; ball.vy *= fr;
+    ball.spin = (ball.spin || 0) + Math.hypot(ball.vx, ball.vy) * h / BALL_R;
+  }
+  if (Math.hypot(ball.vx, ball.vy) < 0.006) ball.vx = ball.vy = 0;
+}
+
+// Escolhe uma direção de chute com espaço livre à frente, com variação aleatória.
+export function kickDirection(sceneName, ball, dir) {
+  let best = null, bw = -1;
+  for (let k = 0; k < 9; k++) {
+    const a = (dir > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2.1;
+    const vx = Math.cos(a), vy = Math.sin(a) * 0.62;
+    let room = 0;
+    for (let r = 8; r < 170; r += 8) { if (ballBlocked(sceneName, ball.x + vx * r, ball.y + vy * r)) break; room = r; }
+    const w = room * (0.6 + Math.random() * 0.8);
+    if (w > bw) { bw = w; best = { vx, vy, room }; }
+  }
+  return best;
+}
