@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+
+// App Android do Pet Village: abre o jogo publicado em tela cheia (Trusted Web Activity).
+// O conteúdo vem sempre do site, então atualizações do jogo não exigem um APK novo.
+android {
+    namespace 'com.owagnerjrr.petvillage'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.owagnerjrr.petvillage'
+        minSdk 21
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+        versionName '1.0'
+    }
+    // O APK sai sem assinatura; ele é assinado depois, fora do GitHub,
+    // com a chave do dono do jogo (a chave nunca entra no repositório).
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

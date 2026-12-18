@@ -1,0 +1,35 @@
+name: App Android (APK)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, dev/motion-nav]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Montar APK (sem assinatura)
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk PetVillage-unsigned.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          cp $BT/lib/apksigner.jar apksigner.jar
+          $BT/zipalign -c -v 4 PetVillage-unsigned.apk | tail -1
+      - name: Guardar o APK para assinatura
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view apk-build >/dev/null 2>&1 || gh release create apk-build --prerelease --title "APK sem assinatura (uso interno)" --notes "Arquivo intermediário. Não instale este; use o PetVillage.apk da versão 'apk'."
+          gh release upload apk-build PetVillage-unsigned.apk apksigner.jar --clobber
