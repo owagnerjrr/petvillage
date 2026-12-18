@@ -1,7 +1,7 @@
 // Navegação: caminhos nunca atravessam obstáculos e o animal sempre chega ao destino.
 import * as N from '../nav.js';
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-for (const sc of ['garden', 'house']) for (let k = 0; k < 200; k++) {
+for (const sc of ['garden', 'house']) for (let k = 0; k < 400; k++) {
   const a = N.randomFree(sc), b = N.randomFree(sc), p = N.findPath(sc, a, b);
   ok(p.length > 0, `${sc}: sem caminho`);
   let cur = a; for (const q of p) { ok(N.lineFree(sc, cur, q), `${sc}: trecho bloqueado`); cur = q; }

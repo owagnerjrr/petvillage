@@ -78,8 +78,11 @@ function freeCell(g, p) {
 const free = (g, i, j) => i >= 0 && j >= 0 && i < GW && j < GH && !g[j * GW + i];
 
 // Ponto livre mais próximo (busca em espiral na grade).
+// Um ponto só conta como livre se a célula da grade também estiver livre: a grade tem margem
+// e fecha vãos estreitos entre objetos, onde o animal caberia mas não teria como chegar.
+const reachable = (sceneName, x, y) => !blockedAt(sceneName, x, y) && free(grid(sceneName), ...cellOf(x, y));
 export function nearestFree(sceneName, x, y) {
-  if (!blockedAt(sceneName, x, y)) return { x, y };
+  if (reachable(sceneName, x, y)) return { x, y };
   const g = grid(sceneName), [ci, cj] = cellOf(x, y);
   for (let r = 1; r < 40; r++) {
     let best = null, bd = Infinity;
@@ -102,7 +105,7 @@ export function randomFree(sceneName, near, radius = 120) {
       const a = Math.random() * Math.PI * 2, r = radius * (0.35 + Math.random() * 0.65);
       x = near.x + Math.cos(a) * r; y = near.y + Math.sin(a) * r * 0.55;
     }
-    if (!blockedAt(sceneName, x, y)) return { x, y };
+    if (reachable(sceneName, x, y)) return { x, y };
   }
   return nearestFree(sceneName, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
 }
