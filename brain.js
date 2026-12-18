@@ -75,14 +75,14 @@ function next(m, t, ctx) {
   return start(m, b, t, ctx);
 }
 
-const PERCH = { garden: { x: 66, y: 306, h: 64 }, house: { x: 150, y: 304, h: 232 } };
+const PERCH = { garden: { x: 84, y: 306, h: 48 }, house: { x: 70, y: 300, h: 85 } };   // morcego: embaixo do galho
 // Poleiros da calopsita: galho da árvore, telhado e entrada da casinha (dentro de casa).
-const BIRD = { garden: { branch: { x: 70, y: 306, h: 58 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 } } };
+const BIRD = { garden: { branch: { x: 94, y: 306, h: 57 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 }, branch: { x: 100, y: 300, h: 93 } } };
 
 export function start(m, beh, t, ctx = {}) {
   if (beh === 'nap' && ctx.kind === 'bat') beh = 'roost';
   if (beh === 'nap' && ctx.kind === 'bird' && ctx.age > 0) { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.hole, nest: true } : { ...BIRD.garden.branch, pose: 'nap' }; }
-  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.roof, pose: 'sit' } : { ...BIRD.garden.branch, pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
+  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...(Math.random() < .5 ? BIRD.house.roof : BIRD.house.branch), pose: 'sit' } : { ...BIRD.garden.branch, pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
   if (beh === 'roost' && ctx.kind === 'bat') m.perch = null;
   if ((m.beh === 'nap' || m.beh === 'roost') && beh !== 'nap' && beh !== 'roost') m.wokeAt = t;
   if (m.beh === 'wheel' && beh !== 'wheel' && m.stage > 0) { const W = N.SCENES.house.wheel.stand; m.fx = W.x; m.fy = W.y; }

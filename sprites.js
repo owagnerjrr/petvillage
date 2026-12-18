@@ -9,6 +9,7 @@ const paw=(x,y,r=0,pf=cream)=>{c.save();c.translate(x,y);c.rotate(r);poly([[-5,-
 const eye=(x,y,closed,lid)=>{rect(x,y,12,closed?3:15,'#49382e');if(!closed){rect(x+2,y+2,5,5,'#fff5dc');rect(x+8,y+9,2,2,'#fff5dc');if(lid)rect(x-1,y+11,14,5,lid)}};
 const walk=pose==='walk'||pose==='run',run=pose==='run',cold=pose==='cold',sick=pose==='sick',nap=pose==='nap',groom=pose==='groom',happy=['purr','love','knead'].includes(pose),crouch=pose==='crouch',air=pose==='jump',reach=pose==='reach',hang=pose==='hang',closed=nap||hang||happy||cold||t%(BLINK[species]||3900)<140;
 c.save();c.globalAlpha=.24;oval(x,y+44,Math.max(18,35-jump*.18),5,'#403a32');c.restore();c.save();c.translate(x+(cold?Math.sin(t/32)*1.8:0),y-jump);let size=([.76,.89,1][age]||1)*(species==='hamster'?.72:1);c.scale(dir*size,size);if(baby&&walk)c.rotate(Math.sin(distance/4)*.045);
+if(species==='hamster'){drawHamster(c,{fur,age,pose,t,distance,facing:pose==='stand'?'front':facing,closed,size,mood,stuffed,ease,jump,blanket,sick,cold});c.restore();return}
 if(pose==='stand'&&species!=='cat'&&species!=='bird'&&species!=='bat')facing='front';
 if(facing!=='side'&&(FACING_POSES.has(pose)||pose==='stand'||(pose==='crouch'&&facing==='back'))&&!(facing==='front'&&(species==='bird'||species==='bat'))){drawFacing(c,{species,fur,light,stripe,age,pose,t,distance,facing,blanket,closed,size,mood,stuffed,ease});c.restore();return}
 if(species==='cat'){
@@ -349,3 +350,70 @@ const HEADS = {
     if (hands) { for (const s of [-1, 1]) K.oval(s * 5, 18, 4, 3.2, pink, INK); if (st > 0) K.rect(-3, 15, 6, 4, '#c8964f'); }
   },
 };
+
+
+// ---------------------------------------------------------------------------
+// Hamster: desenho próprio. Corpo, cabeça, orelhas e bochechas formam uma
+// silhueta única (contorno só por fora), com a cabeça grande típica do hamster.
+// ---------------------------------------------------------------------------
+function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, stuffed = 0, ease = 1, jump = 0, blanket, sick, cold }) {
+  const K = kit(c), cream = '#fdf4e4', pink = '#f4b4b4', hi = shade(fur, .2), dark = shade(fur, -.16);
+  const walk = pose === 'walk' || pose === 'run', run = pose === 'run', air = pose === 'jump';
+  const lw = pose === 'lie' || pose === 'nap' ? Math.max(0, Math.min(1, ease)) : 0, stand = pose === 'stand', eat = pose === 'crouch';
+  const ph = distance / (run ? 3 : 2.4), bob = walk ? Math.abs(Math.sin(ph)) * 1.8 : 0, breathe = Math.sin(t / (pose === 'nap' ? 700 : 450)) * .6;
+  const cheek = 8 + 8 * stuffed, back = facing === 'back', front = facing === 'front' || back, side = !front;
+  c.translate(0, 44 / size - 44);
+  // Silhueta única: primeiro todos os contornos, depois os preenchimentos por cima.
+  const shapes = [];
+  const E = (x, y, rx, ry, f) => shapes.push([x, y, rx, ry, f]);
+  const sq = 1 - .14 * lw;                                  // deitado: corpo achata
+  c.save(); c.translate(0, 44); c.scale(1 + .08 * lw, sq + breathe * .01); c.translate(0, -44 - bob);
+  // patinhas (por baixo do corpo)
+  const feet = side
+    ? [[16, Math.sin(ph) * 5, Math.max(0, Math.cos(ph)) * 4], [-14, -Math.sin(ph) * 5, Math.max(0, -Math.cos(ph)) * 4]]
+    : [[-12, 0, walk ? Math.max(0, Math.sin(ph)) * 4 : 0], [12, 0, walk ? Math.max(0, -Math.sin(ph)) * 4 : 0]];
+  for (const [fx, dx, up] of feet) { if (lw > .6 || stand) continue; K.oval(fx + dx, 42 - up - (air ? 3 : 0), 7, 4, back && up > 1 ? pink : dark, INK); if (!back) K.rect(fx + dx - 4, 42 - up, 8, 2, pink); }
+  if (side) {
+    E(-6, 23, 30, 20, fur); E(15, stand ? -6 : 1, 26, 22, fur);
+    E(3, -18, 8.5, 8, fur); E(27, -18, 8.5, 8, fur);
+    E(4 - stuffed * 2, 11, cheek, cheek * .85, cream); E(27 + stuffed * 2, 11, cheek, cheek * .85, cream);
+  } else {
+    E(0, stand ? 20 : 25, 27, stand ? 22 : 19, fur); E(0, stand ? -10 : 0, 27, 23, fur);
+    E(-18, stand ? -29 : -19, 8.5, 8, fur); E(18, stand ? -29 : -19, 8.5, 8, fur);
+    if (!back) { E(-19 - stuffed * 4, stand ? 0 : 10, cheek, cheek * .85, cream); E(19 + stuffed * 4, stand ? 0 : 10, cheek, cheek * .85, cream); }
+  }
+  c.lineJoin = 'round';
+  for (const [x, y, rx, ry] of shapes) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.strokeStyle = INK; c.lineWidth = 5; c.stroke(); }
+  for (const [x, y, rx, ry, f] of shapes) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = f; c.fill(); }
+  // Pelagem: costas um pouco mais escuras, barriga e rosto claros.
+  const hx = side ? 15 : 0, hy = side ? (stand ? -6 : 1) : (stand ? -10 : 0);
+  if (side) { K.oval(-10, 12, 20, 6, dark); K.oval(-12, 9, 10, 3, hi); K.oval(4, 31, 21, 10, cream); }
+  else if (!back) K.oval(0, stand ? 26 : 31, 17, stand ? 14 : 10, cream);
+  else K.oval(0, 30, 3.5, 3, hi, INK);                       // rabinho
+  if (blanket) K.poly([[-28, 12], [12, 12], [16, 32], [-30, 32]], '#8eaccb');
+  // Rosto
+  const ex = side ? [hx - 9, hx + 9] : [-10, 10], eyeY = hy - 5;
+  for (const s of [-1, 1]) K.oval((side ? hx : 0) + s * (side ? 12 : 18), hy - 19, 4.5, 4.2, back ? dark : pink);
+  if (back) { K.rect(-2, hy - 21, 4, 12, dark); c.restore(); return; }
+  K.oval(hx, hy + 8, 16 + stuffed * 3, 10, cream);
+  K.oval(hx, hy - 13, 11, 4.5, hi); K.rect(hx - 2, hy - 22, 4, 8, dark);
+  const shut = closed || lw > .5;
+  for (const x of ex) {
+    if (shut) { K.rect(x - 4, eyeY, 8, 2, '#3b2e2a'); continue; }
+    K.oval(x, eyeY, 5, 5.8, '#231b18'); K.rect(x - 3, eyeY - 4, 3, 3, '#ffffff'); K.rect(x + 1, eyeY + 1, 2, 2, '#ffffff');
+    if (mood === 'happy' && !sick && !cold) K.rect(x - 6, eyeY + 3, 12, 4, fur);
+    if (mood === 'sad' || sick) K.rect(x - 6, eyeY - 7, 12, 4, fur);
+  }
+  K.rect(hx - 21, hy + 2, 6, 3, '#f3a3a6'); K.rect(hx + 15, hy + 2, 6, 3, '#f3a3a6');
+  K.oval(hx, hy + 3 + (Math.sin(t / 70) > .5 ? .8 : 0), 3, 2.2, '#e98f99');
+  K.stroke([[hx, hy + 5], [hx, hy + 7]], 1.3, INK);
+  if (sick || cold) K.stroke([[hx - 4, hy + 10], [hx, hy + 8], [hx + 4, hy + 10]], 1.3, INK);
+  else K.stroke([[hx - 5, hy + 7], [hx - 2.5, hy + 9.5], [hx, hy + 7], [hx + 2.5, hy + 9.5], [hx + 5, hy + 7]], 1.3, INK);
+  for (const s of [-1, 1]) { K.stroke([[hx + s * 6, hy + 4], [hx + s * 18, hy + 1]], 1, '#b79c86'); K.stroke([[hx + s * 6, hy + 6], [hx + s * 18, hy + 7]], 1, '#b79c86'); }
+  // Mãozinhas: juntas no peito quando parado; esfregando o rosto na higiene; esticada para a bolinha.
+  if (pose === 'reach') { const [px, py] = reachPath(t, [20, 30], [34, 18], [44, 34], [47, 36]); K.stroke([[22, 24], [px, py]], 7, INK); K.stroke([[22, 24], [px, py]], 4, fur); K.oval(px, py, 4.5, 3.6, pink, INK); }
+  else if (pose === 'groom') { const w = Math.sin(t / 140) * 3; for (const s of [-1, 1]) K.oval(hx + s * 5 + w * s, hy + 4 - Math.abs(w), 4, 3.4, pink, INK); }
+  else if (!walk && !air && lw < .5) { for (const s of [-1, 1]) K.oval(hx + s * 5, hy + 19, 4, 3.2, pink, INK); if (stuffed > 0 || eat) K.rect(hx - 3, hy + 15, 6, 4, '#c8964f'); }
+  if (pose === 'purr' || pose === 'love') { for (let i = 0; i < 3; i++) { const u = (t / 1100 + i / 3) % 1, xx = hx - 12 + i * 12, yy = -40 - u * 18; c.globalAlpha = 1 - u; K.rect(xx - 4, yy, 3, 3, '#e99a9d'); K.rect(xx + 1, yy, 3, 3, '#e99a9d'); K.rect(xx - 4, yy + 3, 8, 3, '#e99a9d'); K.rect(xx - 2, yy + 6, 4, 3, '#e99a9d'); } c.globalAlpha = 1; }
+  c.restore();
+}

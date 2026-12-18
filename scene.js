@@ -178,7 +178,12 @@ export function props(sceneName, env) {
       poly([[24, 142], [34, 126], [53, 120], [67, 124], [74, 136], [61, 143], [38, 149], [24, 155]], col('#a3d17c', '#4f7c56'));
       if (env.cls === 'snow') { poly([[24, 128], [44, 113], [66, 113], [82, 128], [60, 122]], '#f4f6f8'); }
       if (!env.ts.night) for (const [x, y] of [[40, 150], [62, 138], [72, 160]]) { rect(x, y, 5, 5, col('#e8584f', '#6b3a3a')); rect(x + 1, y, 2, 1, '#ffd2c4'); }
-      c.restore(); } },
+      c.restore();
+      // Galho lateral: a calopsita pousa em cima e o morcego dorme pendurado embaixo.
+      poly([[55, 257], [110, 245], [113, 250], [56, 266]], col('#8b5e3c', '#4f3a2c'), '#5a3d28');
+      poly([[92, 249], [100, 240], [103, 242], [96, 250]], col('#8b5e3c', '#4f3a2c'));
+      for (const [x, y] of [[108, 239], [114, 243], [101, 236]]) { rect(x, y, 7, 5, col('#6fae62', '#355a40')); rect(x + 1, y, 4, 2, col('#9fd27e', '#4b7553')); }
+    } },
     { y: 330, draw: c => { const { rect, oval } = tools(c), d = env.ts.dark, col = (a, b) => mix(a, b, d);
       c.save(); c.globalAlpha = .22; oval(222, 331, 24, 5, '#2e3a2a'); c.restore();
       oval(222, 318, 24, 15, col('#4f8a57', '#2c4a39')); oval(210, 314, 13, 11, col('#6aa964', '#3a5f45')); oval(232, 312, 14, 12, col('#79b96b', '#41694b')); oval(221, 306, 11, 9, col('#8fca78', '#4b7553'));
@@ -193,6 +198,12 @@ export function props(sceneName, env) {
   // Casa
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   return [
+    { y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro)
+      rect(36, 206, 8, 16, col('#82583e')); rect(38, 208, 4, 12, col('#a4754c'));
+      poly([[40, 211], [118, 205], [120, 210], [41, 218]], col('#8b5e3c'), '#5a3d28');
+      poly([[96, 207], [104, 198], [107, 200], [100, 208]], col('#8b5e3c'));
+      for (const [x, y] of [[112, 199], [118, 203], [105, 195]]) { rect(x, y, 7, 5, col('#6fae62')); rect(x + 1, y, 4, 2, col('#9fd27e')); }
+    } },
     { y: 334, draw: c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(58, 340, 48, 9, '#3b2a20'); c.restore();
       oval(58, 334, 44, 16, col('#8f5f5a')); oval(58, 330, 42, 14, col('#c8807a')); oval(58, 331, 32, 9, col('#f1d6c0'));
