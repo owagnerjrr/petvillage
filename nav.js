@@ -39,6 +39,10 @@ export const SCENES = {
   },
 };
 
+// Época de Natal (1/12 a 6/1): árvore de Natal dentro de casa, com colisão.
+export const isXmas = (d = new Date()) => (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6);
+if (isXmas()) SCENES.house.obstacles.push({ id: 'xtree', x: 232, y: 312, rx: 15, ry: 5 });
+
 // Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
 const BODY_RX = 22, BODY_RY = 7;
 const grids = {};
@@ -74,8 +78,11 @@ function freeCell(g, p) {
 const free = (g, i, j) => i >= 0 && j >= 0 && i < GW && j < GH && !g[j * GW + i];
 
 // Ponto livre mais próximo (busca em espiral na grade).
+// Um ponto só conta como livre se a célula da grade também estiver livre: a grade tem margem
+// e fecha vãos estreitos entre objetos, onde o animal caberia mas não teria como chegar.
+const reachable = (sceneName, x, y) => !blockedAt(sceneName, x, y) && free(grid(sceneName), ...cellOf(x, y));
 export function nearestFree(sceneName, x, y) {
-  if (!blockedAt(sceneName, x, y)) return { x, y };
+  if (reachable(sceneName, x, y)) return { x, y };
   const g = grid(sceneName), [ci, cj] = cellOf(x, y);
   for (let r = 1; r < 40; r++) {
     let best = null, bd = Infinity;
@@ -98,7 +105,7 @@ export function randomFree(sceneName, near, radius = 120) {
       const a = Math.random() * Math.PI * 2, r = radius * (0.35 + Math.random() * 0.65);
       x = near.x + Math.cos(a) * r; y = near.y + Math.sin(a) * r * 0.55;
     }
-    if (!blockedAt(sceneName, x, y)) return { x, y };
+    if (reachable(sceneName, x, y)) return { x, y };
   }
   return nearestFree(sceneName, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2);
 }
@@ -172,7 +179,15 @@ export function follow(sceneName, a, dt, maxSpeed, accel = 0.0004) {
     const sx = a.fx + Math.sign(dx) * Math.min(step, Math.abs(dx)), sy = a.fy + Math.sign(dy) * Math.min(step, Math.abs(dy));
     if (Math.abs(dx) > 0.5 && !blockedAt(sceneName, sx, a.fy)) { nx = sx; ny = a.fy; }
     else if (Math.abs(dy) > 0.5 && !blockedAt(sceneName, a.fx, sy)) { nx = a.fx; ny = sy; }
-    else { a.vx = a.vy = 0; a.stuck = (a.stuck || 0) + dt; return false; }
+    else {
+      // Contorna a borda tentando direções cada vez mais abertas em relação ao destino.
+      let ok = false;
+      for (const off of [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57]) {
+        const tx = a.fx + Math.cos(tgt + off) * step, ty = a.fy + Math.sin(tgt + off) * step;
+        if (!blockedAt(sceneName, tx, ty)) { nx = tx; ny = ty; ok = true; break; }
+      }
+      if (!ok) { a.vx = a.vy = 0; a.stuck = (a.stuck || 0) + dt; return false; }
+    }
   }
   const moved = Math.hypot(nx - a.fx, ny - a.fy);
   a.vx = dt ? (nx - a.fx) / dt : a.vx; a.vy = dt ? (ny - a.fy) / dt : a.vy;

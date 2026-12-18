@@ -190,6 +190,7 @@ export function props(sceneName, env) {
       if (env.season === 'spring') for (const [x, y] of [[30, 132], [50, 124], [70, 134], [40, 160], [62, 152], [80, 160], [28, 150]]) { rect(x, y, 4, 4, col('#f6b5cc', '#7c5868')); rect(x + 1, y + 1, 2, 2, '#fff0f5'); }
       if (env.cls === 'snow') { poly([[24, 128], [44, 113], [66, 113], [82, 128], [60, 122]], '#f4f6f8'); }
       if (!env.ts.night && env.season !== 'winter' && env.season !== 'autumn') for (const [x, y] of [[40, 150], [62, 138], [72, 160]]) { rect(x, y, 5, 5, col('#e8584f', '#6b3a3a')); rect(x + 1, y, 2, 1, '#ffd2c4'); }
+      if (env.xmas) for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, x = 53 + Math.cos(a) * 34, y = 148 + Math.sin(a) * 26, on = Math.sin(env.t / 300 + k * 1.7) > -.2; rect(x - 1.5, y - 1.5, 3.5, 3.5, on ? ['#ff5a5a', '#ffd34d', '#5ad0ff', '#7dff8a'][k % 4] : '#5a4a3a'); }
       c.restore();
       // Galho lateral: a calopsita pousa em cima e o morcego dorme pendurado embaixo.
       poly([[55, 257], [110, 245], [113, 250], [56, 266]], col('#8b5e3c', '#4f3a2c'), '#5a3d28');
@@ -215,6 +216,7 @@ export function props(sceneName, env) {
     } }] : []),
   ];
   // Casa
+  const xmas = env.xmas ? [{ y: 312, draw: c => xmasTree(c, env) }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   return [
     { id: 'wallbranch', y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro de aves e morcego)
@@ -236,6 +238,7 @@ export function props(sceneName, env) {
         if (x < 200 && fed) for (let i = 0; i < 4; i++) rect(x - 6 + i * 3, 329, 2, 2, '#e0a466');
       }
     } },
+    ...xmas,
     { id: 'plant', y: 438, draw: c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
       rect(25, 420, 18, 20, col('#c8764f')); rect(23, 418, 22, 5, col('#a85f3e'));
@@ -306,5 +309,23 @@ function skyBirds(c, ts, cls, t) {
     const per = 26000 + k * 7000, u = ((t + k * 9000) % per) / per; if (u > .55) continue;
     const x = -20 + u / .55 * 360, y = 80 + k * 26 + Math.sin(t / 900 + k) * 6, f = Math.sin(t / 120 + k) * 2;
     for (const dx of [0, 9, 16].slice(0, k + 1)) { c.beginPath(); c.moveTo(x - dx - 4, y + dx * .4 - f); c.lineTo(x - dx, y + dx * .4 + 1); c.lineTo(x - dx + 4, y + dx * .4 - f); c.stroke(); }
+  }
+}
+
+// Árvore de Natal (dentro de casa, perto do gaveteiro) com luzes piscando e presente a partir de 24/12.
+function xmasTree(c, env) {
+  const { rect, poly, oval } = tools(c), x = 232, y = 312, t = env.t;
+  c.save(); c.globalAlpha = .25; oval(x, y + 2, 22, 5, '#3b2a20'); c.restore();
+  rect(x - 4, y - 10, 8, 10, '#7a4f33'); rect(x - 9, y - 4, 18, 6, '#c45b4a');
+  for (const [w, yy] of [[30, y - 12], [24, y - 30], [17, y - 46], [10, y - 60]]) poly([[x - w, yy], [x + w, yy], [x, yy - 26]], '#2f7a4a', '#1f5634');
+  for (const [w, yy] of [[24, y - 16], [18, y - 34], [12, y - 50]]) poly([[x - w * .8, yy], [x + w * .8, yy], [x, yy - 14]], '#3d9a5c');
+  const L = [[-18, -18], [-6, -22], [8, -17], [20, -20], [-12, -37], [2, -40], [14, -36], [-7, -53], [6, -55], [0, -66]];
+  L.forEach(([dx, dy], k) => { const on = Math.sin(t / 280 + k * 1.3) > -.1, col = ['#ff5a5a', '#ffd34d', '#5ad0ff', '#ff8be0'][k % 4];
+    if (on) { c.fillStyle = col + '55'; c.fillRect(x + dx - 3, y + dy - 3, 7, 7); } rect(x + dx - 1.5, y + dy - 1.5, 3.5, 3.5, on ? col : '#4a3a2a'); });
+  poly([[x, y - 92], [x + 3, y - 85], [x + 10, y - 85], [x + 4, y - 80], [x + 6, y - 73], [x, y - 77], [x - 6, y - 73], [x - 4, y - 80], [x - 10, y - 85], [x - 3, y - 85]], '#ffd34d', '#c79a1f');
+  if (env.gift) {   // presente embaixo da árvore
+    const gx = x - 22, gy = y + 4, b = Math.sin(t / 300) * 1;
+    rect(gx - 9, gy - 14 + b, 18, 14, '#d23b3b'); rect(gx - 2, gy - 14 + b, 4, 14, '#ffd34d'); rect(gx - 9, gy - 9 + b, 18, 3, '#ffd34d');
+    poly([[gx, gy - 14 + b], [gx - 7, gy - 20 + b], [gx - 2, gy - 14 + b]], '#ffd34d'); poly([[gx, gy - 14 + b], [gx + 7, gy - 20 + b], [gx + 2, gy - 14 + b]], '#ffd34d');
   }
 }
