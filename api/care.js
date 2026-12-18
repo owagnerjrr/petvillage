@@ -24,7 +24,7 @@ export default async function handler(req,res){
  ), changed AS (
  UPDATE pets p SET
  coins=CASE WHEN e.own THEN p.coins-${cost}+CASE WHEN ${action}='play' AND NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=e.actor_id AND ce.action='play' AND ce.created_at>now()-interval '4 hours') THEN 5 ELSE 0 END ELSE p.coins END,
- died_at=CASE WHEN p.sick_since<=now()-interval '10 days' OR (NOT p.blanket AND p.cold_since<=now()-interval '10 days') THEN now() ELSE NULL END,
+ died_at=CASE WHEN ${action}<>'medicine' AND (p.sick_since<=now()-interval '10 days' OR (NOT p.blanket AND p.cold_since<=now()-interval '10 days')) THEN now() ELSE NULL END,
  fed_at=CASE WHEN ${action}='food' THEN now() ELSE p.fed_at END,
  watered_at=CASE WHEN ${action}='water' THEN now() ELSE p.watered_at END,
  loved_at=CASE WHEN ${action} IN ('love','play') THEN now() ELSE p.loved_at END,

@@ -23,6 +23,16 @@ export function weatherClass(code) {
 }
 export const isWet = cls => cls === 'rain' || cls === 'drizzle' || cls === 'storm';
 
+// ---------- Estações ----------
+// Hemisfério sul por padrão (jogo brasileiro); com a localização, usa o hemisfério real.
+export function season(date = new Date(), lat) {
+  const m = date.getMonth(), south = lat == null || lat < 0;
+  const n = ['summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter', 'winter', 'winter', 'spring', 'spring', 'spring', 'summer'][m];
+  return south ? n : { summer: 'winter', winter: 'summer', autumn: 'spring', spring: 'autumn' }[n];
+}
+const SEASON_GRASS = { summer: ['#b1d78e', '#9bca81'], autumn: ['#c7cf86', '#b3b874'], winter: ['#b9cfa3', '#a7bd94'], spring: ['#b5dc8f', '#a0cf82'] };
+const SEASON_TREE = { summer: ['#55945d', '#82bc6b', '#a3d17c'], autumn: ['#b8642f', '#d9893a', '#efb04a'], winter: ['#4f7a5a', '#6a9670', '#86ad86'], spring: ['#5a9a5f', '#86c06d', '#a7d47e'] };
+
 // ---------- Hora do dia ----------
 // Amanhecer 5–7, dia 7–16, entardecer 16–19, noite 19–5 (com transições suaves).
 const SKY = [
@@ -64,19 +74,19 @@ function tools(c) {
 }
 
 // ---------- Jardim ----------
-function gardenLand(c, ts, cls) {
-  const { rect, poly } = tools(c), d = ts.dark, snow = cls === 'snow';
+function gardenLand(c, ts, cls, sea = 'summer') {
+  const { rect, poly } = tools(c), d = ts.dark, snow = cls === 'snow', G = SEASON_GRASS[sea];
   const col = (day, night) => mix(day, night, d);
   c.save(); c.scale(1, WX);
   poly([[0, 190], [55, 124], [123, 193], [180, 112], [254, 181], [320, 137], [320, 235], [0, 235]], col('#78b4a4', '#3f5868'));
   if (snow) { poly([[45, 136], [55, 124], [68, 137]], '#f4f6f8'); poly([[168, 126], [180, 112], [193, 126]], '#f4f6f8'); poly([[310, 145], [320, 137], [320, 147]], '#f4f6f8'); }
   poly([[0, 212], [70, 172], [127, 204], [218, 165], [320, 205], [320, 250], [0, 250]], col('#9cc99a', '#4e6e62'));
-  rect(0, 212, 320, 228, col(snow ? '#c9dcc2' : '#b1d78e', '#3f6249'));
-  poly([[0, 300], [72, 286], [145, 303], [220, 280], [320, 298], [320, 440], [0, 440]], col(snow ? '#bcd3b6' : '#9bca81', '#395a44'));
+  rect(0, 212, 320, 228, col(snow ? '#c9dcc2' : G[0], '#3f6249'));
+  poly([[0, 300], [72, 286], [145, 303], [220, 280], [320, 298], [320, 440], [0, 440]], col(snow ? '#bcd3b6' : G[1], '#395a44'));
   for (let i = 0; i < 90; i++) {
     const a = i * 67 % 320, b = 218 + i * 43 % 180;
     rect(a, b, 2, 2, col(i % 3 ? '#82b974' : '#c5e1a1', '#4f7656'));
-    if (i % 8 === 0 && !snow) {
+    if (i % (sea === 'spring' ? 5 : sea === 'winter' ? 16 : 8) === 0 && !snow) {
       const pet = col(i % 2 ? '#ef9eac' : '#ffe18a', i % 2 ? '#8f6f86' : '#9a9070');
       rect(a, b - 4, 2, 7, col('#6ba264', '#3e6045')); rect(a - 3, b - 6, 8, 3, pet); rect(a, b - 8, 2, 7, pet); rect(a, b - 6, 2, 2, col('#fff4ce', '#b8b39a'));
     }
@@ -173,11 +183,13 @@ export function props(sceneName, env) {
       rect(44, 165, 15, 70, col('#9d6b43', '#5b4636')); rect(46, 170, 5, 62, col('#bc8b54', '#6d5440'));
       const sway = Math.sin(env.t / 1400) * (isWet(env.cls) || env.cls === 'storm' ? 2 : .8);
       c.translate(sway, 0);
-      poly([[14, 140], [25, 118], [44, 110], [66, 110], [84, 126], [92, 145], [92, 168], [76, 187], [30, 187], [14, 170]], col('#55945d', '#2f5340'));
-      poly([[20, 142], [32, 121], [48, 117], [65, 117], [82, 132], [85, 153], [72, 175], [32, 178], [20, 164]], col('#82bc6b', '#3e6a4c'));
-      poly([[24, 142], [34, 126], [53, 120], [67, 124], [74, 136], [61, 143], [38, 149], [24, 155]], col('#a3d17c', '#4f7c56'));
+      const T = SEASON_TREE[env.season || 'summer'];
+      poly([[14, 140], [25, 118], [44, 110], [66, 110], [84, 126], [92, 145], [92, 168], [76, 187], [30, 187], [14, 170]], col(T[0], '#2f5340'));
+      poly([[20, 142], [32, 121], [48, 117], [65, 117], [82, 132], [85, 153], [72, 175], [32, 178], [20, 164]], col(T[1], '#3e6a4c'));
+      poly([[24, 142], [34, 126], [53, 120], [67, 124], [74, 136], [61, 143], [38, 149], [24, 155]], col(T[2], '#4f7c56'));
+      if (env.season === 'spring') for (const [x, y] of [[30, 132], [50, 124], [70, 134], [40, 160], [62, 152], [80, 160], [28, 150]]) { rect(x, y, 4, 4, col('#f6b5cc', '#7c5868')); rect(x + 1, y + 1, 2, 2, '#fff0f5'); }
       if (env.cls === 'snow') { poly([[24, 128], [44, 113], [66, 113], [82, 128], [60, 122]], '#f4f6f8'); }
-      if (!env.ts.night) for (const [x, y] of [[40, 150], [62, 138], [72, 160]]) { rect(x, y, 5, 5, col('#e8584f', '#6b3a3a')); rect(x + 1, y, 2, 1, '#ffd2c4'); }
+      if (!env.ts.night && env.season !== 'winter' && env.season !== 'autumn') for (const [x, y] of [[40, 150], [62, 138], [72, 160]]) { rect(x, y, 5, 5, col('#e8584f', '#6b3a3a')); rect(x + 1, y, 2, 1, '#ffd2c4'); }
       c.restore();
       // Galho lateral: a calopsita pousa em cima e o morcego dorme pendurado embaixo.
       poly([[55, 257], [110, 245], [113, 250], [56, 266]], col('#8b5e3c', '#4f3a2c'), '#5a3d28');
@@ -194,6 +206,13 @@ export function props(sceneName, env) {
       oval(96, 421, 11, 8, col('#9a9a92')); oval(110, 424, 8, 6, col('#b4b3a9')); rect(92, 416, 5, 2, col('#cfcdc3')); rect(107, 420, 4, 2, col('#d9d7cd'));
       rect(118, 424, 2, 5, col('#6ba264')); rect(85, 425, 2, 4, col('#6ba264'));
     } },
+    ...[[150, 318], [262, 352], [196, 440], [60, 395], [240, 410], [132, 372]].map(([x, y], k) => ({ y: y - 1, draw: c => {   // flores que balançam com o vento
+      if (env.season === 'winter' || env.cls === 'snow') return; const { rect } = tools(c), s = Math.sin(env.t / 700 + k) * 1.5, col = (a) => mix(a, '#3a4050', env.ts.dark * .6), pet = col(['#ef9eac', '#ffe18a', '#c9a0ef', '#ffffff'][k % 4]);
+      rect(x, y - 7, 2, 7, col('#6ba264')); rect(x + s - 3, y - 11, 8, 3, pet); rect(x + s, y - 14, 2, 9, pet); rect(x + s, y - 11, 2, 2, col('#fff4ce')); } })),
+    ...(env.flowers ? [{ y: 452, draw: c => { const { rect, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // canteiro da loja
+      oval(250, 452, 30, 7, col('#8a5b3c')); oval(250, 450, 27, 5, col('#6b4630'));
+      for (let k = 0; k < 9; k++) { const x = 228 + k * 5.5, s = Math.sin(env.t / 650 + k) * 1.2, pc = col(['#ef6b8a', '#ffd34d', '#b07ae8', '#ff9a4d'][k % 4]); rect(x, 438 + (k % 2) * 3, 2, 10, col('#4f8a57')); rect(x + s - 2, 434 + (k % 2) * 3, 6, 5, pc); rect(x + s, 435 + (k % 2) * 3, 2, 2, '#fff4ce'); }
+    } }] : []),
   ];
   // Casa
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
@@ -206,8 +225,10 @@ export function props(sceneName, env) {
     } },
     { y: 334, draw: c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(58, 340, 48, 9, '#3b2a20'); c.restore();
-      oval(58, 334, 44, 16, col('#8f5f5a')); oval(58, 330, 42, 14, col('#c8807a')); oval(58, 331, 32, 9, col('#f1d6c0'));
-      oval(40, 327, 10, 4, col('#ffffff')); rect(66, 326, 18, 3, col('#a8c2d6')); rect(70, 329, 14, 2, col('#a8c2d6'));
+      const lux = env.luxBed;
+      oval(58, 334, 44, 16, col(lux ? '#3e5f8f' : '#8f5f5a')); oval(58, 330, 42, 14, col(lux ? '#5b84c4' : '#c8807a')); oval(58, 331, 32, 9, col(lux ? '#dce8f7' : '#f1d6c0'));
+      oval(40, 327, 10, 4, col(lux ? '#f2c14e' : '#ffffff')); rect(66, 326, 18, 3, col(lux ? '#f2c14e' : '#a8c2d6')); rect(70, 329, 14, 2, col(lux ? '#f2c14e' : '#a8c2d6'));
+      if (lux) for (let k = 0; k < 6; k++) rect(22 + k * 12, 344, 4, 2, '#f2c14e');
     } },
     { y: 334, draw: c => { const { oval, rect } = tools(c);
       for (const [x, fill] of [[180, fed ? '#b4733e' : '#7a5a44'], [215, '#9bcddd']]) {
@@ -233,7 +254,8 @@ export function drawBackdrop(c, sceneName, t, env) {
   }
   c.drawImage(layer(`sky|${bucket}|${cls}`, cc => skyLayer(cc, ts, cls)), 0, 0);
   stars(c, ts, cls, t); sunMoon(c, ts, cls, t); clouds(c, ts, cls, t);
-  c.drawImage(layer(`land|${bucket}|${cls}`, cc => gardenLand(cc, ts, cls)), 0, 0);
+  c.drawImage(layer(`land|${bucket}|${cls}|${env.season}`, cc => gardenLand(cc, ts, cls, env.season)), 0, 0);
+  skyBirds(c, ts, cls, t);
 }
 
 // Partículas de clima e iluminação geral (por cima de tudo).
@@ -250,6 +272,10 @@ export function drawAtmosphere(c, sceneName, t, env) {
     if (cls === 'snow') { c.fillStyle = '#ffffff'; for (let i = 0; i < 70; i++) { const y = (i * 47 + t / 22) % 568, x = (i * 71 + Math.sin(t / 1100 + i) * 10 + 10) % 330 - 5; c.fillRect(x, y, i % 4 ? 2 : 3, i % 4 ? 2 : 3); } }
     if (cls === 'fog') { c.fillStyle = 'rgba(235,238,240,.18)'; for (let i = 0; i < 4; i++) c.fillRect(((t / (60 + i * 25)) % 640) - 320, 180 + i * 70, 640, 34); c.fillStyle = 'rgba(235,238,240,.18)'; c.fillRect(0, 0, W, H); }
     if (cls === 'storm' && (t % 9000) < 140) { c.fillStyle = 'rgba(255,255,240,.45)'; c.fillRect(0, 0, W, H); }
+    if ((env.season === 'autumn' || env.season === 'spring') && !isWet(cls)) {   // folhas secas no outono, pétalas na primavera
+      const pc = env.season === 'autumn' ? ['#d9893a', '#b8642f', '#efb04a'] : ['#f6b5cc', '#ffffff', '#f9d0de'];
+      for (let k = 0; k < 9; k++) { const u = ((t / (5200 + k * 400)) + k * .37) % 1, x = 30 + k * 31 + Math.sin(t / 800 + k) * 14 + u * 40, y = 150 + u * 330; c.fillStyle = pc[k % 3]; c.save(); c.translate(x, y); c.rotate(t / 500 + k); c.fillRect(-2, -1.5, 4, 3); c.restore(); }
+    }
     if (ts.dark > .5 && (cls === 'clear' || cls === 'partly')) {    // vaga-lumes
       for (let i = 0; i < 7; i++) { const x = 40 + (i * 53 + Math.sin(t / 1300 + i) * 18) % 220, y = 300 + (i * 37 + Math.cos(t / 1700 + i) * 14) % 130, on = Math.sin(t / 500 + i * 2) > .2;
         if (on) { c.fillStyle = 'rgba(250,240,140,.35)'; c.fillRect(x - 2, y - 2, 5, 5); c.fillStyle = '#fff6a8'; c.fillRect(x, y, 2, 2); } }
@@ -270,4 +296,15 @@ export function drawAtmosphere(c, sceneName, t, env) {
 export function weatherIcon(code, isDay) {
   const cls = weatherClass(code), day = isDay ?? (new Date().getHours() >= 5 && new Date().getHours() < 19);
   return { clear: day ? '☀️' : '🌙', partly: day ? '🌤️' : '☁️', overcast: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️', storm: '⛈️', snow: '🌨️' }[cls];
+}
+
+// Passarinhos ao longe (de dia, sem chuva): pequenos "v" atravessando o céu.
+function skyBirds(c, ts, cls, t) {
+  if (ts.dark > .4 || isWet(cls) || cls === 'snow') return;
+  c.strokeStyle = 'rgba(70,80,90,.55)'; c.lineWidth = 1.2;
+  for (let k = 0; k < 3; k++) {
+    const per = 26000 + k * 7000, u = ((t + k * 9000) % per) / per; if (u > .55) continue;
+    const x = -20 + u / .55 * 360, y = 80 + k * 26 + Math.sin(t / 900 + k) * 6, f = Math.sin(t / 120 + k) * 2;
+    for (const dx of [0, 9, 16].slice(0, k + 1)) { c.beginPath(); c.moveTo(x - dx - 4, y + dx * .4 - f); c.lineTo(x - dx, y + dx * .4 + 1); c.lineTo(x - dx + 4, y + dx * .4 - f); c.stroke(); }
+  }
 }

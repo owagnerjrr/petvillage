@@ -1,0 +1,48 @@
+import { neon } from '@neondatabase/serverless';
+import { OAuth2Client } from 'google-auth-library';
+// Loja: itens comprados com as moedas do próprio animal. A tabela de inventário é criada
+// automaticamente na primeira chamada (CREATE TABLE IF NOT EXISTS), sem alterar dados existentes.
+export const CATALOG={
+ laco:{price:25,kind:'accessory'},chapeu:{price:30,kind:'accessory'},cachecol:{price:25,kind:'accessory'},coroa:{price:60,kind:'accessory'},
+ novelo:{price:15,kind:'toy'},camaluxo:{price:40,kind:'decor'},flores:{price:20,kind:'decor'},
+ petisco:{price:5,kind:'consumable'}
+};
+let ready=false;
+async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;ready=true}
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ if(!['GET','POST'].includes(req.method))return res.status(405).end();
+ if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
+ let sub;
+ try{const token=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];if(!token)throw Error();sub=(await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({idToken:token,audience:process.env.GOOGLE_CLIENT_ID})).getPayload()?.sub;if(!sub)throw Error()}catch{return res.status(401).json({error:'Sessão inválida'})}
+ try{
+ const sql=neon(process.env.DATABASE_URL);await migrate(sql);
+ const [me]=await sql`SELECT a.id,p.id AS pet_id,p.coins FROM players a JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL WHERE a.google_subject=${sub}`;
+ if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
+ const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped FROM inventory WHERE owner_id=${me.id} AND qty>0`});
+ if(req.method==='GET')return res.json(await list());
+ const {action,item}=req.body||{},c=CATALOG[item];
+ if(action==='buy'){
+  if(!c)return res.status(400).json({error:'Item inválido'});
+  const owned=(await sql`SELECT qty FROM inventory WHERE owner_id=${me.id} AND item=${item}`)[0]?.qty||0;
+  if(c.kind!=='consumable'&&owned>0)return res.status(409).json({error:'Você já tem esse item'});
+  const rows=await sql`WITH paid AS (UPDATE pets SET coins=coins-${c.price} WHERE id=${me.pet_id} AND coins>=${c.price} RETURNING id)
+   INSERT INTO inventory(owner_id,item,qty) SELECT ${me.id},${item},1 FROM paid ON CONFLICT(owner_id,item) DO UPDATE SET qty=inventory.qty+1,updated_at=now() RETURNING qty`;
+  if(!rows.length)return res.status(402).json({error:'Moedas insuficientes'});
+  return res.json(await list());
+ }
+ if(action==='equip'){
+  if(item!=null&&(!c||c.kind!=='accessory'))return res.status(400).json({error:'Item inválido'});
+  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item IN ('laco','chapeu','cachecol','coroa')`;
+  return res.json(await list());
+ }
+ if(action==='use'){
+  if(!c||c.kind!=='consumable')return res.status(400).json({error:'Item inválido'});
+  const rows=await sql`UPDATE inventory SET qty=qty-1,updated_at=now() WHERE owner_id=${me.id} AND item=${item} AND qty>0 RETURNING qty`;
+  if(!rows.length)return res.status(409).json({error:'Você não tem esse item'});
+  await sql`UPDATE pets SET loved_at=now() WHERE id=${me.pet_id}`;
+  return res.json(await list());
+ }
+ return res.status(400).json({error:'Ação inválida'});
+ }catch{return res.status(500).json({error:'Não foi possível acessar a loja'})}
+}
