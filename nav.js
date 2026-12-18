@@ -32,7 +32,7 @@ export const SCENES = {
       { id: 'plant', x: 34, y: 438, rx: 12, ry: 5 },
     ],
     bed: { x: 58, y: 334, approach: { x: 112, y: 352 } },
-    wheel: { x: 34, y: 438, stand: { x: 74, y: 440 } },     // rodinha do hamster (no lugar do vaso)
+    wheel: { x: 40, y: 438, r: 33, stand: { x: 86, y: 440 } },     // rodinha do hamster (no lugar do vaso)
     food: { x: 180, y: 334, stand: { x: 180, y: 355 } },
     water: { x: 215, y: 334, stand: { x: 215, y: 355 } },
     napSpots: [],

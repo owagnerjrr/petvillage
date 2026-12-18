@@ -88,7 +88,7 @@ export function start(m, beh, t, ctx = {}) {
   if (m.beh === 'wheel' && beh !== 'wheel' && m.stage > 0) { const W = N.SCENES.house.wheel.stand; m.fx = W.x; m.fy = W.y; }
   if ((m.beh === 'fly' || m.beh === 'roost') && !['fly', 'roost'].includes(beh) && N.blockedAt(m.scene, m.fx, m.fy)) { const q = N.nearestFree(m.scene, m.fx, m.fy); m.fx = q.x; m.fy = q.y; }   // voo interrompido sobre um obstáculo
   if (ctx.chain) m.chain = [...ctx.chain]; else if (!m.chain?.length) m.chain = null;
-  m.tilt = 0;
+  m.tilt = 0; m.inWheel = false;
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
   if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
@@ -258,9 +258,10 @@ export function update(m, t, dt, ctx) {
       const W = N.SCENES.house.wheel;
       if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .06, ctx)) { m.stage = 1; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = -1; m.facing = 'side'; } }
       else if (m.stage === 1) { const u = Math.min(1, e / 420); m.fx = m.from.x + (W.x - m.from.x) * u; m.fy = m.from.y + (W.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 10; pose = 'jump'; if (u >= 1) { m.stage = 2; m.start = t; m.wheelMs = rnd(6000, 9000); } }
-      else if (m.stage === 2) { pose = 'run'; m.facing = 'side'; m.dir = -1; m.dist += .15 * dt; m.wheelSpin = (m.wheelSpin || 0) + .009 * dt; jump = 2; if (e > m.wheelMs) { m.stage = 3; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = 1; } }
+      else if (m.stage === 2) { pose = 'run'; m.facing = 'side'; m.dir = -1; m.dist += .15 * dt; m.wheelSpin = (m.wheelSpin || 0) + .009 * dt; jump = 7 / N.depthAt(m.scene, W.y); /* pés no fundo da roda */ if (e > m.wheelMs) { m.stage = 3; m.start = t; m.from = { x: m.fx, y: m.fy }; m.dir = 1; } }
       else { const u = Math.min(1, e / 420); m.fx = m.from.x + (W.stand.x - m.from.x) * u; m.fy = m.from.y + (W.stand.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 10; pose = 'jump'; if (u >= 1) next(m, t, ctx); }
       if (m.stage >= 1) sortY = W.y + .5;
+      m.inWheel = m.stage === 2;
       break;
     }
     case 'roost': {                                    // morcego pendurado; calopsita no poleiro ou na casinha

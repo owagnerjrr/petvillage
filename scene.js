@@ -198,7 +198,7 @@ export function props(sceneName, env) {
   // Casa
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   return [
-    { y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro)
+    { id: 'wallbranch', y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro de aves e morcego)
       rect(36, 206, 8, 16, col('#82583e')); rect(38, 208, 4, 12, col('#a4754c'));
       poly([[40, 211], [118, 205], [120, 210], [41, 218]], col('#8b5e3c'), '#5a3d28');
       poly([[96, 207], [104, 198], [107, 200], [100, 208]], col('#8b5e3c'));
