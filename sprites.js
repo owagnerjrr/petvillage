@@ -438,6 +438,10 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     K.poly([[-w * .34, 0], [w * .34, 0], [w * .3, -16], [-w * .3, -16]], '#5d5078');
     K.rect(-w * .34, -5, w * .68, 4, '#d0524a');
     if (!back) K.rect(w * .12, -5, 4, 4, '#f2c14e');
+  } else if (acc === 'gorro') {
+    c.translate(cx + w * .08, top + 4); c.rotate(-.18);
+    K.poly([[-w * .5, 0], [w * .45, 0], [w * .2, -12], [w * .62, -18], [w * .58, -14], [w * .05, -16]], '#d23b3b');
+    K.rect(-w * .55, -3, w * 1.05, 6, '#fbf7f0'); K.oval(w * .64, -17, 4, 4, '#fbf7f0', INK);
   } else if (acc === 'coroa') {
     c.translate(cx, top + 2);
     K.poly([[-w * .42, 0], [w * .42, 0], [w * .42, -11], [w * .22, -5], [0, -14], [-w * .22, -5], [-w * .42, -11]], '#f2c14e');

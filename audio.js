@@ -194,6 +194,7 @@ function drum(t, kind, vol) {
   if (kind === 'h') burst({ t, dur: .04, f: 7000, q: .8, vol: vol * .25, type: 'highpass', bus: musicBus });
 }
 // Agenda as notas de um tempo (beat = colcheia). Usada ao vivo e para gravar amostras.
+export let festive = false; export const setFestive = v => { festive = !!v; };
 export function scheduleBeat(t, mood, b) {
   const song = SONGS[mood], bar = Math.floor(b / 8) % 4, pos = b % 8, chord = song.chords[bar], spb = 30 / song.bpm;
   if (b % 64 === 0 || !motif) motif = makeMotif(song);
@@ -206,6 +207,7 @@ export function scheduleBeat(t, mood, b) {
     if (pos === 0) n = chord.map(x => x + 12).concat(chord.map(x => x + 24)).reduce((a, c) => Math.abs(c - n) < Math.abs(a - n) ? c : a);   // nota do acorde no tempo forte
     if (song.lead === 'bell') bell(t, N2F(n + 12), .11); else keys(t, N2F(n), spb * 1.8, .09);
   }
+  if (festive && mood === 'day' && pos % 2 === 0) { burst({ t, dur: .09, f: 9000, q: 3, vol: .06, type: 'bandpass', wet: .2, bus: musicBus }); if (pos % 4 === 0) bell(t, N2F(96 + [0, 4, 7][(b >> 2) % 3]), .025); }   // guizos de Natal
   if (song.drums) { if (pos === 0 || pos === 5) drum(t, 'k', .35); if (pos === 4) drum(t, 's', .35); if (mood === 'day' || pos % 2 === 0) drum(t, 'h', .3); }
   return spb * (pos % 2 ? 1 - song.swing : 1 + song.swing);
 }

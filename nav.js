@@ -39,6 +39,10 @@ export const SCENES = {
   },
 };
 
+// Época de Natal (1/12 a 6/1): árvore de Natal dentro de casa, com colisão.
+export const isXmas = (d = new Date()) => (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6);
+if (isXmas()) SCENES.house.obstacles.push({ id: 'xtree', x: 232, y: 312, rx: 15, ry: 5 });
+
 // Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
 const BODY_RX = 22, BODY_RY = 7;
 const grids = {};

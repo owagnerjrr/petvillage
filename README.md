@@ -18,6 +18,14 @@ Jogo mobile-first de bichinho virtual (HTML + Canvas 2D + módulos JS), hospedad
 - Tela de amigos com cartões e retrato de cada animal; tutorial na primeira vez; lembretes (com o jogo aberto em segundo plano).
 - Estações do ano (hemisfério da localização, sul por padrão), passarinhos ao longe, flores ao vento, folhas e pétalas caindo.
 
+- Recompensa diária com sequência de 7 dias e 15 conquistas (`/api/rewards`, tabelas criadas automaticamente; veja `db/003_rewards.sql`).
+- Natal (1/12 a 6/1): árvore com luzes na casa, luzinhas no jardim, gorro na loja, guizos na música e presente a partir de 24/12.
+- Erros no celular dos jogadores são enviados para `/api/log` e aparecem nos Runtime Logs da Vercel (`[client-error]`).
+
+## Testes
+`npm install` e `npm test` rodam: navegação, comportamento das 7 espécies, APIs (em Postgres na memória) e um teste no navegador.
+O GitHub Actions roda os mesmos testes a cada push e pull request.
+
 ## Arquivos
 - `index.html` — interface, cuidados, necessidades, laço de desenho.
 - `sprites.js` — desenho das espécies e poses (inclui vistas de frente/costas).

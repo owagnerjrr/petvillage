@@ -3,7 +3,7 @@ import { OAuth2Client } from 'google-auth-library';
 // Loja: itens comprados com as moedas do próprio animal. A tabela de inventário é criada
 // automaticamente na primeira chamada (CREATE TABLE IF NOT EXISTS), sem alterar dados existentes.
 export const CATALOG={
- laco:{price:25,kind:'accessory'},chapeu:{price:30,kind:'accessory'},cachecol:{price:25,kind:'accessory'},coroa:{price:60,kind:'accessory'},
+ laco:{price:25,kind:'accessory'},gorro:{price:20,kind:'accessory'},chapeu:{price:30,kind:'accessory'},cachecol:{price:25,kind:'accessory'},coroa:{price:60,kind:'accessory'},
  novelo:{price:15,kind:'toy'},camaluxo:{price:40,kind:'decor'},flores:{price:20,kind:'decor'},
  petisco:{price:5,kind:'consumable'}
 };
@@ -33,7 +33,7 @@ export default async function handler(req,res){
  }
  if(action==='equip'){
   if(item!=null&&(!c||c.kind!=='accessory'))return res.status(400).json({error:'Item inválido'});
-  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item IN ('laco','chapeu','cachecol','coroa')`;
+  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item IN ('laco','chapeu','cachecol','coroa','gorro')`;
   return res.json(await list());
  }
  if(action==='use'){
