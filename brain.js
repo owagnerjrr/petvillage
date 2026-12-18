@@ -5,15 +5,15 @@ import * as N from './nav.js';
 import { pawReach, REACH_MS, REACH_CONTACT } from './sprites.js';
 
 const BAGS = {
-  cat: ['walk', 'walk', 'run', 'hunt', 'ball', 'groom', 'nap', 'sit', 'stretch', 'lie', 'roll', 'yawn', 'scratch', 'explore'],
-  dog: ['walk', 'walk', 'run', 'ball', 'ball', 'wag', 'nap', 'sit', 'scratch', 'explore'],
+  cat: ['walk', 'walk', 'walk', 'run', 'hunt', 'ball', 'groom', 'nap', 'sit', 'stretch', 'lie', 'roll', 'yawn', 'scratch', 'explore'],
+  dog: ['walk', 'walk', 'walk', 'run', 'ball', 'ball', 'wag', 'nap', 'sit', 'scratch', 'explore'],
   fox: ['walk', 'run', 'hunt', 'ball', 'groom', 'sniff', 'nap', 'explore'],
   rabbit: ['hop', 'hop', 'walk', 'groom', 'nap', 'sit'],
   hamster: ['walk', 'run', 'groom', 'nap', 'sit', 'explore'],
   bird: ['walk', 'hop', 'fly', 'peck', 'nap'],
   bat: ['walk', 'hop', 'fly', 'nap'],
 };
-const HOLD = { sit: [1800, 3600], lie: [5000, 8000], roll: [2800, 2800], yawn: [1600, 1600], stretch: [2200, 2200], scratch: [3000, 3000], groom: [5600, 7000], wag: [3000, 3500], sniff: [2500, 3500], peck: [2500, 3200], purr: [4200, 4200], alert: [1300, 1300] };
+const HOLD = { sit: [1200, 2600], lie: [3500, 6000], roll: [2800, 2800], yawn: [1600, 1600], stretch: [2200, 2200], scratch: [3000, 3000], groom: [5600, 7000], wag: [3000, 3500], sniff: [2500, 3500], peck: [2500, 3200], purr: [4200, 4200], alert: [1300, 1300] };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const SLEEP = ['nap'];
 
@@ -30,7 +30,7 @@ function bagFor(ctx) {
 
 export function createPet(scene) {
   const p = N.nearestFree(scene, 150, 380);
-  return { fx: p.x, fy: p.y, vx: 0, vy: 0, dir: 1, facing: 'side', dist: 0, beh: 'sit', stage: 0, start: 0, hold: 2000, path: [], queue: [], scene };
+  return { wokeAt: 0, fx: p.x, fy: p.y, vx: 0, vy: 0, dir: 1, facing: 'side', dist: 0, beh: 'sit', stage: 0, start: 0, hold: 2000, path: [], queue: [], scene };
 }
 
 // Coloca o animal em um cenário (ao entrar/sair de casa ele chega pela frente).
@@ -58,11 +58,12 @@ const gaitPose = m => Math.hypot(m.vx, m.vy) > .075 ? 'run' : 'walk';
 // ---------- escolha do próximo comportamento ----------
 function next(m, t, ctx) {
   if (ctx.scene === 'garden' && ctx.raining && !m.sheltered) return start(m, 'shelter', t, ctx);
-  if (ctx.night && Math.random() < (ctx.personality && ctx.personality.energy < .4 ? .6 : .45) && m.lastBeh !== 'nap') return start(m, 'nap', t, ctx);
+  if (ctx.night && t - (m.wokeAt ?? -1e9) > 180000 && Math.random() < (ctx.personality && ctx.personality.energy < .4 ? .6 : .45)) return start(m, 'nap', t, ctx);
   if (!m.queue.length) m.queue = bagFor(ctx).sort(() => Math.random() - .5);
   let b = m.queue.shift();
   if (b === m.lastBeh && m.queue.length) { m.queue.push(b); b = m.queue.shift(); }
-  if (b === 'nap' && m.lastBeh === 'wake') b = 'sit';
+  // Cochilos de 3–5 min só depois de um tempo acordado (de dia, ~10 min; à noite, ~3 min).
+  if (b === 'nap' && t - (m.wokeAt ?? -1e9) < (ctx.night ? 180000 : 900000)) b = 'walk';
   if (b === 'hunt' && ctx.scene === 'house') b = 'explore';
   if (b === 'fly' && ctx.age === 0) b = 'hop';
   if ((ctx.sick || ctx.cold) && ['run', 'ball', 'hunt', 'fly', 'hop'].includes(b)) b = Math.random() < .5 ? 'lie' : 'sit';
@@ -71,6 +72,7 @@ function next(m, t, ctx) {
 }
 
 export function start(m, beh, t, ctx = {}) {
+  if (m.beh === 'nap' && beh !== 'nap') m.wokeAt = t;
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
   if (beh !== 'ball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
@@ -130,9 +132,9 @@ export function update(m, t, dt, ctx) {
   switch (m.beh) {
     case 'walk': case 'explore': case 'run': case 'walkTo': case 'shelter': case 'seek': {
       if (m.stage === 0) {
-        const sp = m.beh === 'run' ? .1 : m.beh === 'explore' ? .05 : .042;
+        const sp = m.beh === 'run' ? .1 : m.beh === 'explore' ? .055 : .05;
         pose = gaitPose(m);
-        if (move(m, dt, sp, ctx)) { m.stage = 1; m.start = t; m.hold = m.beh === 'shelter' ? 1e9 : m.beh === 'seek' ? rnd(3500, 5500) : rnd(900, 2400); if (m.beh === 'shelter') m.sheltered = true; if (m.beh === 'seek') m.facing = 'front'; }
+        if (move(m, dt, sp, ctx)) { m.stage = 1; m.start = t; m.hold = m.beh === 'shelter' ? 1e9 : m.beh === 'seek' ? rnd(3500, 5500) : rnd(500, 1500); if (m.beh === 'shelter') m.sheltered = true; if (m.beh === 'seek') m.facing = 'front'; }
         if (!moving(m) && m.stage === 0) pose = 'sit';
       } else {
         pose = m.beh === 'shelter' && e > 2500 ? 'lie' : 'sit';
