@@ -75,6 +75,7 @@ export function start(m, beh, t, ctx = {}) {
   if (m.beh === 'nap' && beh !== 'nap') m.wokeAt = t;
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
+  if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
   if (beh !== 'ball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
   if (beh !== 'hunt') m.insect = null;
   if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit') m.facing = 'side'; }
