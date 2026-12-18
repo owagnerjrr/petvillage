@@ -179,7 +179,15 @@ export function follow(sceneName, a, dt, maxSpeed, accel = 0.0004) {
     const sx = a.fx + Math.sign(dx) * Math.min(step, Math.abs(dx)), sy = a.fy + Math.sign(dy) * Math.min(step, Math.abs(dy));
     if (Math.abs(dx) > 0.5 && !blockedAt(sceneName, sx, a.fy)) { nx = sx; ny = a.fy; }
     else if (Math.abs(dy) > 0.5 && !blockedAt(sceneName, a.fx, sy)) { nx = a.fx; ny = sy; }
-    else { a.vx = a.vy = 0; a.stuck = (a.stuck || 0) + dt; return false; }
+    else {
+      // Contorna a borda tentando direções cada vez mais abertas em relação ao destino.
+      let ok = false;
+      for (const off of [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57]) {
+        const tx = a.fx + Math.cos(tgt + off) * step, ty = a.fy + Math.sin(tgt + off) * step;
+        if (!blockedAt(sceneName, tx, ty)) { nx = tx; ny = ty; ok = true; break; }
+      }
+      if (!ok) { a.vx = a.vy = 0; a.stuck = (a.stuck || 0) + dt; return false; }
+    }
   }
   const moved = Math.hypot(nx - a.fx, ny - a.fy);
   a.vx = dt ? (nx - a.fx) / dt : a.vx; a.vy = dt ? (ny - a.fy) / dt : a.vy;
