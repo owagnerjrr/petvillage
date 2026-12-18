@@ -180,7 +180,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
 
 function quadHead(K, species, fur, light, stripe, closed, back) {
   if (species === 'rabbit') for (const s of [-1, 1]) { K.poly([[s * 8, -20], [s * 12, -65], [s * 25, -65], [s * 27, -20]], fur); if (!back) K.rect(s === 1 ? 17 : -23, -56, 6, 28, '#e69c9b'); }
-  else if (species === 'dog') { K.poly([[-25, -20], [-42, -36], [-47, -25], [-39, 0], [-27, -3]], stripe); K.poly([[25, -20], [42, -36], [47, -25], [39, 0], [27, -3]], stripe); }
+  else if (species === 'dog') { if (back) { K.poly([[-22, -30], [-34, -28], [-38, -4], [-29, 2], [-24, -12]], stripe); K.poly([[22, -30], [34, -28], [38, -4], [29, 2], [24, -12]], stripe); } else { K.poly([[-25, -20], [-42, -36], [-47, -25], [-39, 0], [-27, -3]], stripe); K.poly([[25, -20], [42, -36], [47, -25], [39, 0], [27, -3]], stripe); } }
   else if (species === 'hamster') { K.oval(-26, -24, 12, 12, fur, INK); K.oval(26, -24, 12, 12, fur, INK); if (!back) { K.oval(-26, -24, 7, 7, light); K.oval(26, -24, 7, 7, light); } }
   else { K.poly([[-30, -12], [-30, -47], [-9, -32], [9, -32], [30, -47], [30, -12]], fur); if (!back) { K.poly([[-26, -39], [-14, -30], [-26, -24]], '#d78f92', null); K.poly([[26, -39], [14, -30], [26, -24]], '#d78f92', null); } else if (species === 'fox') { K.poly([[-30, -47], [-22, -41], [-30, -36]], '#51413b', null); K.poly([[30, -47], [22, -41], [30, -36]], '#51413b', null); } }
   if (species === 'fox') { K.poly([[-34, -19], [-21, -33], [21, -33], [34, -19], [27, 3], [0, 27], [-27, 3]], fur); if (!back) K.poly([[-29, -2], [-13, 0], [0, 19], [13, 0], [29, -2], [0, 25]], CREAM, null); }

@@ -8,6 +8,7 @@ export default async function handler(req,res){
  try{const token=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];if(!token)throw Error();sub=(await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({idToken:token,audience:process.env.GOOGLE_CLIENT_ID})).getPayload()?.sub;if(!sub)throw Error()}catch{return res.status(401).json({error:'Sessão inválida'})}
  const {petId,action}=req.body||{};
  if(typeof petId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(petId)||!['food','water','love','clean','medicine','blanket','play'].includes(action))return res.status(400).json({error:'Cuidado inválido'});
+ // Brincar com o próprio animal rende 5 moedas a cada 4 horas.
  // Ração e remédio custam moedas. O dono paga com o saldo do próprio animal; um amigo
  // visitante paga com o saldo do animal dele (nunca gasta moedas alheias).
  const cost=action==='food'?3:action==='medicine'?10:0;
@@ -22,7 +23,7 @@ export default async function handler(req,res){
  RETURNING q.coins
  ), changed AS (
  UPDATE pets p SET
- coins=CASE WHEN e.own THEN p.coins-${cost} ELSE p.coins END,
+ coins=CASE WHEN e.own THEN p.coins-${cost}+CASE WHEN ${action}='play' AND NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=e.actor_id AND ce.action='play' AND ce.created_at>now()-interval '4 hours') THEN 5 ELSE 0 END ELSE p.coins END,
  died_at=CASE WHEN p.sick_since<=now()-interval '10 days' OR (NOT p.blanket AND p.cold_since<=now()-interval '10 days') THEN now() ELSE NULL END,
  fed_at=CASE WHEN ${action}='food' THEN now() ELSE p.fed_at END,
  watered_at=CASE WHEN ${action}='water' THEN now() ELSE p.watered_at END,

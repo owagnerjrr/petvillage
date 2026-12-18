@@ -103,8 +103,11 @@ function sunMoon(c, ts, cls, t) {
   } else {
     const hh = ts.h >= 18 ? ts.h - 18.6 : ts.h + 5.4, u = Math.min(1, Math.max(0, hh / 11)), x = 280 - u * 240, y = 115 - Math.sin(Math.PI * u) * 75;
     c.globalAlpha = hidden ? .3 : 1;
-    rect(x - 13, y - 16, 26, 32, '#f1e6c3'); rect(x - 17, y - 10, 34, 20, '#f1e6c3');
-    c.globalAlpha *= .9; const [, b] = skyColors(ts, cls); rect(x - 4, y - 16, 22, 26, mix(b, '#1d2846', .5));
+    // Lua crescente em pixel art: disco claro recortado por um disco da cor do céu.
+    const [top, bottom] = skyColors(ts, cls), skyAt = mix(top, bottom, Math.min(1, y * WX / 320));
+    const disc = (cx, cy, r, f) => { for (let k = -r; k <= r; k += 2) { const w = Math.round(Math.sqrt(r * r - k * k)); rect(cx - w, cy + k, w * 2, 2, f); } };
+    c.globalAlpha = hidden ? .3 : .25; disc(x, y, 20, '#f1e6c3');
+    c.globalAlpha = hidden ? .3 : 1; disc(x, y, 14, '#f1e6c3'); disc(x + 3, y + 1, 9, '#e2d5ad'); disc(x + 7, y - 3, 13, skyAt);
   }
   c.restore(); c.globalAlpha = 1;
 }
