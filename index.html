@@ -119,7 +119,19 @@ function birdhouse(x,y,inside,t){c.save();c.globalAlpha=.25;oval(x+2,y+2,16,4,'#
 function wheel(x,y,spin,front){const R=33,cy=y-R-2;if(front){c.save();c.translate(x,cy);c.lineWidth=4;c.strokeStyle='rgba(91,143,184,.9)';c.beginPath();c.arc(0,0,R,Math.PI*.05,Math.PI*.95);c.stroke();c.lineWidth=1.5;c.strokeStyle='rgba(155,205,221,.55)';for(let k=0;k<8;k++){const a=spin+k*Math.PI/4;if(Math.sin(a)<.2)continue;c.beginPath();c.moveTo(Math.cos(a)*R*.55,Math.sin(a)*R*.55);c.lineTo(Math.cos(a)*R,Math.sin(a)*R);c.stroke()}c.restore();return}c.save();c.globalAlpha=.25;oval(x,y+2,30,5,'#3b2a20');c.restore();rect(x-14,y-3,28,4,'#8a6a4c');rect(x-12,cy,4,y-cy,'#8a6a4c');rect(x+8,cy,4,y-cy,'#8a6a4c');c.save();c.translate(x,cy);c.fillStyle='rgba(220,238,245,.35)';c.beginPath();c.arc(0,0,R,0,7);c.fill();c.lineWidth=5;c.strokeStyle='#5b8fb8';c.beginPath();c.arc(0,0,R,0,7);c.stroke();c.lineWidth=2;c.strokeStyle='#9bcddd';for(let k=0;k<12;k++){const a=spin+k*Math.PI/6;c.beginPath();c.moveTo(Math.cos(a)*(R-2),Math.sin(a)*(R-2));c.lineTo(Math.cos(a)*(R-6),Math.sin(a)*(R-6));c.stroke()}for(let k=0;k<4;k++){const a=spin+k*Math.PI/2;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*(R-3),Math.sin(a)*(R-3));c.stroke()}c.fillStyle='#5b8fb8';c.fillRect(-4,-4,8,8);c.restore()}
 // Balão de necessidade acima do animal.
 function needIcon(){if(!p)return null;const n=Date.now(),h=k=>(n-p[k])/H;if(p.sickSince)return'🤒';if(p.coldSince)return'🥶';if(h('food')>=7)return'🍗';if(h('water')>=5)return'💧';if((p.waste||[]).length>=3)return'🧹';return null}
-function bubble(x,y,icon){c.save();c.fillStyle='#fff6e5';c.strokeStyle='#a77c52';c.lineWidth=1.5;c.beginPath();c.roundRect(x-13,y-26,26,22,8);c.fill();c.stroke();c.beginPath();c.moveTo(x-4,y-5);c.lineTo(x,y+1);c.lineTo(x+4,y-5);c.fill();c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,x,y-14);c.restore()}
+// Balão com ícone + legenda curta. Doença: balão vermelho com cruz médica, sempre visível e pulsando.
+const NEED_LABEL={'🤒':'Doente','🥶':'Com frio','🍗':'Fome','💧':'Sede','🧹':'Limpar'};
+function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'';
+ if(sick){   // doença: só a cruz médica, num balão compacto que pulsa (sem texto)
+  const pulse=.5+.5*Math.sin(t/260),s=26,bx=Math.round(x-s/2),by=Math.round(y-s-6);c.save();c.fillStyle='#fff1f0';c.strokeStyle=`rgb(${200+40*pulse},${60-20*pulse},${55-20*pulse})`;c.lineWidth=2.2;
+  c.beginPath();c.roundRect(bx,by,s,s,8);c.fill();c.stroke();c.beginPath();c.moveTo(x-4,by+s);c.lineTo(x,by+s+5);c.lineTo(x+4,by+s);c.closePath();c.fill();c.stroke();
+  c.fillStyle='#d8433b';c.beginPath();c.arc(x,by+s/2,8.5,0,7);c.fill();c.fillStyle='#ffffff';c.fillRect(x-2,by+s/2-5.5,4,11);c.fillRect(x-5.5,by+s/2-2,11,4);c.restore();return}c.save();c.font='bold 11px system-ui';const w=Math.max(54,c.measureText(label).width+36),h=26,bx=Math.round(x-w/2),by=Math.round(y-h-5);
+ const pulse=sick?.5+.5*Math.sin(t/260):0;c.fillStyle=sick?'#fff1f0':'#fff6e5';c.strokeStyle=sick?`rgb(${200+40*pulse},${60-20*pulse},${55-20*pulse})`:'#a77c52';c.lineWidth=sick?2.2:1.5;
+ c.beginPath();c.roundRect(bx,by,w,h,9);c.fill();c.stroke();c.beginPath();c.moveTo(x-4,by+h);c.lineTo(x,by+h+6);c.lineTo(x+4,by+h);c.closePath();c.fill();c.beginPath();c.moveTo(x-4,by+h);c.lineTo(x,by+h+6);c.lineTo(x+4,by+h);c.stroke();
+ const ix=bx+14,iy=by+h/2;
+ if(sick){c.fillStyle='#d8433b';c.beginPath();c.arc(ix,iy,9,0,7);c.fill();c.fillStyle='#ffffff';c.fillRect(ix-2,iy-6,4,12);c.fillRect(ix-6,iy-2,12,4)}   // cruz médica
+ else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
+ c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
 
 function toggleHome(){indoors=!indoors;rainDismissed=true;$('sheet').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
 $('home').textContent=indoors?'🌳':'🏠';
@@ -171,7 +183,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
   if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
    drawPet(c,{species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:petMood(),stuffed:r.stuffed,ease:r.ease,acc:p.acc,pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered});c.restore()}});
   if(Brain.isAsleep(m))items.push({y:9999,draw:()=>{for(let i=0;i<3;i++){let u=(t/2600+i/3)%1;c.save();c.globalAlpha=Math.min(1,(1-u)*1.6);c.fillStyle=indoors?'#79553d':'#476c65';c.font=`bold ${8+u*5}px monospace`;c.fillText('z',m.hidden?30+u*12:m.fx+m.dir*14*scale+u*12+Math.sin(u*6)*3,(m.hidden?212:pose==='hang'?ground+70*scale:pose==='nap'&&r.jump>3?ground-60*scale:m.fy-48*scale)-u*26);c.restore()}}});
-  const icon=needIcon();if(icon&&!Brain.isAsleep(m)&&(t%9000)<2600)items.push({y:9999,draw:()=>bubble(m.fx+m.dir*10*scale,m.fy-r.jump*d-92*scale,icon)});
+  const icon=needIcon(),sickNow=icon==='🤒';if(icon&&!m.hidden&&(sickNow||(!Brain.isAsleep(m)&&(t%9000)<2600)))items.push({y:9999,draw:()=>bubble(m.fx+m.dir*10*scale,(pose==='hang'?ground+20*scale:m.fy-r.jump*d-92*scale)+(sickNow?Math.sin(t/400)*1.5:0),icon,t)});
   // Animais não se sobrepõem: empurra suavemente quem estiver ocupando o mesmo espaço.
   if(scene==='garden'&&visitors.length){const ag=[m,...visitors.map(v=>guestBrain(v,t))];for(let a=0;a<ag.length;a++)for(let k=a+1;k<ag.length;k++){const A=ag[a],B=ag[k];if(A.jump||B.jump||A.beh==='roost'||B.beh==='roost')continue;const dx=B.fx-A.fx,dy=(B.fy-A.fy)*2.2,dd=Math.hypot(dx,dy);if(dd<60){const ux=dd>.01?dx/dd:(Math.random()-.5),uy=dd>.01?dy/dd/2.2:0,push=Math.min(2.4,(60-dd)*.08);for(const [Q,s] of [[A,-1],[B,1]]){const nx=Q.fx+ux*push*s,ny=Q.fy+uy*push*s;if(!N.blockedAt('garden',nx,ny)){Q.fx=nx;Q.fy=ny}}}}}
   if(scene==='garden')for(const v of visitors){const b=guestBrain(v,t),age=Math.floor((Date.now()-Date.parse(v.born_at))/DAY),vk=v.species==='cockatiel'?'bird':v.species,vctx={scene:'garden',kind:vk,age:ageStage(age),raining:raining(),night:ts.night},vr=Brain.update(b,t,dt,vctx),vd=N.depthAt('garden',b.fy);
@@ -179,8 +191,9 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
    items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',light:'#f8d69d',stripe:'#b57c52',age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
     c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
  }
- items.sort((a,b)=>a.y-b.y);for(const it of items)it.draw(c);
+ items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
  drawAtmosphere(c,scene,t,env);
+ for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
  if(t-hudAt>500){hudAt=t;updateHud()}
  if(p&&t-portraitAt>1000){portraitAt=t;let pc=$('portrait').getContext('2d');pc.clearRect(0,0,64,64);drawPet(pc,{species:KIND[p.species],fur:colors[p.color],...look(p.species),x:23,y:13,age:0,pose:'sit',elapsed:t})}
  }
