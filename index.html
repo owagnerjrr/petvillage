@@ -51,7 +51,7 @@ async function care(a){if(!authenticated||!p||p.died)return;
  if(a==='blanket'){p.covered=!p.covered;if(p.covered)p.coldSince=null}
  if(a==='clean'){p.waste=(p.waste||[]).filter(w=>(w.scene||'garden')!==sceneName());p.peeAt=p.poopAt=Date.now()}
  ({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine,clean:Sound.sfx.clean,blanket:Sound.sfx.pop})[a]?.();
- if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()));
+ if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()),petMood());
  Brain.trigger(motion,a,performance.now(),ctxFor());save();$('sheet').hidden=true}
 document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>care(b.dataset.care));
 $('menu').onclick=$('info').onclick=()=>{if(p&&!p.died)$('sheet').hidden=!$('sheet').hidden};$('close').onclick=()=>$('sheet').hidden=true;
@@ -158,7 +158,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
   const hits0=m.hits||0,r=Brain.update(m,t,dt,ctx),d=N.depthAt(scene,m.fy),sz=[.76,.89,1][ctx.age],scale=d*sz;
   if((m.hits||0)>hits0)Sound.sfx.ball();
   Sound.purr(m.beh==='purr',ctx.kind);
-  if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age)}
+  if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age,petMood())}
   if(t>(m.ambAt||0)){m.ambAt=t+250;Sound.ambience(performance.now(),{raining:raining(),night:ts.night,inside:indoors,scene})}
   let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince)pose='cold'}
   const rest=['nap','lie','roll'].includes(pose),ground=m.fy-r.jump*d;
