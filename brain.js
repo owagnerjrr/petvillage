@@ -105,7 +105,7 @@ export function start(m, beh, t, ctx = {}) {
   if (beh === 'frolic') { m.chain = ['hop', 'binky', 'hop', 'binky', 'hop']; beh = m.beh = 'binky'; m.reps = 2; }
   if (beh === 'wheel') goTo(m, N.SCENES.house.wheel.stand);
   if (m.beh === 'roost' && beh !== 'roost') { m.hidden = false; }
-  if (beh === 'roost') { const P = m.perch || PERCH[m.scene]; m.from = { x: m.fx, y: m.fy }; m.to = { x: P.x, y: P.y }; m.flyMs = 1800; m.sleepMs = m.perchMs || rnd(180000, 300000); m.perchMs = 0; m.hidden = false; }
+  if (beh === 'roost') { const P = m.perch || PERCH[m.scene]; m.from = { x: m.fx, y: m.fy }; m.to = { x: P.x, y: P.y }; const P0 = m.perch || PERCH[m.scene]; m.flyMs = Math.max(700, Math.min(2200, (Math.hypot(P0.x - m.fx, P0.y - m.fy) + P0.h) / .13)); m.sleepMs = m.perchMs || rnd(180000, 300000); m.perchMs = 0; m.hidden = false; }
   if (beh === 'seek') { const b = N.SCENES[m.scene].bounds; goTo(m, N.nearestFree(m.scene, rnd(120, 190), b.y1 - rnd(4, 14))); }
   if (beh === 'run') { let p; for (let k = 0; k < 6; k++) { p = N.randomFree(m.scene); if (Math.hypot(p.x - m.fx, p.y - m.fy) > 90) break; } goTo(m, p); }
   if (beh === 'hop') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 110));
