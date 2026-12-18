@@ -10,8 +10,8 @@ const BAGS = {
   fox: ['walk', 'run', 'hunt', 'ball', 'groom', 'sniff', 'nap', 'explore'],
   rabbit: ['hop', 'hop', 'walk', 'groom', 'nap', 'sit', 'binky', 'stand'],
   hamster: ['walk', 'dash', 'groom', 'nap', 'sit', 'explore', 'stand', 'stand', 'wheel', 'dash'],
-  bird: ['walk', 'hop', 'fly', 'peck', 'nap'],
-  bat: ['walk', 'hop', 'fly', 'nap'],
+  bird: ['fly', 'fly', 'fly', 'perch', 'perch', 'hop', 'peck', 'walk', 'nap'],
+  bat: ['fly', 'fly', 'hop', 'walk', 'nap'],
 };
 const HOLD = { stand: [2500, 3800], sit: [1200, 2600], lie: [3500, 6000], roll: [2800, 2800], yawn: [1600, 1600], stretch: [2200, 2200], scratch: [3000, 3000], groom: [5600, 7000], wag: [3000, 3500], sniff: [2500, 3500], peck: [2500, 3200], purr: [4200, 4200], alert: [1300, 1300] };
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -71,14 +71,19 @@ function next(m, t, ctx) {
   if (b === 'hunt' && ctx.scene === 'house') b = 'explore';
   if (b === 'fly' && ctx.age === 0) b = 'hop';
   if ((ctx.sick || ctx.cold) && ['run', 'ball', 'hunt', 'fly', 'hop'].includes(b)) b = Math.random() < .5 ? 'lie' : 'sit';
-  if (ctx.kind === 'bird' || ctx.kind === 'bat') { if (b === 'ball') b = 'hop'; }
+  if (ctx.kind === 'bird' || ctx.kind === 'bat') { if (b === 'ball') b = 'hop'; if ((b === 'walk' || b === 'explore' || b === 'seek') && Math.random() < .6 && ctx.age > 0) b = 'fly'; if (b === 'perch' && ctx.age === 0) b = 'hop'; }
   return start(m, b, t, ctx);
 }
 
 const PERCH = { garden: { x: 66, y: 306, h: 64 }, house: { x: 150, y: 304, h: 232 } };
+// Poleiros da calopsita: galho da árvore, telhado e entrada da casinha (dentro de casa).
+const BIRD = { garden: { branch: { x: 70, y: 306, h: 58 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 } } };
 
 export function start(m, beh, t, ctx = {}) {
   if (beh === 'nap' && ctx.kind === 'bat') beh = 'roost';
+  if (beh === 'nap' && ctx.kind === 'bird' && ctx.age > 0) { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.hole, nest: true } : { ...BIRD.garden.branch, pose: 'nap' }; }
+  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.roof, pose: 'sit' } : { ...BIRD.garden.branch, pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
+  if (beh === 'roost' && ctx.kind === 'bat') m.perch = null;
   if ((m.beh === 'nap' || m.beh === 'roost') && beh !== 'nap' && beh !== 'roost') m.wokeAt = t;
   if (m.beh === 'wheel' && beh !== 'wheel' && m.stage > 0) { const W = N.SCENES.house.wheel.stand; m.fx = W.x; m.fy = W.y; }
   if ((m.beh === 'fly' || m.beh === 'roost') && !['fly', 'roost'].includes(beh) && N.blockedAt(m.scene, m.fx, m.fy)) { const q = N.nearestFree(m.scene, m.fx, m.fy); m.fx = q.x; m.fy = q.y; }   // voo interrompido sobre um obstáculo
@@ -99,7 +104,8 @@ export function start(m, beh, t, ctx = {}) {
   if (beh === 'binky') { m.reps = Math.random() < .5 ? 2 : 3; }
   if (beh === 'frolic') { m.chain = ['hop', 'binky', 'hop', 'binky', 'hop']; beh = m.beh = 'binky'; m.reps = 2; }
   if (beh === 'wheel') goTo(m, N.SCENES.house.wheel.stand);
-  if (beh === 'roost') { const P = PERCH[m.scene]; m.from = { x: m.fx, y: m.fy }; m.to = { x: P.x, y: P.y }; m.flyMs = 1800; m.sleepMs = rnd(180000, 300000); }
+  if (m.beh === 'roost' && beh !== 'roost') { m.hidden = false; }
+  if (beh === 'roost') { const P = m.perch || PERCH[m.scene]; m.from = { x: m.fx, y: m.fy }; m.to = { x: P.x, y: P.y }; m.flyMs = 1800; m.sleepMs = m.perchMs || rnd(180000, 300000); m.perchMs = 0; m.hidden = false; }
   if (beh === 'seek') { const b = N.SCENES[m.scene].bounds; goTo(m, N.nearestFree(m.scene, rnd(120, 190), b.y1 - rnd(4, 14))); }
   if (beh === 'run') { let p; for (let k = 0; k < 6; k++) { p = N.randomFree(m.scene); if (Math.hypot(p.x - m.fx, p.y - m.fy) > 90) break; } goTo(m, p); }
   if (beh === 'hop') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 110));
@@ -111,7 +117,7 @@ export function start(m, beh, t, ctx = {}) {
     else { const spots = [...S.napSpots].sort((a, b) => Math.hypot(a.x - m.fx, a.y - m.fy) - Math.hypot(b.x - m.fx, b.y - m.fy)); goTo(m, spots[Math.random() < .7 ? 0 : 1]); }
   }
   if (beh === 'shelter') goTo(m, N.SCENES.garden.shelter);
-  if (beh === 'fly') { const to = N.randomFree(m.scene); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyMs = Math.max(1600, Math.hypot(to.x - m.fx, to.y - m.fy) / .07); }
+  if (beh === 'fly') { const to = N.randomFree(m.scene); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyH = rnd(55, 110); m.flyMs = Math.max(1800, Math.hypot(to.x - m.fx, to.y - m.fy) / .065); if (ctx.kind === 'bird' && !m.chain?.length && Math.random() < .4) m.chain = ['fly']; }
   if (beh === 'hunt') {
     const p = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 120);
     m.insect = { x: p.x, y: p.y, h: rnd(14, 26), born: t, flee: 0 };
@@ -141,7 +147,7 @@ export function trigger(m, action, t, ctx) {
   if (['food', 'water', 'medicine'].includes(action)) { if (m.onBed) leaveBed(m); return start(m, action, t, ctx); }
 }
 function leaveBed(m) { const a = N.SCENES.house.bed.approach; m.fx = a.x; m.fy = a.y; m.onBed = false; }
-export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1);
+export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1 && (!m.perch || m.perch.pose === 'nap' || m.perch.nest));
 
 // ---------- atualização por quadro ----------
 // Retorna o que desenhar: pose, salto, objetos extras (bola, inseto, tigela).
@@ -179,7 +185,7 @@ export function update(m, t, dt, ctx) {
       const u = Math.min(1, e / m.flyMs), k = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
       const px = m.fx; m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
       if (Math.abs(m.fx - px) > .01) m.dir = Math.sign(m.fx - px);
-      jump = Math.sin(Math.PI * u) * 80 + (u > .05 && u < .95 ? 6 : 0); pose = 'jump'; m.facing = 'side';
+      jump = Math.sin(Math.PI * u) * (m.flyH || 80) + Math.sin(u * Math.PI * 3) * 8 + (u > .05 && u < .95 ? 6 : 0); pose = 'jump'; m.facing = 'side';
       if (u >= 1) next(m, t, ctx);
       break;
     }
@@ -257,19 +263,20 @@ export function update(m, t, dt, ctx) {
       if (m.stage >= 1) sortY = W.y + .5;
       break;
     }
-    case 'roost': {                                    // morcego dorme pendurado de cabeça para baixo
-      const P = PERCH[m.scene], d = N.depthAt(m.scene, P.y);
+    case 'roost': {                                    // morcego pendurado; calopsita no poleiro ou na casinha
+      sortY = (m.perch || PERCH[m.scene]).y + .6;
+      const P = m.perch || PERCH[m.scene], d = N.depthAt(m.scene, P.y), restPose = P.nest ? 'sit' : P.pose || 'hang';
       if (m.stage === 0) {
         const u = Math.min(1, e / m.flyMs), k = u * u * (3 - 2 * u);
         m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
         jump = (P.h / d) * k + Math.sin(Math.PI * u) * 20; pose = 'jump'; m.dir = Math.sign(m.to.x - m.from.x) || m.dir; m.facing = 'side';
-        if (u >= 1) { m.stage = 1; m.start = t; }
-      } else if (m.stage === 1) { jump = P.h / d; pose = 'hang'; if (e >= m.sleepMs) { m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; m.to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 80); } }
+        if (u >= 1) { m.stage = 1; m.start = t; m.facing = 'side'; }
+      } else if (m.stage === 1) { jump = P.h / d; pose = restPose; m.hidden = !!P.nest && e > 500; if (P.nest && e < 500) pose = 'jump'; if (e >= m.sleepMs) { m.hidden = false; m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; m.to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 80); } }
       else {
         const u = Math.min(1, e / 1500), k = u * u * (3 - 2 * u);
         m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
-        jump = (P.h / d) * (1 - k) + Math.sin(Math.PI * u) * 18; pose = 'jump';
-        if (u >= 1) { const a = m.afterLand; m.afterLand = null; m.wokeAt = t; if (a) start(m, a, t, ctx); else next(m, t, ctx); }
+        jump = (P.h / d) * (1 - k) + Math.sin(Math.PI * u) * 18; pose = 'jump'; m.hidden = false;
+        if (u >= 1) { m.perch = null; const a = m.afterLand; m.afterLand = null; m.wokeAt = t; if (a) start(m, a, t, ctx); else next(m, t, ctx); }
       }
       break;
     }

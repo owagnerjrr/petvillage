@@ -5,7 +5,7 @@ const poly=(a,f,s=ink)=>{c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.mo
 const rect=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
 const oval=(x,y,a,b,f)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fillStyle=f;c.fill()};
 const limb=(x,y,ex,ey,px,py)=>{c.lineJoin='round';c.lineCap='round';for(const [w,f] of [[11,ink],[7,fur]]){c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.lineTo(px,py);c.lineWidth=w;c.strokeStyle=f;c.stroke()}};
-const paw=(x,y,r=0)=>{c.save();c.translate(x,y);c.rotate(r);poly([[-5,-4],[4,-4],[7,1],[5,5],[-5,5],[-7,1]],cream);rect(-2,1,1,3,stripe);c.restore()};
+const paw=(x,y,r=0,pf=cream)=>{c.save();c.translate(x,y);c.rotate(r);poly([[-5,-4],[4,-4],[7,1],[5,5],[-5,5],[-7,1]],pf);rect(-2,1,1,3,stripe);c.restore()};
 const eye=(x,y,closed,lid)=>{rect(x,y,12,closed?3:15,'#49382e');if(!closed){rect(x+2,y+2,5,5,'#fff5dc');rect(x+8,y+9,2,2,'#fff5dc');if(lid)rect(x-1,y+11,14,5,lid)}};
 const walk=pose==='walk'||pose==='run',run=pose==='run',cold=pose==='cold',sick=pose==='sick',nap=pose==='nap',groom=pose==='groom',happy=['purr','love','knead'].includes(pose),crouch=pose==='crouch',air=pose==='jump',reach=pose==='reach',hang=pose==='hang',closed=nap||hang||happy||cold||t%(BLINK[species]||3900)<140;
 c.save();c.globalAlpha=.24;oval(x,y+44,Math.max(18,35-jump*.18),5,'#403a32');c.restore();c.save();c.translate(x+(cold?Math.sin(t/32)*1.8:0),y-jump);let size=([.76,.89,1][age]||1)*(species==='hamster'?.72:1);c.scale(dir*size,size);if(baby&&walk)c.rotate(Math.sin(distance/4)*.045);
@@ -34,13 +34,13 @@ c.restore();return;
 }
 if(species==='bird'||species==='bat'){
  c.translate(0,44/size-44);
- const bat=species==='bat',flying=jump>3&&!hang,flap=flying?Math.sin(t/(bat?70:60)):0,w=[29,46,65][age]||65,wing=bat?shade(fur,-.35):shade(fur,-.22);
+ const bat=species==='bat',flying=jump>3&&!hang,glide=!bat&&flying&&(t%1700)>1050,flap=flying?(glide?-.25:Math.sin(t/(bat?70:55))):0,stepP=distance/4.2,bob=!flying&&walk?Math.sin(stepP):0,w=[29,46,65][age]||65,wing=bat?shade(fur,-.35):shade(fur,-.22);
  if(hang){c.translate(0,44);c.scale(1,-1);c.translate(0,-44)}
- if(!flying&&!hang&&walk)c.rotate(Math.sin(distance/4.5)*.08);
+ if(!flying&&!hang&&walk){c.translate(0,-Math.abs(Math.sin(stepP))*3.5);c.rotate(bob*.05)}
  if(bat){
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.rotate(flap*.6);poly([[2,0],[w*.6,-28],[w,-15],[w*.85,17],[w*.65,8],[w*.42,24],[2,15]],wing);for(const k of [.42,.65,.85])rect(w*k-1,-10,2,22,shade(wing,-.2));c.restore()}
  }else{
-  poly([[-6,34],[6,34],[4,60],[0,64],[-4,60]],wing);
+  c.save();c.translate(0,34);c.rotate(-bob*.18+(flying?.15:0));poly([[-6,0],[6,0],[4,26],[0,30],[-4,26]],wing);c.restore();
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.translate(14,4);c.rotate(-.5+flap*.75);poly([[0,-4],[38,-14],[46,-6],[34,8],[0,14]],wing);rect(18,-6,14,4,'#f7f3e6');c.restore()}
  }
  oval(0,14,22,26,fur);ink&&(()=>{c.strokeStyle=ink;c.lineWidth=2.5;c.beginPath();c.ellipse(0,14,22,26,0,0,Math.PI*2);c.stroke()})();
@@ -49,7 +49,7 @@ if(species==='bird'||species==='bat'){
   if(bat)for(const side of [-1,1]){c.save();c.scale(side,1);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));c.restore()}
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
  }
- c.save();c.translate(hang?0:8,-13);let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
+ c.save();c.translate(hang?0:8+(bat?0:Math.max(-1,bob)*3.5),-13+(bat?0:Math.abs(bob)*1.2));let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
  if(bat){poly([[-23,-7],[-28,-39],[-9,-24],[9,-24],[28,-39],[23,-7]],fur);poly([[-23,-31],[-13,-23],[-21,-15]],light,null);poly([[23,-31],[13,-23],[21,-15]],light,null)}
  else{const up=happy||air||flying||walk||mood==='happy'?1:nap||mood==='sad'||sick?0:.55;c.save();c.translate(2,-16);c.rotate(-(1-up)*.95);poly([[-9,0],[-2,-28],[7,-17],[13,-1]],light);poly([[-2,-28],[3,-34],[6,-20]],light);c.restore()}
  poly([[-23,-15],[-12,-25],[13,-25],[24,-12],[25,10],[12,20],[-14,20],[-25,8]],bat?fur:light);
@@ -57,8 +57,8 @@ if(species==='bird'||species==='bat'){
  if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53');poly([[-5,3],[7,3],[1,12]],'#bd9862')}
  c.restore();
  if(hang){rect(-9,40,4,7,ink);rect(5,40,4,7,ink)}
- else if(!flying){const st=walk?Math.sin(distance/4.5)*3:0;rect(-12,36-Math.max(0,st),5,8,ink);rect(8,36-Math.max(0,-st),5,8,ink)}
- else{rect(-8,38,4,6,ink);rect(4,38,4,6,ink)}
+ else if(!flying){const legC=bat?ink:'#d29b86';for(const [lx,ph] of [[-8,0],[8,Math.PI]]){const sv=walk?Math.sin(stepP+ph):0,up=Math.max(0,sv)*5,fx=lx+(walk?Math.cos(stepP+ph)*4:0);c.lineCap='round';c.strokeStyle=bat?ink:'#8a5f52';c.lineWidth=4;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();c.strokeStyle=legC;c.lineWidth=2.2;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();if(!bat){rect(fx-4,42-up,8,2,'#8a5f52');rect(fx+2,41-up,3,2,'#8a5f52')}}}
+ else{c.strokeStyle=bat?ink:'#8a5f52';c.lineWidth=3;for(const lx of [-5,5]){c.beginPath();c.moveTo(lx,34);c.lineTo(lx-3,42);c.stroke()}}
  if(happy){for(let i=0;i<3;i++){let u=(t/1100+i/3)%1,xx=-6+i*12,yy=-50-u*18;c.globalAlpha=1-u;rect(xx-4,yy,3,3,'#e99a9d');rect(xx+1,yy,3,3,'#e99a9d');rect(xx-4,yy+3,8,3,'#e99a9d');rect(xx-2,yy+6,4,3,'#e99a9d')}c.globalAlpha=1}
  c.restore();return;
 }
@@ -66,15 +66,20 @@ c.translate(0,44/size-44);
 const lw=nap||pose==='lie'?Math.max(0,Math.min(1,ease)):0;let hip=lw>0?13*lw:crouch?9:sick?12:0;let body=[.84,.93,1][age]||1;
 c.save();c.translate(0,hip);c.scale(body,1);
 if(species==='fox'){if(!nap){c.save();c.translate(-20,0);c.rotate(Math.sin(t/(walk?210:900))*(walk?.13:.06)+(mood==='sad'||sick?.45:0)+(air?-.25:0));c.translate(20,0);poly([[-26,4],[-49,-5],[-67,-31],[-49,-34],[-25,-18],[-16,-3]],fur);poly([[-67,-31],[-49,-34],[-43,-24],[-55,-17]],cream,null);c.restore()}}
-else if(species==='rabbit'||species==='hamster')oval(-33,5,10,10,cream);
+else if(species==='rabbit')oval(-33,5,10,10,cream);
+else if(species==='hamster')oval(-34,20,5,4,shade(fur,.2));
 else{const dog=species==='dog',sad=mood==='sad'||sick||cold;c.save();c.translate(-28,0);c.rotate(dog?(sad?-1.55+Math.sin(t/700)*.04:mood==='happy'||happy?Math.sin(t/65)*.6:Math.sin(t/170)*.28):Math.sin(t/180)*.08);poly([[0,8],[-16,4],[-22,-10],[-22,-28],[-14,-28],[-14,-9],[2,-2]],fur);c.restore()}
 const foot=(phase,len,stance,lift)=>phase<stance?[len*stance/2-len*phase,0]:[-len*stance/2+len*stance*(phase-stance)/(1-stance),Math.sin(Math.PI*(phase-stance)/(1-stance))*lift];
-for(const [px,off] of [[-24,.5],[19,.75],[-24,0],[19,.25]]){let len=run?37:28,ph=(distance/len+off)%1,[dx,dy]=walk?foot(ph,len,run?.46:.68,run?10:7):[0,0];if(air){dx=px>0?22:-15;dy=px>0?12:4}if(lw>0)dy=dy*(1-lw)+9*lw;limb(px,14,px+dx*.5,28-dy*.5,px+dx,38-dy);paw(px+dx,39-dy)}
-poly([[-35,0],[-23,-15],[17,-15],[32,0],[30,34],[-30,34],[-36,14]],fur);
+for(const [px,off] of [[-24,.5],[19,.75],[-24,0],[19,.25]]){let len=run?37:28,ph=(distance/len+off)%1,[dx,dy]=walk?foot(ph,len,run?.46:.68,run?10:7):[0,0];if(air){dx=px>0?22:-15;dy=px>0?12:4}if(lw>0)dy=dy*(1-lw)+9*lw;if(species==='hamster'){const hx=px*.62+dx*.35,hy=41-dy*.5;c.beginPath();c.ellipse(hx,hy,7,4.5,0,0,Math.PI*2);c.fillStyle=shade(fur,-.1);c.fill();c.strokeStyle=ink;c.lineWidth=2.5;c.stroke();rect(hx-3,hy+1,6,2,'#f2b8b5')}else{limb(px,14,px+dx*.5,28-dy*.5,px+dx,38-dy);if(species==='fox'){c.lineCap='round';c.lineWidth=6.5;c.strokeStyle='#3d302b';c.beginPath();c.moveTo(px+dx*.5,28-dy*.5);c.lineTo(px+dx,38-dy);c.stroke()}paw(px+dx,39-dy,0,species==='fox'?'#3d302b':species==='dog'&&(fur==='#51505b'||fur==='#957768')?'#f4ece0':cream)}}
+if(species==='hamster'){c.beginPath();c.ellipse(-2,20,36,23,0,0,Math.PI*2);c.fillStyle=fur;c.fill();c.strokeStyle=ink;c.lineWidth=2.5;c.stroke();oval(-8,10,20,7,shade(fur,.18));oval(8,30,20,11,'#fbf1de');}
+else{poly([[-35,0],[-23,-15],[17,-15],[32,0],[30,34],[-30,34],[-36,14]],fur);rect(-26,-11,30,3,shade(fur,.16));
+ if(species==='dog'){poly([[-22,-15],[4,-15],[2,6],[-20,8]],shade(fur,-.14),null);poly([[16,-8],[31,2],[29,26],[17,22]],'#fbf1de',null)}
+ if(species==='fox'){poly([[14,-10],[31,1],[29,30],[12,24]],'#fbf1de',null);rect(-30,-12,14,3,shade(fur,-.12))}}
 if(species==='cat')for(let i=0;i<3;i++)rect(-23+i*9,-12,4,12,stripe);
 if(blanket)poly([[-34,-5],[8,-5],[12,23],[-30,23]],'#8eaccb');
 if(species==='fox'&&nap){poly([[-40,18],[-10,12],[22,16],[36,26],[24,36],[-36,36]],fur);poly([[24,36],[36,26],[30,22],[18,30]],cream,null)}
-c.restore();c.save();c.translate(species==='hamster'?8:27,(-14)+(lw>0?22*lw:groom?11:crouch?15:sick?17:0)+Math.sin(t/650)*1.2);c.scale(baby?1.18:age===1?1.08:1,baby?1.18:age===1?1.08:1);c.rotate(Math.sin(t/1100)*.035);
+c.restore();c.save();c.translate(species==='hamster'?16:27,(species==='hamster'?-4:-14)+(lw>0?22*lw:groom?11:crouch?15:sick?17:0)+Math.sin(t/650)*1.2);c.scale(baby?1.18:age===1?1.08:1,baby?1.18:age===1?1.08:1);c.rotate(Math.sin(t/1100)*.035);
+if(HEADS[species]){HEADS[species](kit(c),{fur,light,stripe,closed,mood,sick,cold,t,happy,stuffed,back:false,wag:mood==='happy'||happy});c.restore()}else{
 if(species==='rabbit'){const flop=nap||mood==='sad'||sick?1:0;for(const s of [-1,1]){c.save();c.translate(s*17,-20);c.rotate(s*(flop*1.05+Math.sin(t/700+s*2)*.06+(t%5200<260&&s===1?.25:0)));c.translate(-s*17,20);poly([[s*8,-20],[s*12,-65],[s*25,-65],[s*27,-20]],fur);rect(s===1?17:-23,-56,6,28,'#e69c9b');c.restore()}}
 else if(species==='dog'){poly([[-25,-20],[-42,-36],[-47,-25],[-39,0],[-27,-3]],stripe);poly([[25,-20],[42,-36],[47,-25],[39,0],[27,-3]],stripe)}
 else if(species==='hamster'){oval(-26,-24,12,12,fur);oval(26,-24,12,12,fur);oval(-26,-24,7,7,light);oval(26,-24,7,7,light)}
@@ -86,7 +91,7 @@ if(species==='cat'){for(let i=-1;i<=1;i++)rect(i*9-2,-32,4,10,stripe);poly([[-30
 {const lid=mood==='happy'&&!sick&&!cold?fur:null;eye(-21,-19,closed,lid);eye(9,-19,closed,lid);if(mood==='sad'||sick){rect(-21,-19,12,4,fur);rect(9,-19,12,4,fur)}}
 if(species!=='fox')poly([[-20,3],[-12,-3],[12,-3],[20,3],[13,12],[-13,12]],cream,null);
 let ny=species==='fox'?13:species==='rabbit'&&Math.sin(t/55)>.4?1:0;poly([[-4,ny],[4,ny],[0,ny+4]],species==='dog'?ink:'#b77b7b',null);
-c.strokeStyle=ink;c.lineWidth=1.5;c.beginPath();if(cold||sick){c.moveTo(-7,ny+10);c.lineTo(0,ny+6);c.lineTo(7,ny+10)}else{c.moveTo(-8,ny+5);c.lineTo(-4,ny+8);c.lineTo(0,ny+4);c.lineTo(4,ny+8);c.lineTo(8,ny+5)}c.stroke();rect(-28,1,8,4,'#e69c9b');rect(20,1,8,4,'#e69c9b');if(sick)rect(19,-2,3,8,'#a7d7e9');c.restore();
+c.strokeStyle=ink;c.lineWidth=1.5;c.beginPath();if(cold||sick){c.moveTo(-7,ny+10);c.lineTo(0,ny+6);c.lineTo(7,ny+10)}else{c.moveTo(-8,ny+5);c.lineTo(-4,ny+8);c.lineTo(0,ny+4);c.lineTo(4,ny+8);c.lineTo(8,ny+5)}c.stroke();rect(-28,1,8,4,'#e69c9b');rect(20,1,8,4,'#e69c9b');if(sick)rect(19,-2,3,8,'#a7d7e9');c.restore();}
 if(groom){let q=t%5600,w=q>2750&&q<4600?Math.sin(Math.PI*(q-2750)/1850):0,px=27-15*w,py=24-18*w;if(q<400){px=20+7*q/400;py=38-14*q/400}if(q>4600){let u=Math.min(1,(q-4600)/500);px=27-7*u;py=24+14*u}limb(18,27,12,34,px,py);paw(px,py,-.65-.3*w)}
 if(reach){let [px,py]=reachPath(t,[20,40],[38,22],[44,34],[47,36]);armTo(limb,20,25,px,py);paw(px,py,py<30?-.4:.1)}
 c.restore();
@@ -235,9 +240,10 @@ function quadFacing(c, { species, fur, light, stripe, age, pose, t, distance, fa
   }
   c.save(); c.scale(body, 1);
   const top = stand ? -12 : sit ? 2 : 6;
-  K.poly(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]], fur);
+  if (species === 'hamster') { K.oval(0, stand ? 16 : 24, 30, stand ? 26 : 20, fur, INK); if (!back) K.oval(0, stand ? 22 : 28, 18, stand ? 15 : 11, '#fbf1de'); }
+  else K.poly(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]], fur);
   if (sit) for (const s of [-1, 1]) K.oval(s * 19, 33, 10, 8, fur, INK);
-  if (!back) K.poly([[-11, top + 3], [11, top + 3], [14, 20], [8, 32], [-8, 32], [-14, 20]], species === 'hamster' ? light : CREAM, null);
+  if (!back && species !== 'hamster') K.poly([[-11, top + 3], [11, top + 3], [14, 20], [8, 32], [-8, 32], [-14, 20]], CREAM, null);
   if (blanket) K.poly([[-26, top + 4], [26, top + 4], [28, 28], [-28, 28]], '#8eaccb');
   c.restore();
   if (stand) { for (const s of [-1, 1]) { K.limb(s * 12, 0, s * 13, 10, s * 5, 8 + Math.sin(t / 300 + s) * 1.5, fur); K.oval(s * 5, 8, 4, 3.5, CREAM, INK); } }
@@ -250,8 +256,7 @@ function quadFacing(c, { species, fur, light, stripe, age, pose, t, distance, fa
   c.save(); if (lw > 0) { c.translate(0, 44); c.scale(1 / (1 + .15 * lw), 1 / (1 - .4 * lw + breathe * .02)); c.translate(0, -44); }
   c.translate(0, (stand ? -30 : sit ? -18 : -14) + g.bob + eat + 26 * lw + Math.sin(t / 650) * (g.walk ? 0 : 1.2)); const hs = age === 0 ? 1.18 : age === 1 ? 1.08 : 1; c.scale(hs, hs);
   if (species === 'hamster') c.translate(0, 6);
-  quadHead(K, species, fur, light, stripe, closed, back, mood);
-  if (species === 'hamster' && stuffed > 0) for (const s of [-1, 1]) K.oval(s * 31, 6, 6 + 8 * stuffed, 6 + 6 * stuffed, fur, INK);
+  if (HEADS[species]) HEADS[species](K, { fur, light, stripe, closed, mood, t, stuffed, back, wag: mood === 'happy' }); else quadHead(K, species, fur, light, stripe, closed, back, mood);
   c.restore();
   if (back) {
     c.save(); c.translate(0, 30);
@@ -276,3 +281,63 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   c.restore();
   K.rect(-12, 36 - g.a, 5, 8, INK); K.rect(8, 36 - g.b, 5, 8, INK);
 }
+
+
+// ---------------------------------------------------------------------------
+// Cabeças detalhadas (cachorro, raposa, hamster), no mesmo estilo do gato.
+// Desenhadas de frente, centradas em (0, 0); `back` desenha a nuca.
+// ---------------------------------------------------------------------------
+function faceEyes(K, x, y, w, h, closed, mood, lidColor, iris) {
+  if (closed) { K.rect(x, y + h / 2, w, 2, '#3b2e2a'); K.rect(x + 2, y + h / 2 - 2, w - 4, 2, '#3b2e2a'); return; }
+  K.rect(x, y, w, h, '#2f2622'); if (iris) K.rect(x + 1, y + 2, w - 2, h - 4, iris);
+  K.rect(x + 1, y + 1, Math.max(3, w * .4), Math.max(3, h * .35), '#fff8e6'); K.rect(x + w - 3, y + h - 4, 2, 2, '#fff8e6');
+  if (mood === 'happy') K.rect(x - 1, y + h - 4, w + 2, 5, lidColor);
+  if (mood === 'sad') K.rect(x - 1, y - 1, w + 2, 4, lidColor);
+}
+const HEADS = {
+  dog(K, { fur, closed, mood, t, back, wag }) {
+    const ear = shade(fur, -.28), hi = shade(fur, .16), muzzle = '#fbf1de', sw = Math.sin(t / (wag ? 90 : 500)) * (wag ? .12 : .04);
+    for (const s of [-1, 1]) { K.poly([[s * 20, -27], [s * 34, -22], [s * (39 + sw * 10), 2], [s * 31, 13], [s * 23, 0]], ear); K.rect(s > 0 ? 30 : -33, -14, 3, 12, shade(ear, -.15)); }
+    K.poly([[-23, -25], [-12, -32], [12, -32], [23, -25], [27, -9], [24, 8], [14, 15], [-14, 15], [-24, 8], [-27, -9]], fur);
+    if (back) { K.rect(-10, -29, 20, 4, hi); K.rect(-18, 10, 36, 5, '#cf4b45'); return; }
+    K.poly([[-13, -30], [13, -30], [17, -23], [-17, -23]], hi, null);
+    K.rect(-16, -20, 7, 3, hi); K.rect(9, -20, 7, 3, hi);                       // "sobrancelhas"
+    faceEyes(K, -17, -15, 9, 11, closed, mood, fur);
+    faceEyes(K, 8, -15, 9, 11, closed, mood, fur);
+    K.poly([[-13, -3], [13, -3], [17, 5], [12, 14], [-12, 14], [-17, 5]], muzzle, null);
+    K.poly([[-6, -4], [6, -4], [7, 0], [3, 3], [-3, 3], [-7, 0]], '#2f2622', null); K.rect(-3, -3, 3, 2, '#7b6c66');
+    K.stroke([[0, 3], [0, 7]], 1.6, INK); K.stroke([[-7, 7], [-3, 10], [0, 7], [3, 10], [7, 7]], 1.6, INK);
+    if (mood === 'happy' && !closed) K.poly([[-3, 9], [3, 9], [3, 15], [0, 17], [-3, 15]], '#e98f99', INK, 1.5);
+    K.rect(-26, 2, 7, 3, '#ef9fa0'); K.rect(19, 2, 7, 3, '#ef9fa0');
+    K.rect(-17, 14, 34, 5, '#cf4b45'); K.oval(0, 21, 3.5, 3.5, '#f2c14e', INK);  // coleira com plaquinha
+  },
+  fox(K, { fur, closed, mood, back }) {
+    const dark = '#3d302b', cream = '#fbf1de', hi = shade(fur, .14);
+    for (const s of [-1, 1]) { K.poly([[s * 12, -28], [s * 31, -52], [s * 31, -16]], fur); if (!back) K.poly([[s * 17, -28], [s * 28, -44], [s * 28, -21]], '#f3dcc8', null); K.poly([[s * 31, -52], [s * 27, -44], [s * 31, -41]], dark, null); }
+    K.poly([[-21, -31], [21, -31], [31, -18], [35, -2], [15, 9], [6, 21], [-6, 21], [-15, 9], [-35, -2], [-31, -18]], fur);
+    if (back) { K.poly([[-8, -31], [8, -31], [0, -14]], shade(fur, -.1), null); return; }
+    K.poly([[-14, -30], [14, -30], [0, -18]], hi, null);
+    K.poly([[-35, -2], [-19, -6], [-8, 3], [0, 5], [8, 3], [19, -6], [35, -2], [15, 9], [6, 20], [-6, 20], [-15, 9]], cream, null);
+    faceEyes(K, -20, -16, 9, 9, closed, mood, fur, '#b5651d');
+    faceEyes(K, 11, -16, 9, 9, closed, mood, fur, '#b5651d');
+    K.poly([[-5, 15], [5, 15], [0, 21]], dark, null); K.rect(-1, 15, 2, 1, '#7b6c66');
+    K.stroke([[0, 21], [0, 23]], 1.4, INK); K.stroke([[-4, 24], [0, 23], [4, 24]], 1.4, INK);
+    K.rect(-27, -3, 6, 3, '#ef9fa0'); K.rect(21, -3, 6, 3, '#ef9fa0');
+  },
+  hamster(K, { fur, closed, mood, t, stuffed, back }) {
+    const cream = '#fbf1de', hi = shade(fur, .2), pink = '#f2b8b5', cheek = 7 + 9 * (stuffed || 0);
+    for (const s of [-1, 1]) { K.oval(s * 18, -22, 9, 9, fur, INK); if (!back) K.oval(s * 18, -21, 5, 5, pink); }
+    if (!back) for (const s of [-1, 1]) K.oval(s * (19 + (stuffed || 0) * 4), 6, cheek, cheek * .85, cream, INK);
+    K.oval(0, -4, 25, 21, fur, INK);
+    if (back) { K.oval(0, -14, 12, 5, hi); K.rect(-2, -22, 4, 14, shade(fur, -.15)); return; }
+    K.oval(0, -15, 13, 5, hi);
+    K.rect(-2, -24, 4, 9, shade(fur, -.15));
+    K.oval(0, 8, 13, 9, cream);
+    faceEyes(K, -13, -9, 7, 8, closed, mood, fur);
+    faceEyes(K, 6, -9, 7, 8, closed, mood, fur);
+    K.oval(0, 3 + (Math.sin(t / 70) > .5 ? 1 : 0), 3, 2.2, '#e98f99');
+    K.stroke([[0, 5], [0, 8]], 1.3, INK); K.stroke([[-4, 9], [0, 8], [4, 9]], 1.3, INK);
+    for (const s of [-1, 1]) { K.stroke([[s * 6, 5], [s * 17, 2]], 1, '#a8927f'); K.stroke([[s * 6, 7], [s * 17, 8]], 1, '#a8927f'); }
+    if (stuffed > 0) for (const s of [-1, 1]) K.rect(s * (19 + stuffed * 4) - 2, 2, 4, 3, shade(cream, -.1));
+  },
+};
