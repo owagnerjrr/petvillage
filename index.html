@@ -15,7 +15,7 @@ const H=3600000,DAY=24*H,COST={food:3,medicine:10};
 
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
-let authenticated=false;let p=null;try{p=JSON.parse(localStorage.getItem('petvillage-v1'))}catch{}
+let authenticated=false,social=null;let p=null;try{p=JSON.parse(localStorage.getItem('petvillage-v1'))}catch{}
 function save(){localStorage.setItem('petvillage-v1',JSON.stringify(p))}
 let toastTimer=0;function toast(msg,ms=2500){$('toast').textContent=msg;clearTimeout(toastTimer);if(ms)toastTimer=setTimeout(()=>$('toast').textContent='',ms)}
 function options(el,a){el.replaceChildren(...a.map(v=>new Option(v,v)))}options($('species'),Object.keys(species));function palette(){options($('color'),species[$('species').value])}$('species').onchange=palette;palette();
@@ -141,7 +141,8 @@ function maybeTour(){if(authenticated&&p&&!p.died&&!localStorage.getItem('pv-tou
 
 // ---------- Quadro ----------
 let lastT=0,hudAt=0,portraitAt=0;
-function frame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
+function frame(t){try{drawFrame(t)}catch(err){console.error(err);if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
+function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
  const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:!!p?.inv?.camaluxo,flowers:!!p?.inv?.flores};
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
@@ -182,7 +183,7 @@ function frame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
  drawAtmosphere(c,scene,t,env);
  if(t-hudAt>500){hudAt=t;updateHud()}
  if(p&&t-portraitAt>1000){portraitAt=t;let pc=$('portrait').getContext('2d');pc.clearRect(0,0,64,64);drawPet(pc,{species:KIND[p.species],fur:colors[p.color],...look(p.species),x:23,y:13,age:0,pose:'sit',elapsed:t})}
- requestAnimationFrame(frame)}
+ }
 
 // Interface atualizada no máximo 2 vezes por segundo (evita reflow a cada quadro).
 function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Math.floor((n-p[k])/H);
@@ -192,7 +193,7 @@ function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Ma
  $('coins').textContent='🪙 '+p.coins;$('name').textContent=p.name;
  $('status').textContent=stageName(age)+' · '+(personality().label)+' · '+(elapsed('food')>=7?'Com fome':'Alimentado')+' · '+(elapsed('water')>=5?'Com sede':'Hidratado')+' · '+((p.waste||[]).length?'Precisa de limpeza':'Limpo')+(p.sickSince?' · Doente':'')+(p.coldSince?' · Com frio':'')+(p.covered?' · Com cobertor':'')}
 
-const social=setupSocial({getPet:()=>p,onLogin:()=>{authenticated=true;show();showFarewell();maybeTour()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
+social=setupSocial({getPet:()=>p,onLogin:()=>{authenticated=true;show();showFarewell();maybeTour()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
 social.open(true).catch(e=>toast(e.message));$('friends').onclick=()=>{$('sheet').hidden=true;social.open().catch(e=>toast(e.message))};
 $('home').onclick=toggleHome;$('shelter').onclick=toggleHome;// ---------- Mochila e loja ----------
 const CATALOG={laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
