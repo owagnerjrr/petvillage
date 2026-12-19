@@ -4,7 +4,8 @@
 
 let ctx = null, master = null, sfxBus = null, musicBus = null, ambBus = null, verb = null, verbSend = null, noiseBuf = null;
 const pref = (() => { try { return JSON.parse(localStorage.getItem('pv-audio')) || {}; } catch { return {}; } })();
-export const settings = { sound: pref.sound ?? true, music: pref.music ?? true };
+// A música de fundo foi retirada a pedido do dono do jogo; os sons dos animais e efeitos continuam.
+export const settings = { sound: pref.sound ?? true, music: false };
 function savePref() { try { localStorage.setItem('pv-audio', JSON.stringify(settings)); } catch {} }
 
 // Inicializa num contexto (o do navegador ou um OfflineAudioContext para gravar amostras).
