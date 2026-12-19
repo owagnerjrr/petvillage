@@ -162,6 +162,23 @@ export function trigger(m, action, t, ctx) {
   if (['food', 'water', 'medicine'].includes(action)) { if (m.onBed) leaveBed(m); return start(m, action, t, ctx); }
 }
 function leaveBed(m) { const a = N.SCENES.house.bed.approach; m.fx = a.x; m.fy = a.y; m.onBed = false; }
+// Jogador ausente à noite: o animal já aparece dormindo no seu lugar de dormir (cama, galho, casinha...).
+export function sleepNow(m, t, ctx) {
+  start(m, 'nap', t, ctx);
+  if (m.beh === 'roost') { const P = m.perch || PERCH[m.scene]; m.fx = P.x; m.fy = P.y; m.stage = 1; m.start = t - 600; m.hidden = !!P.nest; }
+  else {
+    if (m.scene === 'house') { const b = N.SCENES.house.bed; m.fx = b.x; m.fy = b.y; m.onBed = true; m.dir = -1; }
+    else if (m.goal) { m.fx = m.goal.x; m.fy = m.goal.y; }
+    m.path = []; m.vx = m.vy = 0; m.stage = 3; m.start = t; m.facing = 'side';
+  }
+  m.sleepMs = 1e9; m.idleSleep = true;
+}
+// Acorda mostrando o despertar: espreguiça e boceja (ou sai do galho/casinha voando).
+export function wakeUp(m, t) {
+  m.idleSleep = false;
+  if (m.beh === 'nap' && m.stage <= 3) { if (m.stage < 2) { m.sleepMs = 0; return; } m.stage = 4; m.start = t; m.facing = 'side'; }
+  else if (m.beh === 'roost') m.sleepMs = Math.min(m.sleepMs, t - m.start);
+}
 export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1 && (!m.perch || m.perch.pose === 'nap' || m.perch.nest));
 
 // ---------- atualização por quadro ----------
