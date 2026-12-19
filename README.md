@@ -36,3 +36,9 @@ O GitHub Actions roda os mesmos testes a cada push e pull request.
 - `social.js`, `api/*`, `db/schema.sql` — login, persistência e multiplayer.
 
 Não publicar credenciais neste repositório.
+
+## Backup do banco
+O GitHub Actions (`.github/workflows/backup.yml`) faz uma cópia diária do banco, criptografada com AES-256,
+guardada por 30 dias. Para ativar, crie os segredos `DATABASE_URL` e `BACKUP_PASSPHRASE` no repositório.
+Para restaurar (num banco novo, nunca por cima do atual sem antes conferir):
+`gpg -d petvillage-backup.sql.gz.gpg | gunzip | psql "$NOVO_DATABASE_URL"`
