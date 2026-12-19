@@ -131,7 +131,12 @@ export function start(m, beh, t, ctx = {}) {
     m.insect = { x: p.x, y: p.y, h: rnd(14, 26), born: t, flee: 0 };
   }
   // Observar um bicho: para, vira para ele e acompanha com o olhar.
-  if (beh === 'watch') { m.watchRef = ctx.faceRef || null; m.hold = ctx.hold || rnd(2600, 4200); m.facing = 'side'; m.reachy = !!ctx.reach; }
+  if (beh === 'watch') { m.watchRef = ctx.faceRef || null; m.hold = ctx.hold || rnd(2600, 4200); m.facing = 'side'; m.reachy = !!ctx.reach; m.watchBack = !!ctx.back; if (ctx.to) goTo(m, ctx.to); }
+  // Caixa de papelão: entra, fica escondido só com a cabeça para fora e depois pula para fora.
+  if (beh === 'box') { m.box = ctx.box; goTo(m, { x: ctx.box.x, y: ctx.box.y + 14 }); m.hold = rnd(6000, 11000); }
+  if (beh !== 'box') m.inBox = false;
+  // Truque girar: dá duas voltinhas no lugar com pulinhos.
+  if (beh === 'spin') { m.facing = 'side'; m.hold = 1500; }
   if (beh === 'ball') {
     const side = m.dir || 1, d = N.depthAt(m.scene, m.fy);
     const bx = Math.max(N.ballBounds(m.scene).x0 + 4, Math.min(N.ballBounds(m.scene).x1 - 4, m.fx + side * 70 * d));
@@ -367,10 +372,27 @@ export function update(m, t, dt, ctx) {
       break;
     }
     case 'watch': {                                    // olha o bicho, segue com o corpo, às vezes dá uma patada no ar
+      if (m.stage === 0 && m.path.length) { pose = gaitPose(m); move(m, dt, .045, ctx); if (!m.path.length) { m.start = t; } break; }
+      m.stage = 1;
+      if (m.watchBack) { m.facing = 'back'; pose = 'sit'; if (e > m.hold) { m.watchBack = false; m.watchRef = null; m.facing = 'side'; next(m, t, ctx); } break; }
       const R = m.watchRef; m.facing = 'side';
       if (R) m.dir = R.x > m.fx + 3 ? 1 : R.x < m.fx - 3 ? -1 : m.dir;
       pose = m.reachy && R && (R.z || 0) > 12 && Math.hypot(R.x - m.fx, (R.y - m.fy) * 2) < 70 && (e % 1400) < 500 ? 'reach' : e < 600 ? 'sit' : ((e / 900 | 0) % 3 === 2 ? 'sniff' : 'sit');
       if (e > m.hold || !R || R.dead || R.state === 'out') { m.watchRef = null; if (m.sheltered && ctx.raining) start(m, 'shelter', t, ctx); else next(m, t, ctx); }
+      break;
+    }
+    case 'box': {
+      const B = m.box;
+      if (!B) { next(m, t, ctx); break; }
+      if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .05, ctx) || e > 9000) { m.stage = 1; m.start = t; m.from = { x: m.fx, y: m.fy }; m.facing = 'side'; } }
+      else if (m.stage === 1) { const u = Math.min(1, e / 450); m.fx = m.from.x + (B.x - m.from.x) * u; m.fy = m.from.y + (B.y - 1 - m.from.y) * u; jump = Math.sin(Math.PI * u) * 26; pose = 'jump'; if (u >= 1) { m.stage = 2; m.start = t; m.inBox = true; } }
+      else if (m.stage === 2) { m.inBox = true; pose = (e / 1800 | 0) % 3 === 2 ? 'sniff' : 'sit'; m.facing = (e / 2600 | 0) % 2 ? 'front' : 'side'; if (e > m.hold) { m.stage = 3; m.start = t; m.inBox = false; m.from = { x: m.fx, y: m.fy }; m.to = N.nearestFree(m.scene, B.x + (Math.random() < .5 ? -50 : 50), B.y + 10); m.facing = 'side'; m.dir = m.to.x > m.fx ? 1 : -1; } }
+      else { const u = Math.min(1, e / 500); m.fx = m.from.x + (m.to.x - m.from.x) * u; m.fy = m.from.y + (m.to.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 30; pose = 'jump'; if (u >= 1) next(m, t, ctx); }
+      break;
+    }
+    case 'spin': {
+      const k = Math.floor(e / 190); m.facing = 'side'; m.dir = k % 2 ? -1 : 1; jump = Math.abs(Math.sin(e / 190 * Math.PI)) * 9; pose = jump > 3 ? 'jump' : 'sit';
+      if (e > 1520) { m.dir = 1; next(m, t, ctx); }
       break;
     }
     case 'purr': {

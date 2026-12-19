@@ -21,6 +21,8 @@ export default async function handler(req,res){
  const [visit]=await sql`SELECT host_id FROM visits WHERE visitor_id=${me.id} AND expires_at>now() AND EXISTS(SELECT 1 FROM friendships f WHERE f.status='accepted' AND ((f.requester=${me.id} AND f.recipient=visits.host_id) OR (f.recipient=${me.id} AND f.requester=visits.host_id)))`;
  const host=visit?.host_id||me.id;
  const pets=await sql`SELECT p.id,p.owner_id,p.name,p.species,p.color,p.born_at,p.fed_at,p.watered_at,p.sick_since,p.cold_since,p.blanket FROM pets p WHERE p.died_at IS NULL AND (p.owner_id=${host} OR EXISTS(SELECT 1 FROM visits v JOIN friendships f ON f.status='accepted' AND ((f.requester=v.visitor_id AND f.recipient=v.host_id) OR (f.recipient=v.visitor_id AND f.requester=v.host_id)) WHERE v.visitor_id=p.owner_id AND v.host_id=${host} AND v.expires_at>now()))`;
- return res.json({hostId:host,pets});
+ // Visitando um amigo: mostra as decorações do jardim e da casa dele.
+ let decor=[];if(host!==me.id){try{decor=(await sql`SELECT item FROM inventory WHERE owner_id=${host} AND qty>0 AND item IN ('camaluxo','flores','tapete','comedouro','laguinho','lanterna','caixa')`).map(r=>r.item)}catch{decor=[]}}
+ return res.json({hostId:host,pets,decor});
  }catch{return res.status(500).json({error:'Falha ao acessar jardim'})}
 }

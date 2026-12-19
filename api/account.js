@@ -21,7 +21,8 @@ export default async function handler(req, res) {
       steps.push(sql`DELETE FROM waste WHERE pet_id IN (SELECT id FROM pets WHERE owner_id=${id})`);
       steps.push(sql`DELETE FROM visits WHERE visitor_id=${id} OR host_id=${id}`);
       steps.push(sql`DELETE FROM friendships WHERE requester=${id} OR recipient=${id}`);
-      for (const t of ['inventory', 'daily_rewards', 'achievements', 'mission_claims', 'album']) if (await exists(t)) steps.push(sql.query(`DELETE FROM ${t} WHERE owner_id=$1`, [id]));
+      for (const t of ['inventory', 'daily_rewards', 'achievements', 'mission_claims', 'album', 'tricks']) if (await exists(t)) steps.push(sql.query(`DELETE FROM ${t} WHERE owner_id=$1`, [id]));
+      if (await exists('push_subs')) steps.push(sql`DELETE FROM push_subs WHERE owner_id=${id}`);
       if (await exists('gifts')) steps.push(sql`DELETE FROM gifts WHERE sender=${id} OR recipient=${id}`);
       steps.push(sql`DELETE FROM pets WHERE owner_id=${id}`);
       steps.push(sql`DELETE FROM players WHERE id=${id}`);

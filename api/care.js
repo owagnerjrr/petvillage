@@ -11,9 +11,20 @@ export default async function handler(req,res){
  // Brincar com o próprio animal rende 5 moedas a cada 4 horas.
  // Ração e remédio custam moedas. O dono paga com o saldo do próprio animal; um amigo
  // visitante paga com o saldo do animal dele (nunca gasta moedas alheias).
- const cost=action==='food'?3:action==='medicine'?10:0;
+ let cost=action==='food'?3:action==='medicine'?10:0,help=null;
  try{
  const sql=neon(process.env.DATABASE_URL);
+ // Rede de proteção para o dono: a 1ª ração do dia é grátis, e o remédio sai de graça uma vez por semana
+ // quando o bichinho está doente e o dono tem menos de 10 moedas (ninguém fica sem poder cuidar).
+ if(cost>0){
+  const [o]=await sql`SELECT p.owner_id=a.id AS own,p.coins,p.sick_since IS NOT NULL OR p.cold_since IS NOT NULL AS sick,a.id AS aid,to_char(now() AT TIME ZONE 'America/Sao_Paulo','IYYY-IW') AS wk,
+   NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=a.id AND ce.action='food' AND (ce.created_at AT TIME ZONE 'America/Sao_Paulo')::date=(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS first_food
+   FROM pets p,players a WHERE p.id=${petId} AND a.google_subject=${sub}`;
+  if(o?.own&&action==='food'&&o.first_food){cost=0;help='food'}
+  if(o?.own&&action==='medicine'&&o.sick&&o.coins<10){
+   await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
+   if((await sql`INSERT INTO achievements(owner_id,id) VALUES(${o.aid},${'socorro_'+o.wk}) ON CONFLICT DO NOTHING RETURNING id`).length){cost=0;help='medicine'}}
+ }
  const rows=await sql`WITH actor AS (SELECT id FROM players WHERE google_subject=${sub}),
  eligible AS (
  SELECT p.id,a.id AS actor_id,p.owner_id=a.id AS own FROM pets p CROSS JOIN actor a WHERE p.id=${petId} AND p.died_at IS NULL AND (p.owner_id=a.id OR (EXISTS(SELECT 1 FROM friendships f WHERE f.status='accepted' AND ((f.requester=a.id AND f.recipient=p.owner_id) OR (f.recipient=a.id AND f.requester=p.owner_id))) AND EXISTS(SELECT 1 FROM visits v WHERE v.visitor_id=a.id AND v.host_id=p.owner_id AND v.expires_at>now()))) FOR UPDATE OF p
@@ -24,7 +35,6 @@ export default async function handler(req,res){
  ), changed AS (
  UPDATE pets p SET
  coins=CASE WHEN e.own THEN p.coins-${cost}+CASE WHEN ${action}='play' AND NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=e.actor_id AND ce.action='play' AND ce.created_at>now()-interval '4 hours') THEN 5 ELSE 0 END ELSE p.coins END,
- died_at=CASE WHEN ${action}<>'medicine' AND (p.sick_since<=now()-interval '10 days' OR (NOT p.blanket AND p.cold_since<=now()-interval '10 days')) THEN now() ELSE NULL END,
  fed_at=CASE WHEN ${action}='food' THEN now() ELSE p.fed_at END,
  watered_at=CASE WHEN ${action}='water' THEN now() ELSE p.watered_at END,
  loved_at=CASE WHEN ${action} IN ('love','play') THEN now() ELSE p.loved_at END,
@@ -45,6 +55,6 @@ export default async function handler(req,res){
  }
  const {payer_coins,...pet}=rows[0];
  if(pet.died_at)return res.status(410).json({error:'O bichinho já partiu',pet});
- return res.json({ok:true,pet,payerCoins:payer_coins});
+ return res.json({ok:true,pet,payerCoins:payer_coins,help});
  }catch{return res.status(500).json({error:'Não foi possível realizar o cuidado'})}
 }

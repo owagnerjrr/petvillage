@@ -6,7 +6,7 @@ const db = new PGlite(); await db.exec(fs.readFileSync(path.join(root, 'db/schem
 globalThis.__sql = (s, ...v) => { let q = s[0]; v.forEach((x, i) => { q += '$' + (i + 1) + s[i + 1]; }); return db.query(q, v).then(r => r.rows); };
 globalThis.__sql.query = (text, params) => db.query(text, params).then(r => r.rows);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'));
-const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'").replaceAll("'./_catalog.js'", "'./_catalog.mjs'");
+const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'").replaceAll("'./_catalog.js'", "'./_catalog.mjs'").replace("import webpush from 'web-push';", 'const webpush={generateVAPIDKeys:()=>({publicKey:"BPUB"+"x".repeat(60),privateKey:"priv"}),setVapidDetails(){},async sendNotification(s,b){(globalThis.__pushed??=[]).push([s.endpoint,JSON.parse(b)]);if(s.endpoint.includes("gone")){const e=Error("gone");e.statusCode=410;throw e}}};');
 fs.writeFileSync(path.join(tmp, '_catalog.mjs'), fs.readFileSync(path.join(root, 'api/_catalog.js'), 'utf8'));
 fs.writeFileSync(path.join(tmp, '_auth.mjs'), patch(fs.readFileSync(path.join(root, 'api/_auth.js'), 'utf8')));
 const load = async f => { const out = path.join(tmp, f.replace('.js', '.mjs')); fs.writeFileSync(out, patch(fs.readFileSync(path.join(root, 'api', f), 'utf8'))); return (await import(out)).default; };
@@ -14,12 +14,13 @@ process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
 const call = async (h, sub, method, body) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await h({ method, headers: sub ? { authorization: 'Bearer ' + sub } : {}, body }, res); return o; };
 const q = (s, ...v) => __sql(s, ...v);
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-const visits = await load('visits.js'), account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
+const push = await load('push.js'), visits = await load('visits.js'), account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
 const [a] = await q`INSERT INTO players(google_subject,display_name) VALUES('A','Ana') RETURNING id`;
 const [b] = await q`INSERT INTO players(google_subject,display_name) VALUES('B','Bia') RETURNING id`;
 const [pa] = await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${a.id},'Mimi','cat','Laranja') RETURNING id`;
 await q`INSERT INTO pets(owner_id,name,species,color,coins) VALUES(${b.id},'Rex','dog','Caramelo',5)`;
-let r = await call(care, 'A', 'POST', { petId: pa.id, action: 'food' }); ok(r.body.pet.coins === 97, 'ração custa 3');
+let r = await call(care, 'A', 'POST', { petId: pa.id, action: 'food' }); ok(r.body.pet.coins === 100 && r.body.help === 'food', 'primeira ração do dia é grátis');
+r = await call(care, 'A', 'POST', { petId: pa.id, action: 'food' }); ok(r.body.pet.coins === 97 && !r.body.help, 'ração custa 3');
 r = await call(care, 'A', 'POST', { petId: pa.id, action: 'blanket' }); ok(r.body.pet.blanket === true, 'cobertor liga');
 r = await call(care, 'A', 'POST', { petId: pa.id, action: 'blanket' }); ok(r.body.pet.blanket === false, 'cobertor desliga');
 r = await call(care, 'B', 'POST', { petId: pa.id, action: 'food' }); ok(r.code === 403, 'não amigo não cuida');
@@ -32,6 +33,13 @@ r = await call(status, 'A', 'POST', { petId: pa.id, sickSince: new Date(Date.now
 await q`UPDATE pets SET sick_since=now()-interval '11 days' WHERE id=${pa.id}`;
 r = await call(care, 'A', 'POST', { petId: pa.id, action: 'medicine' }); ok(r.code === 200 && !r.body.pet.died_at && !r.body.pet.sick_since, 'remédio cura e nunca mata');
 r = await call(shop, 'A', 'POST', { action: 'buy', item: 'chapeu' }); ok(r.body.coins === 57, 'compra cobra');
+// Rede de proteção: sem morte permanente e remédio de emergência
+await q`UPDATE pets SET sick_since=now()-interval '30 days', coins=5 WHERE id=${pa.id}`;
+r = await call(care, 'A', 'POST', { petId: pa.id, action: 'water' }); ok(r.code === 200 && !r.body.pet.died_at, 'muito tempo doente não mata mais');
+r = await call(care, 'A', 'POST', { petId: pa.id, action: 'medicine' }); ok(r.code === 200 && r.body.help === 'medicine' && r.body.pet.coins === 5 && !r.body.pet.sick_since, 'remédio de emergência grátis com poucas moedas');
+await q`UPDATE pets SET sick_since=now() WHERE id=${pa.id}`;
+r = await call(care, 'A', 'POST', { petId: pa.id, action: 'medicine' }); ok(r.code === 402, 'emergência grátis só uma vez por semana');
+await q`UPDATE pets SET sick_since=NULL, coins=57 WHERE id=${pa.id}`;
 r = await call(shop, 'A', 'POST', { action: 'buy', item: 'chapeu' }); ok(r.code === 409, 'não compra duas vezes');
 r = await call(shop, 'A', 'POST', { action: 'equip', item: 'chapeu' }); ok(r.body.items.find(i => i.item === 'chapeu').equipped, 'equipa acessório');
 r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.body.reward === 5 && r.body.daily.streak === 1, 'recompensa diária');
@@ -96,6 +104,22 @@ const coinsX = (await q`SELECT coins FROM pets WHERE owner_id=${x.id}`)[0].coins
 r = await call(shop, 'X', 'POST', { action: 'buy', item: 'laco' }); r = await call(rewards, 'X', 'POST', { action: 'achievement', id: 'comprou_item' }); ok(r.code === 200 && r.body.reward === 10, 'conquista cumprida de verdade é paga');
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.code === 200, 'quem curou de verdade pode ter a conquista');
 
+// Lembretes (Web Push)
+{
+  r = await call(push, null, 'GET'); ok(r.code === 200 && r.body.publicKey?.startsWith('BPUB'), 'chave pública dos lembretes');
+  const sub = { endpoint: 'https://push.example/abc', keys: { p256dh: 'BKEYabcdefgh', auth: 'AUTHabcdefgh' } };
+  r = await call(push, null, 'POST', { action: 'subscribe', subscription: sub }); ok(r.code === 401, 'inscrever exige login');
+  r = await call(push, 'A', 'POST', { action: 'subscribe', subscription: { endpoint: 'http://x', keys: {} } }); ok(r.code === 400, 'inscrição inválida é recusada');
+  r = await call(push, 'A', 'POST', { action: 'subscribe', subscription: sub }); ok(r.code === 200, 'inscreve o aparelho');
+  r = await call(push, 'B', 'POST', { action: 'subscribe', subscription: { ...sub, endpoint: 'https://push.example/gone' } });
+  await q`UPDATE pets SET fed_at=now()-interval '9 hours' WHERE owner_id IN (${a.id},${b.id})`;
+  const runReq = async ua => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await push({ method: 'GET', query: { run: '1' }, url: '/api/push?run=1', headers: { 'user-agent': ua } }, res); return o; };
+  r = await runReq('curl/8'); ok(r.code === 401, 'só o agendamento dispara os lembretes');
+  r = await runReq('vercel-cron/1.0'); ok(r.code === 200 && r.body.sent >= 1 && r.body.gone === 1, 'envia lembrete e remove aparelho que saiu');
+  ok(globalThis.__pushed.some(([e, m]) => e.endsWith('/abc') && m.title.includes('fome')), 'lembrete diz que está com fome');
+  r = await runReq('vercel-cron/1.0'); ok(r.body.sent === 0, 'no máximo um lembrete a cada 20 h');
+  await q`UPDATE pets SET fed_at=now() WHERE owner_id IN (${a.id},${b.id})`;
+}
 // Missões, álbum e presentes
 {
   const [bp] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
@@ -113,6 +137,12 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
     r = await call(rewards, 'A', 'POST', { action: 'mission', id: k.id }); ok(r.code === 409, 'missão paga uma vez: ' + k.id);
   }
   r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'd_all' }); ok(r.code === 200 && r.body.reward === 20, 'bônus por cumprir as 3 missões');
+  r = await call(rewards, 'A', 'POST', { action: 'train', id: 'girar' }); ok(r.code === 200 && r.body.level === 1, 'primeiro treino');
+  r = await call(rewards, 'A', 'POST', { action: 'train', id: 'girar' }); ok(r.code === 429, 'precisa descansar entre treinos');
+  r = await call(rewards, 'A', 'POST', { action: 'train', id: 'voar_alto' }); ok(r.code === 400, 'truque inventado é recusado');
+  for (let i = 0; i < 4; i++) { await q`UPDATE tricks SET last_at=now()-interval '3 hours'`; r = await call(rewards, 'A', 'POST', { action: 'train', id: 'girar' }); }
+  ok(r.body.level === 5 && r.body.reward === 10 && r.body.tricks.find(k => k.id === 'girar').level === 5, 'aprende o truque no 5º treino e ganha moedas');
+  await q`UPDATE tricks SET last_at=now()-interval '3 hours'`; r = await call(rewards, 'A', 'POST', { action: 'train', id: 'girar' }); ok(r.code === 429, 'truque aprendido não paga de novo');
   r = await call(rewards, 'A', 'POST', { action: 'discover', id: 'sapo' }); ok(r.body.reward === 5 && r.body.album.includes('sapo'), 'descoberta nova paga');
   r = await call(rewards, 'A', 'POST', { action: 'discover', id: 'sapo' }); ok(r.body.reward === 0, 'descoberta repetida não paga');
   for (const id of ['dragao', '__proto__', null]) { r = await call(rewards, 'A', 'POST', { action: 'discover', id }); ok(r.code === 400, 'descoberta inventada é recusada'); }
@@ -131,7 +161,12 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'petisco' }); ok(r.code === 429, 'até 3 presentes por dia');
   r = await call(friends, 'B', 'GET'); ok(r.body.gifts.length >= 3 && r.body.gifts[0].from_name, 'amigo vê os presentes recebidos');
   r = await call(friends, 'B', 'GET'); ok(r.body.gifts.length === 0, 'presente aparece uma vez só');
+  r = await call(friends, 'A', 'GET'); const meRow = r.body.board.find(x => x.me), bRow = r.body.board.find(x => x.id === b.id);
+  ok(meRow && meRow.album >= 1 && meRow.tricks === 1 && bRow && !r.body.board.some(x => x.google_subject || x.email), 'quadro dos amigos com álbum e truques, sem dados privados');
+  ok(r.body.board.every(x => x.me || r.body.friends.some(f => f.id === x.id && f.status === 'accepted')), 'quadro só mostra amigos aceitos');
   r = await call(shop, 'A', 'POST', { action: 'buy', item: 'laguinho' }); ok(r.code === 200 && r.body.items.some(i => i.item === 'laguinho'), 'compra decoração nova');
+  await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');
+  await call(visits, 'B', 'POST', { action: 'leave' });
   r = await call(shop, 'A', 'POST', { action: 'buy', item: 'flor' }); r = await call(shop, 'A', 'POST', { action: 'equip', item: 'flor' }); ok(r.body.items.find(i => i.item === 'flor')?.equipped && !r.body.items.find(i => i.item === 'chapeu')?.equipped, 'acessório novo troca o anterior');
 }
 r = await call(pet, 'Y', 'POST', { name: '\u202E<img src=x>\u0000', species: 'cat', color: 'Preto' }); ok(r.code === 201 && r.body.pet.name === '<img src=x>', 'nome sem caracteres invisíveis (e guardado como texto, nunca executado)');
@@ -150,7 +185,7 @@ r = await call(account, 'A', 'DELETE', { confirm: 'EXCLUIR' }); ok(r.code === 20
 const left = async t => (await q`SELECT count(*)::int AS n FROM players WHERE google_subject='A'`)[0].n;
 ok(await left() === 0, 'jogador apagado');
 ok((await q`SELECT count(*)::int AS n FROM pets WHERE owner_id=${a.id}`)[0].n === 0, 'animais apagados');
-for (const t of ['inventory', 'achievements', 'daily_rewards', 'mission_claims', 'album']) ok((await db.query(`SELECT count(*)::int AS n FROM ${t} WHERE owner_id=$1`, [a.id])).rows[0].n === 0, t + ' apagado');
+for (const t of ['inventory', 'achievements', 'daily_rewards', 'mission_claims', 'album', 'push_subs', 'tricks']) ok((await db.query(`SELECT count(*)::int AS n FROM ${t} WHERE owner_id=$1`, [a.id])).rows[0].n === 0, t + ' apagado');
 ok((await q`SELECT count(*)::int AS n FROM friendships WHERE requester=${a.id} OR recipient=${a.id}`)[0].n === 0, 'amizades apagadas');
 ok((await q`SELECT count(*)::int AS n FROM gifts WHERE sender=${a.id} OR recipient=${a.id}`)[0].n === 0, 'presentes apagados');
 ok((await q`SELECT count(*)::int AS n FROM care_events WHERE actor_id=${a.id}`)[0].n === 0, 'histórico de cuidados apagado');
