@@ -1,5 +1,5 @@
 import { neon } from '@neondatabase/serverless';
-import { OAuth2Client } from 'google-auth-library';
+import { identify } from './_auth.js';
 // Recompensa diária (com sequência de dias), conquistas e presente de Natal.
 // As tabelas são criadas automaticamente na primeira chamada; nada existente é alterado.
 export const ACHIEVEMENTS={
@@ -17,7 +17,7 @@ export default async function handler(req,res){
  if(!['GET','POST'].includes(req.method))return res.status(405).end();
  if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
  let sub;
- try{const token=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];if(!token)throw Error();sub=(await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({idToken:token,audience:process.env.GOOGLE_CLIENT_ID})).getPayload()?.sub;if(!sub)throw Error()}catch{return res.status(401).json({error:'Sessão inválida'})}
+ sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
  try{
  const sql=neon(process.env.DATABASE_URL);await migrate(sql);
  const [me]=await sql`SELECT a.id,p.id AS pet_id FROM players a JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL WHERE a.google_subject=${sub}`;
