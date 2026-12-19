@@ -68,7 +68,7 @@ let petTouch=null,giftSpot=null;
 const giftDay=()=>{const d=new Date();return (d.getMonth()===11&&d.getDate()>=24)||(d.getMonth()===0&&d.getDate()<=6)};
 function giftKey(){const d=new Date(Date.now()-10*DAY);return 'presente_'+d.getFullYear()}
 async function openGift(){if(!p)return;p.ach??={};if(p.ach[giftKey()])return;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'gift'});p.coins=r.coins;p.inv??={};p.inv.gorro=1}else{p.coins+=50;p.inv??={};p.inv.gorro=1}p.ach[giftKey()]=Date.now();save();Sound.sfx.coin();Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');toast('🎁 Feliz Natal! +50 🪙 e um gorro de Natal na mochila',5000)}catch(e){toast(e.message)}}
-canvas.onclick=e=>{if(!p||p.died)return;let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*568/r.height;
+canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*568/r.height;
  let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,w.y-y)<22);
  if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
  if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
@@ -87,6 +87,21 @@ refreshWeather();setInterval(refreshWeather,600000);
 // A morte exige 10 dias de doença sem remédio E que o jogador já tenha sido avisado:
 // se o aviso nunca foi visto, o jogador ganha 24 h para tratar o animal.
 let lastNeeds=Date.now();
+// ---------- Sono da noite ----------
+// Depois das 22h (até as 6h), 5 minutos sem ninguém mexer no jogo: o bichinho vai dormir.
+// Quando o jogador volta, ele aparece dormindo e acorda na frente dele (espreguiça e boceja).
+const IDLE_SLEEP=5*60000,lateNight=()=>{const h=new Date().getHours();return h>=22||h<6};
+let lastActive=Date.now(),hiddenAt=0,arrivalSleep=!!(p&&!p.died&&p.lastSeen&&lateNight()&&Date.now()-p.lastSeen>=IDLE_SLEEP),wakeAt=0,swallowTap=false;
+function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.now());swallowTap=true;setTimeout(()=>swallowTap=false,400)}}
+addEventListener('pointerdown',()=>{lastActive=Date.now();wakeFromIdle()},{capture:true});
+addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true}});
+addEventListener('pagehide',()=>{if(p){p.lastSeen=Date.now();save()}});
+function nightTick(m,t,ctx){
+ if(arrivalSleep){arrivalSleep=false;Brain.sleepNow(m,t,ctx);wakeAt=t+1800;return}            // voltou depois de um tempo: já está dormindo...
+ if(wakeAt&&t>wakeAt){wakeAt=0;Brain.wakeUp(m,t);return}                                     // ...e acorda na frente do jogador
+ if(!m.idleSleep&&!wakeAt&&lateNight()&&Date.now()-lastActive>=IDLE_SLEEP&&!Brain.isAsleep(m)&&m.beh!=='nap'&&m.beh!=='roost'&&!['food','water','medicine','potty','purr','airball','ball'].includes(m.beh)){Brain.start(m,'nap',t,ctx);m.sleepMs=1e9;m.idleSleep=true}}
+
 // ---------- Xixi e cocô ----------
 let pottyQueue=[],pottyQueuedAt=0;const POTTY_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','scratch','seek','groom']);
 const FLIER=s=>s==='Calopsita'||s==='Morcego';
@@ -100,7 +115,7 @@ function pottyTick(m,t,ctx){
  if(!pottyQueue.length||m.beh==='potty')return;
  if(FLIER(p.species)||Date.now()-pottyQueuedAt>5*60000){while(pottyQueue.length)addWaste(pottyQueue.shift());pottyQueuedAt=0;return}   // aves fazem onde estão; dormindo muito tempo: acontece
  if(POTTY_OK.has(m.beh)&&!Brain.isAsleep(m)&&!m.onBed&&!m.jump){m.pottyKind=pottyQueue.shift();Brain.start(m,'potty',t,ctx)}}
-function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastNeeds);lastNeeds=n;
+function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastNeeds);lastNeeds=n;if(!document.hidden)p.lastSeen=n;
  p.waste??=[];p.peeAt??=p.born;p.poopAt??=p.born;
  if(p.coldSince&&p.coldMs==null)p.coldSince=null;   // dados antigos: não pune frio não observado
  for(const w of p.waste)if(!w.scene||w.y>446){const q=N.randomFree('garden');w.scene='garden';w.x=q.x;w.y=q.y}
@@ -230,7 +245,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
   if((m.hits||0)>hits0)Sound.sfx.ball();
   if(m.onBed&&Brain.isAsleep(m))unlock('dormiu_cama');
   Sound.purr(m.beh==='purr',ctx.kind);
-  pottyTick(m,t,ctx);socialTick(t,scene);
+  nightTick(m,t,ctx);pottyTick(m,t,ctx);socialTick(t,scene);
   if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age,petMood())}
   if(t>(m.ambAt||0)){m.ambAt=t+250;Sound.ambience(performance.now(),{raining:raining(),night:ts.night,inside:indoors,scene})}
   let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince)pose='cold'}
