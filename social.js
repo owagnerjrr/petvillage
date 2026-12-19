@@ -19,8 +19,8 @@ function portrait(f){const cv=document.createElement('canvas');cv.width=64;cv.he
 async function list(){
  sheet.className='friends';sheet.replaceChildren(el('h2','Amigos'));
  let j=await api('friends');
- const code=el('div','');code.className='fcode';const lbl=el('small','Seu código de amizade');const val=el('code',j.friendCode);code.append(lbl,val,button('Copiar',async()=>{await navigator.clipboard.writeText(j.friendCode);val.textContent='Copiado!';setTimeout(()=>val.textContent=j.friendCode,1500)}));
- const inv=el('div','');inv.className='finv';let input=el('input','');input.placeholder='Cole o código do amigo';inv.append(input,button('Convidar',async()=>{if(!input.value.trim())return;await api('friends',{action:'invite',code:input.value.trim()});await list()}));
+ const shown=/^[0-9A-Z]{6}$/.test(j.friendCode)?j.friendCode.slice(0,3)+'-'+j.friendCode.slice(3):j.friendCode;const code=el('div','');code.className='fcode';const lbl=el('small','Seu código de amizade');const val=el('code',shown);code.append(lbl,val,button('Copiar',async()=>{await navigator.clipboard.writeText(shown);val.textContent='Copiado!';setTimeout(()=>val.textContent=shown,1500)}));
+ const inv=el('div','');inv.className='finv';let input=el('input','');input.placeholder='Código do amigo';input.autocapitalize='characters';inv.append(input,button('Convidar',async()=>{if(!input.value.trim())return;await api('friends',{action:'invite',code:input.value.trim()});await list()}));
  sheet.append(code,inv);
  const groups=[['Convites para você',j.friends.filter(f=>f.status!=='accepted'&&!f.outgoing)],['Seus amigos',j.friends.filter(f=>f.status==='accepted')],['Convites enviados',j.friends.filter(f=>f.status!=='accepted'&&f.outgoing)]];
  for(const [title,fs] of groups){if(!fs.length)continue;sheet.append(el('h3',title));for(const f of fs){

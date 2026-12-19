@@ -1,5 +1,13 @@
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
+import { randomInt } from 'node:crypto';
+// Código de amizade curto: 6 caracteres sem os que se confundem (0/O, 1/I/L). O código antigo (UUID) continua valendo.
+const ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const newCode=()=>Array.from({length:6},()=>ABC[randomInt(ABC.length)]).join('');
+const clean=v=>typeof v==='string'?v.toUpperCase().replace(/[^0-9A-Z]/g,''):'';
+let ready=false;
+async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;ready=true}
+async function shortCodeFor(sql,me){if(me.short_code)return me.short_code;for(let k=0;k<8;k++){try{const [r]=await sql`UPDATE players SET short_code=${newCode()} WHERE id=${me.id} AND short_code IS NULL RETURNING short_code`;if(r)return r.short_code;const [x]=await sql`SELECT short_code FROM players WHERE id=${me.id}`;if(x?.short_code)return x.short_code}catch{/* código repetido: tenta outro */}}throw Error('code')}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -8,17 +16,23 @@ export default async function handler(req,res){
  sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
  const sql=neon(process.env.DATABASE_URL);
  try{
- const [me]=await sql`SELECT id,friend_code FROM players WHERE google_subject=${sub}`;
+ await ensureShortCodes(sql);
+ const [me]=await sql`SELECT id,friend_code,short_code FROM players WHERE google_subject=${sub}`;
  if(!me)return res.status(409).json({error:'Inicialize sua conta primeiro'});
  if(req.method==='GET'){
  const friends=await sql`SELECT f.status,f.requester= ${me.id} AS outgoing,p.id,p.display_name,t.name AS pet_name,t.species,t.color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;
- return res.json({friendCode:me.friend_code,friends});
+ return res.json({friendCode:await shortCodeFor(sql,me),friends});
  }
  const {action,code,playerId}=req.body||{};
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
- if(action==='invite'&&uuid(code)){
- const rows=await sql`INSERT INTO friendships(requester,recipient) SELECT ${me.id},id FROM players WHERE friend_code=${code} AND id<>${me.id} ON CONFLICT DO NOTHING RETURNING recipient`;
- return res.status(rows.length?201:409).json({ok:!!rows.length});
+ if(action==='invite'){
+ const c=clean(code);
+ if(!uuid(code)&&!/^[2-9A-HJ-NP-Z]{6}$/.test(c))return res.status(400).json({error:'Código inválido: são 6 letras e números'});
+ const [them]=uuid(code)?await sql`SELECT id FROM players WHERE friend_code=${code}`:await sql`SELECT id FROM players WHERE short_code=${c}`;
+ if(!them)return res.status(404).json({error:'Nenhum jogador com esse código'});
+ if(them.id===me.id)return res.status(400).json({error:'Esse é o seu próprio código'});
+ const rows=await sql`INSERT INTO friendships(requester,recipient) VALUES(${me.id},${them.id}) ON CONFLICT DO NOTHING RETURNING recipient`;
+ return res.status(rows.length?201:409).json(rows.length?{ok:true}:{error:'Vocês já são amigos ou o convite já foi enviado'});
  }
  if(!uuid(playerId))return res.status(400).json({error:'Identificador inválido'});
  if(action==='accept'||action==='decline'){
