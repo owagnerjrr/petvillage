@@ -84,7 +84,12 @@ canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}l
 
 // ---------- Clima ----------
 try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
-async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day');if(!r.ok)throw Error();let j=await r.json();weather={temp:j.current.temperature_2m,code:j.current.weather_code,isDay:j.current.is_day,at:Date.now()};updateHud(true)}catch{toast('Clima indisponível',3000)}}
+// O código de tempo da previsão costuma marcar chuva/trovoada só porque há chance nas próximas horas.
+// Aqui só vale chuva se estiver caindo água de verdade agora (precipitação medida no intervalo atual).
+function realCode(cur){const code=cur.weather_code,p=cur.precipitation,wet=isWet(weatherClass(code));if(p==null)return code;
+ if(wet&&p<0.1)return code>=71&&code<=86?code:(cur.cloud_cover??100)>=70?3:2;
+ if(!wet&&p>=0.3&&!(code>=71&&code<=86))return p>=2?63:61;return code}
+async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day,precipitation,cloud_cover');if(!r.ok)throw Error();let j=await r.json(),cur=j.current;weather={temp:cur.temperature_2m,code:realCode(cur),raw:cur.weather_code,precip:cur.precipitation,isDay:cur.is_day,at:Date.now()};updateHud(true)}catch{toast('Clima indisponível',3000)}}
 $('weather').textContent=coords?'🌦️ Atualizar clima':'🌦️ Ativar clima local';
 $('weather').onclick=()=>{if(!navigator.geolocation){toast('Localização indisponível neste aparelho');return}navigator.geolocation.getCurrentPosition(pos=>{coords={lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100};localStorage.setItem('pv-weather',JSON.stringify(coords));$('weather').textContent='🌦️ Atualizar clima';refreshWeather()},()=>toast('Localização não autorizada',3000))};
 refreshWeather();setInterval(refreshWeather,600000);
