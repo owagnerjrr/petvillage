@@ -89,8 +89,10 @@ try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
 function realCode(cur){const code=cur.weather_code,p=cur.precipitation,wet=isWet(weatherClass(code));if(p==null)return code;
  if(wet&&p<0.1)return code>=71&&code<=86?code:(cur.cloud_cover??100)>=70?3:2;
  if(!wet&&p>=0.3&&!(code>=71&&code<=86))return p>=2?63:61;return code}
-async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day,precipitation,cloud_cover');if(!r.ok)throw Error();let j=await r.json(),cur=j.current;weather={temp:cur.temperature_2m,code:realCode(cur),raw:cur.weather_code,precip:cur.precipitation,isDay:cur.is_day,at:Date.now()};updateHud(true)}catch{toast('Clima indisponível',3000)}}
+async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day,precipitation,cloud_cover');if(!r.ok)throw Error();let j=await r.json(),cur=j.current;weather={temp:cur.temperature_2m,code:realCode(cur),raw:cur.weather_code,precip:cur.precipitation,isDay:cur.is_day,at:Date.now()};weatherLabel();updateHud(true)}catch{toast('Clima indisponível',3000)}}
 $('weather').textContent=coords?'🌦️ Atualizar clima':'🌦️ Ativar clima local';
+const WNAME={clear:'céu limpo',partly:'poucas nuvens',overcast:'nublado',fog:'neblina',drizzle:'garoa',rain:'chovendo',storm:'tempestade',snow:'neve'};
+function weatherLabel(){const el=$('weather');if(!el)return;if(!coords||weather.temp===null){el.textContent='🌦️ Ativar clima local';return}const d=new Date(weather.at);el.textContent='🌦️ Clima: '+Math.round(weather.temp)+'°C, '+(WNAME[weatherClass(weather.code)]||'')+' · '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' (toque para atualizar)'}
 $('weather').onclick=()=>{if(!navigator.geolocation){toast('Localização indisponível neste aparelho');return}navigator.geolocation.getCurrentPosition(pos=>{coords={lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100};localStorage.setItem('pv-weather',JSON.stringify(coords));$('weather').textContent='🌦️ Atualizar clima';refreshWeather()},()=>toast('Localização não autorizada',3000))};
 refreshWeather();setInterval(refreshWeather,600000);
 
@@ -108,7 +110,11 @@ let lastActive=Date.now(),hiddenAt=0,arrivalSleep=!!(p&&!p.died&&p.lastSeen&&lat
 function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.now());swallowTap=true;setTimeout(()=>swallowTap=false,400)}}
 addEventListener('pointerdown',()=>{lastActive=Date.now();wakeFromIdle()},{capture:true});
 addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true;if(Date.now()-weather.at>5*60000)refreshWeather();checkUpdate()}});
+// Atualização automática: quando sai uma versão nova do jogo, ele se recarrega sozinho ao voltar para o app
+// (não precisa mais fechar o app por completo).
+let codeTag=null;async function checkUpdate(){try{const tags=await Promise.all(['/','/main.js','/brain.js','/sprites.js','/scene.js','/critters.js','/social.js','/nav.js','/audio.js'].map(u=>fetch(u,{method:'HEAD',cache:'no-store'}).then(r=>r.ok?(r.headers.get('etag')||r.headers.get('last-modified')||''):''))),tag=tags.join('|');if(!tags[1])return;if(codeTag&&tag!==codeTag&&!document.querySelector('.nickbox')&&$('items').hidden){toast('✨ Nova versão do jogo, atualizando…',3000);setTimeout(()=>location.reload(),900);return}codeTag=tag}catch{}}
+checkUpdate();setInterval(()=>{if(!document.hidden)checkUpdate()},20*60000);
 addEventListener('pagehide',()=>{if(p){p.lastSeen=Date.now();save()}});
 function nightTick(m,t,ctx){
  if(arrivalSleep){arrivalSleep=false;Brain.sleepNow(m,t,ctx);wakeAt=t+1800;return}            // voltou depois de um tempo: já está dormindo...
