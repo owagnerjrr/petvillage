@@ -96,6 +96,12 @@ export function start(m, beh, t, ctx = {}) {
   if (beh !== 'hunt') m.insect = null;
   if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit' && beh !== 'lie' && beh !== 'stand') m.facing = 'side'; }
   if (beh === 'walkTo') goTo(m, ctx.to);
+  // Necessidades: anda até um cantinho perto, agacha e se concentra (o jogo coloca o xixi/cocô quando pottyDone fica true).
+  if (beh === 'potty') { goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 55)); m.pottyDone = false; }
+  // Cumprimento entre animais: vai até o lado do outro, ficam frente a frente e se cheiram.
+  if (beh === 'greet') { goTo(m, ctx.to || { x: m.fx, y: m.fy }); m.faceRef = ctx.faceRef || null; m.hold = ctx.hold || rnd(2600, 3400); }
+  // Pega-pega: persegue outro animal por alguns segundos.
+  if (beh === 'chase') { m.target = ctx.target; m.retarget = 0; m.hold = rnd(3200, 4400); }
   if (beh === 'walk') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 130));
   if (beh === 'explore') goTo(m, N.randomFree(m.scene));
   if (beh === 'sniffwalk') goTo(m, N.randomFree(m.scene, { x: m.fx, y: m.fy }, 120));
@@ -284,6 +290,24 @@ export function update(m, t, dt, ctx) {
     case 'food': case 'water': case 'medicine': {
       if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .05, ctx)) { m.stage = 1; m.start = t; m.facing = 'back'; } }
       else { pose = 'crouch'; if (m.scene !== 'house' || m.beh === 'medicine') m.facing = 'side'; if (t - m.start > 3500) { m.facing = 'side'; next(m, t, ctx); } }
+      break;
+    }
+    case 'potty': {
+      if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .045, ctx)) { m.stage = 1; m.start = t; m.facing = 'side'; } }
+      else if (m.stage === 1) { pose = 'crouch'; m.facing = 'side'; m.tilt = Math.sin(e / 55) * .03; if (e > 2300) { m.tilt = 0; m.pottyDone = true; m.stage = 2; m.start = t; } }
+      else { pose = 'sniff'; if (e > 1100) start(m, 'walk', t, ctx); }   // cheira e se afasta
+      break;
+    }
+    case 'greet': {
+      if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .05, ctx)) { m.stage = 1; m.start = t; } }
+      else { m.facing = 'side'; if (m.faceRef) m.dir = m.faceRef.fx > m.fx ? 1 : -1; const close = !m.faceRef || Math.hypot(m.faceRef.fx - m.fx, (m.faceRef.fy - m.fy) * 2) < 95; pose = close && e < m.hold * .6 ? 'sniff' : 'sit'; if (e > m.hold) { m.faceRef = null; next(m, t, ctx); } }
+      break;
+    }
+    case 'chase': {
+      const T = m.target;
+      if (T && t > m.retarget) { m.retarget = t + 400; goTo(m, { x: T.fx + (T.fx > m.fx ? -66 : 66), y: T.fy }); }
+      move(m, dt, .1, ctx); pose = moving(m) ? gaitPose(m) : 'sit';
+      if (!T || e > m.hold || Math.hypot(T.fx - m.fx, (T.fy - m.fy) * 2) < 72) { m.target = null; start(m, 'greet', t, { faceRef: T, hold: 2400 }); }
       break;
     }
     case 'purr': {

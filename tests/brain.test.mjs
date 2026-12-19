@@ -17,4 +17,17 @@ for (const kind of ['cat', 'dog', 'fox', 'rabbit', 'hamster', 'bird', 'bat']) fo
   }
   if (inside > 30 || maxStill > 40) { bad++; console.log('PROBLEMA', kind, scene, age, 'dentro:', inside, 'andando parado:', maxStill); }
 }
+// Necessidades, cumprimento e pega-pega: terminam, não atravessam objetos e não geram NaN.
+for (const kind of ['cat', 'dog', 'fox', 'rabbit', 'hamster']) for (const scene of ['garden', 'house']) {
+  const ctx = { scene, kind, age: 1, raining: false, night: false, personality: { energy: .5, curiosity: .5, affection: .5 } };
+  const a = B.createPet(scene), b = B.createPet(scene); let t = 1000; B.enterScene(a, scene, t); B.enterScene(b, scene, t);
+  const q = N.randomFree(scene); b.fx = q.x; b.fy = q.y;
+  for (let i = 0; i < 300; i++) { t += 16.7; B.update(a, t, 16.7, ctx); B.update(b, t, 16.7, ctx); }
+  B.start(a, 'potty', t, ctx); let done = false;
+  for (let i = 0; i < 900 && !done; i++) { t += 16.7; B.update(a, t, 16.7, ctx); done = a.pottyDone; }
+  if (!done) { bad++; console.log('PROBLEMA potty não terminou', kind, scene); }
+  B.start(b, 'run', t, ctx); B.start(a, 'chase', t, { ...ctx, target: b }); let greeted = false;
+  for (let i = 0; i < 700; i++) { t += 16.7; B.update(a, t, 16.7, ctx); B.update(b, t, 16.7, ctx); if (a.beh === 'greet') greeted = true; if (!Number.isFinite(a.fx + a.fy + b.fx + b.fy)) { bad++; console.log('NaN social', kind); break; } if (N.blockedAt(scene, a.fx, a.fy, { rx: 16, ry: 4 })) { bad++; console.log('PROBLEMA dentro de objeto (chase)', kind, scene); break; } }
+  if (!greeted) { bad++; console.log('PROBLEMA chase não virou cumprimento', kind, scene); }
+}
 console.log(bad ? `brain: ${bad} falhas` : 'brain: ok'); process.exit(bad ? 1 : 0);
