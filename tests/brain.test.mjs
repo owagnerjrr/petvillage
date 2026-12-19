@@ -11,7 +11,7 @@ for (const kind of ['cat', 'dog', 'fox', 'rabbit', 'hamster', 'bird', 'bat']) fo
     if (i % 9000 === 4500) B.trigger(m, 'play', t, ctx); if (i % 13000 === 7000) B.trigger(m, 'love', t, ctx); if (i % 17000 === 9000) B.trigger(m, 'food', t, ctx);
     const r = B.update(m, t, 16.7, ctx);
     if (!Number.isFinite(m.fx + m.fy + r.jump)) { console.log('NaN', kind, scene, m.beh); bad++; break; }
-    if (!m.onBed && !['fly', 'wheel', 'roost'].includes(m.beh) && N.blockedAt(scene, m.fx, m.fy, { rx: 16, ry: 4 })) inside++;
+    if (!m.onBed && !['fly', 'wheel', 'roost'].includes(m.beh) && !(m.beh === 'airball' && m.stage < 2) && N.blockedAt(scene, m.fx, m.fy, { rx: 16, ry: 4 })) inside++;
     const mv = Math.hypot(m.fx - lx, m.fy - ly); lx = m.fx; ly = m.fy;
     if ((r.pose === 'walk' || r.pose === 'run') && mv < .01 && m.beh !== 'wheel') { still++; maxStill = Math.max(maxStill, still); } else still = 0;
   }
