@@ -4,11 +4,11 @@ plugins { id 'com.android.application' }
 // O conteúdo vem sempre do site, então atualizações do jogo não exigem um APK novo.
 android {
     namespace 'com.owagnerjrr.petvillage'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'com.owagnerjrr.petvillage'
         minSdk 21
-        targetSdk 34
+        targetSdk 36
         versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
         versionName '1.0'
     }

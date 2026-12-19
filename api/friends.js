@@ -20,12 +20,20 @@ export default async function handler(req,res){
  const [me]=await sql`SELECT id,friend_code,short_code FROM players WHERE google_subject=${sub}`;
  if(!me)return res.status(409).json({error:'Inicialize sua conta primeiro'});
  if(req.method==='GET'){
- const friends=await sql`SELECT f.status,f.requester= ${me.id} AS outgoing,p.id,p.display_name,t.name AS pet_name,t.species,t.color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;
+ // Privacidade: num convite enviado e ainda não aceito, quem convidou não vê o nome nem o bichinho
+ // da outra pessoa (evita descobrir nomes reais chutando códigos).
+ const friends=await sql`SELECT f.status,f.requester= ${me.id} AS outgoing,p.id,
+   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN 'Convite enviado' ELSE p.display_name END AS display_name,
+   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.name END AS pet_name,
+   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.species END AS species,
+   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.color END AS color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;
  return res.json({friendCode:await shortCodeFor(sql,me),friends});
  }
  const {action,code,playerId}=req.body||{};
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
  if(action==='invite'){
+ // Anti-spam: no máximo 20 convites pendentes por jogador.
+ if((await sql`SELECT count(*)::int AS n FROM friendships WHERE requester=${me.id} AND status='pending'`)[0].n>=20)return res.status(429).json({error:'Muitos convites pendentes. Espere alguns serem aceitos.'});
  const c=clean(code);
  if(!uuid(code)&&!/^[2-9A-HJ-NP-Z]{6}$/.test(c))return res.status(400).json({error:'Código inválido: são 6 letras e números'});
  const [them]=uuid(code)?await sql`SELECT id FROM players WHERE friend_code=${code}`:await sql`SELECT id FROM players WHERE short_code=${c}`;

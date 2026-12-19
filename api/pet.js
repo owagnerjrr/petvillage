@@ -12,7 +12,9 @@ export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL);
  const [player]=await sql`INSERT INTO players(google_subject,display_name) VALUES(${identity.sub},${identity.name||'Jogador'}) ON CONFLICT(google_subject) DO UPDATE SET display_name=COALESCE(${identity.name},players.display_name) RETURNING id,display_name,friend_code`;
  if(req.method==='POST'){
- const {name,species,color}=req.body||{};
+ const {species,color}=req.body||{};
+ // Nome: sem caracteres invisíveis/de controle (que podem embaralhar o texto na tela dos amigos), espaços normalizados.
+ const name=typeof req.body?.name==='string'?req.body.name.normalize('NFC').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu,'').replace(/\s+/g,' '):null;
  if(typeof name!=='string'||name.trim().length<1||name.trim().length>24||!Object.hasOwn(colors,species)||!colors[species].includes(color))return res.status(400).json({error:'Adoção inválida'});
  const rows=await sql`INSERT INTO pets(owner_id,name,species,color) VALUES(${player.id},${name.trim()},${species},${color}) ON CONFLICT(owner_id) WHERE died_at IS NULL DO NOTHING RETURNING *`;
  if(!rows.length)return res.status(409).json({error:'Você já possui um bichinho'});

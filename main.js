@@ -1,0 +1,344 @@
+// Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
+// política de segurança que só aceita scripts vindos de arquivos do próprio site).
+// ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
+const VERSION='2026-12-18';let reported=0;
+window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
+addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
+import {drawPet} from './sprites.js';
+import {setupSocial} from './social.js';
+import * as N from './nav.js';
+import * as Brain from './brain.js';
+import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season} from './scene.js';
+import * as Sound from './audio.js';
+import {isXmas} from './nav.js';
+
+// ---------- Dados de adoção ----------
+const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'};
+const KIND={Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'bird',Morcego:'bat'};
+const API_SPECIES={Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'};
+const look=k=>({light:k==='Calopsita'?'#f6e6a0':'#f8d69d',stripe:k==='Raposa'?'#a44d32':k==='Cachorro'?'#9d6637':'#b57c52'});
+const H=3600000,DAY=24*H,COST={food:3,medicine:10};
+
+if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
+let authenticated=false,social=null;let p=null;try{p=JSON.parse(localStorage.getItem('petvillage-v1'))}catch{}
+function save(){localStorage.setItem('petvillage-v1',JSON.stringify(p))}
+let toastTimer=0;function toast(msg,ms=2500){$('toast').textContent=msg;clearTimeout(toastTimer);if(ms)toastTimer=setTimeout(()=>$('toast').textContent='',ms)}
+function options(el,a){el.replaceChildren(...a.map(v=>new Option(v,v)))}options($('species'),Object.keys(species));function palette(){options($('color'),species[$('species').value])}$('species').onchange=palette;palette();
+function show(){$('adopt').hidden=!authenticated||!!p;$('nav').hidden=!authenticated||!p;$('hud').hidden=$('side').hidden=!authenticated||!p||!!p.died}show();
+// Personalidade estável por animal (derivada do id ou do nome + nascimento).
+function personality(){if(!p)return null;let h=2166136261;for(const ch of String(p.id||p.name+p.born)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}const r=k=>((h>>>(k*8))&255)/255;const P={energy:r(0),curiosity:r(1),affection:r(2)};const opts=[[P.energy,'Brincalhão'],[1-P.energy,'Dorminhoco'],[P.curiosity,'Curioso'],[P.affection,'Carinhoso']].sort((a,b)=>b[0]-a[0]);P.label=opts[0][1];P.second=opts[1][1];return P}
+const ageDays=()=>p?Math.floor((Date.now()-p.born)/DAY):0,ageStage=d=>d<7?0:d<30?1:2,stageName=d=>['Filhote','Jovem','Adulto'][ageStage(d)];
+
+$('start').onclick=async()=>{if(!authenticated)return;let name=$('petname').value.trim();if(!name){$('petname').focus();return}let now=Date.now();p={name,species:$('species').value,color:$('color').value,born:now,food:now,water:now,clean:now,love:now,coins:100};try{await social.adopt({name,species:API_SPECIES[p.species],color:p.color});save();show();maybeTour()}catch(e){p=null;toast(e.message);show()}};
+
+// ---------- Som ----------
+addEventListener('pointerdown',()=>Sound.unlock(),{capture:true});
+const sndLabel=()=>{$('snd').textContent=(Sound.settings.sound?'🔊':'🔇')+' Som'};
+$('snd').onclick=()=>{Sound.toggle('sound');sndLabel()};sndLabel();
+
+// ---------- Cenário e animal ----------
+let indoors=!!p?.indoors,rainDismissed=false;const sceneName=()=>indoors?'house':'garden';
+const motion=Brain.createPet(sceneName());
+let weather={temp:null,code:0,isDay:null,at:0},coords=null;
+const raining=()=>isWet(weatherClass(weather.code));
+function ctxFor(t){const d=ageDays(),ts=timeState();return{scene:sceneName(),kind:KIND[p?.species||$('species').value],age:ageStage(d),raining:raining(),night:ts.night,sick:!!p?.sickSince,cold:!!p?.coldSince,personality:personality(),mood:petMood()}}
+
+// ---------- Cuidados ----------
+let lastLoveSync=0;
+async function care(a){if(!authenticated||!p||p.died)return;
+ if(careTarget&&careTarget.owner_id&&careTarget.id!==p.id){social.care(careTarget.id,a).then(r=>{if(r?.payerCoins!=null){p.coins=r.payerCoins;save()}toast('Cuidado realizado',2000)}).catch(e=>toast(e.message));$('sheet').hidden=true;return}
+ if(a==='medicine'&&!p.sickSince&&!p.coldSince){toast(p.name+' está saudável. Guarde suas moedas!');return}
+ const cost=COST[a]||0;if(p.coins<cost){toast('Moedas insuficientes');return}
+ if(p.id&&(a!=='love'||Date.now()-lastLoveSync>30000)){if(a==='love')lastLoveSync=Date.now();social.care(p.id,a).then(r=>{if(r?.pet){if(r.pet.coins!=null)p.coins=r.pet.coins;p.covered=r.pet.blanket;save()}}).catch(e=>{if(cost){p.coins+=cost;save()}toast(e.message)})}
+ p.coins-=cost;p[a]=Date.now();
+ if(a==='play'&&Date.now()-(p.playReward||0)>=4*H){p.coins+=5;p.playReward=Date.now();toast('Brincadeira! +5 🪙',2500);Sound.sfx.coin()}
+ if(a==='medicine'){if(p.sickSince)unlock('curou');p.sickSince=null;p.coldMs=0;p.coldSince=null}
+ if(a==='play')unlock('primeira_bolinha');if(a==='love')stat('love');if(a==='clean')stat('clean');checkAch();
+ if(a==='blanket'){p.covered=!p.covered;if(p.covered)p.coldSince=null}
+ if(a==='clean'){p.waste=(p.waste||[]).filter(w=>(w.scene||'garden')!==sceneName());p.peeAt=p.poopAt=Date.now()}
+ ({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine,clean:Sound.sfx.clean,blanket:Sound.sfx.pop})[a]?.();
+ if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()),petMood());
+ Brain.trigger(motion,a,performance.now(),ctxFor());save();$('sheet').hidden=true}
+document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>care(b.dataset.care));
+$('menu').onclick=$('info').onclick=()=>{if(p&&!p.died)$('sheet').hidden=!$('sheet').hidden};$('close').onclick=()=>$('sheet').hidden=true;
+
+// Toque: resíduos são limpos; carinho só quando o toque acerta o próprio animal.
+let petTouch=null,giftSpot=null;
+const giftDay=()=>{const d=new Date();return (d.getMonth()===11&&d.getDate()>=24)||(d.getMonth()===0&&d.getDate()<=6)};
+function giftKey(){const d=new Date(Date.now()-10*DAY);return 'presente_'+d.getFullYear()}
+async function openGift(){if(!p)return;p.ach??={};if(p.ach[giftKey()])return;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'gift'});p.coins=r.coins;p.inv??={};p.inv.gorro=1}else{p.coins+=50;p.inv??={};p.inv.gorro=1}p.ach[giftKey()]=Date.now();save();Sound.sfx.coin();Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');toast('🎁 Feliz Natal! +50 🪙 e um gorro de Natal na mochila',5000)}catch(e){toast(e.message)}}
+canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*568/r.height;
+ let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,w.y-y)<22);
+ if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
+ if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
+ if(petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx&&y>=petTouch.top&&y<=petTouch.bottom)care('love')};
+
+// ---------- Clima ----------
+try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
+async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day');if(!r.ok)throw Error();let j=await r.json();weather={temp:j.current.temperature_2m,code:j.current.weather_code,isDay:j.current.is_day,at:Date.now()};updateHud(true)}catch{toast('Clima indisponível',3000)}}
+$('weather').textContent=coords?'Atualizar clima':'Ativar clima local';
+$('weather').onclick=()=>{if(!navigator.geolocation){toast('Localização indisponível neste aparelho');return}navigator.geolocation.getCurrentPosition(pos=>{coords={lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100};localStorage.setItem('pv-weather',JSON.stringify(coords));$('weather').textContent='Atualizar clima';refreshWeather()},()=>toast('Localização não autorizada',3000))};
+refreshWeather();setInterval(refreshWeather,600000);
+
+// ---------- Necessidades, doença e morte ----------
+// Regras: fome > 48 h ou sede > 36 h deixam o animal doente; frio só conta enquanto
+// o jogo está aberto, com clima real abaixo de 12 °C, fora de casa e sem cobertor.
+// A morte exige 10 dias de doença sem remédio E que o jogador já tenha sido avisado:
+// se o aviso nunca foi visto, o jogador ganha 24 h para tratar o animal.
+let lastNeeds=Date.now();
+// ---------- Sono da noite ----------
+// Depois das 22h (até as 6h), 5 minutos sem ninguém mexer no jogo: o bichinho vai dormir.
+// Quando o jogador volta, ele aparece dormindo e acorda na frente dele (espreguiça e boceja).
+const IDLE_SLEEP=5*60000,lateNight=()=>{const h=new Date().getHours();return h>=22||h<6};
+let lastActive=Date.now(),hiddenAt=0,arrivalSleep=!!(p&&!p.died&&p.lastSeen&&lateNight()&&Date.now()-p.lastSeen>=IDLE_SLEEP),wakeAt=0,swallowTap=false;
+function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.now());swallowTap=true;setTimeout(()=>swallowTap=false,400)}}
+addEventListener('pointerdown',()=>{lastActive=Date.now();wakeFromIdle()},{capture:true});
+addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true}});
+addEventListener('pagehide',()=>{if(p){p.lastSeen=Date.now();save()}});
+function nightTick(m,t,ctx){
+ if(arrivalSleep){arrivalSleep=false;Brain.sleepNow(m,t,ctx);wakeAt=t+1800;return}            // voltou depois de um tempo: já está dormindo...
+ if(wakeAt&&t>wakeAt){wakeAt=0;Brain.wakeUp(m,t);return}                                     // ...e acorda na frente do jogador
+ if(!m.idleSleep&&!wakeAt&&lateNight()&&Date.now()-lastActive>=IDLE_SLEEP&&!Brain.isAsleep(m)&&m.beh!=='nap'&&m.beh!=='roost'&&!['food','water','medicine','potty','purr','airball','ball'].includes(m.beh)){Brain.start(m,'nap',t,ctx);m.sleepMs=1e9;m.idleSleep=true}}
+
+// ---------- Xixi e cocô ----------
+let pottyQueue=[],pottyQueuedAt=0;const POTTY_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','scratch','seek','groom']);
+const FLIER=s=>s==='Calopsita'||s==='Morcego';
+function addWaste(kind,at){if(!p)return;const sp=p.species,m=motion;
+ if(FLIER(sp)){if(kind==='pee')return;kind='drop'}else if(kind==='poop'&&(sp==='Coelho'||sp==='Hamster'))kind='pellets';
+ const sc=sceneName(),q=at||N.nearestFree(sc,m.fx-m.dir*(FLIER(sp)?0:17),m.fy+(FLIER(sp)?6:3));
+ p.waste.push({kind,x:q.x,y:q.y,scene:sc,at:Date.now()});save()}
+function pottyTick(m,t,ctx){
+ if(m.pottyKind&&m.beh!=='potty'&&!m.pottyDone){pottyQueue.unshift(m.pottyKind);m.pottyKind=null}       // foi interrompido: tenta de novo depois
+ if(m.pottyDone){m.pottyDone=false;addWaste(m.pottyKind||'poop');m.pottyKind=null;if(!pottyQueue.length)pottyQueuedAt=0}
+ if(!pottyQueue.length||m.beh==='potty')return;
+ if(FLIER(p.species)||Date.now()-pottyQueuedAt>5*60000){while(pottyQueue.length)addWaste(pottyQueue.shift());pottyQueuedAt=0;return}   // aves fazem onde estão; dormindo muito tempo: acontece
+ if(POTTY_OK.has(m.beh)&&!Brain.isAsleep(m)&&!m.onBed&&!m.jump){m.pottyKind=pottyQueue.shift();Brain.start(m,'potty',t,ctx)}}
+function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastNeeds);lastNeeds=n;if(!document.hidden)p.lastSeen=n;
+ p.waste??=[];p.peeAt??=p.born;p.poopAt??=p.born;
+ if(p.coldSince&&p.coldMs==null)p.coldSince=null;   // dados antigos: não pune frio não observado
+ for(const w of p.waste)if(!w.scene||w.y>446){const q=N.randomFree('garden');w.scene='garden';w.x=q.x;w.y=q.y}
+ for(const [key,kind,interval] of [['peeAt','pee',6],['poopAt','poop',12]]){if(n-p[key]>=interval*H){
+   // Aconteceu enquanto o jogo estava fechado: já está lá. Com o jogo aberto, o animal vai até um cantinho e faz na frente do jogador.
+   const away=n-p[key]>=interval*H+10*60000||document.hidden;
+   if(p.waste.length<6){if(away)addWaste(kind,N.randomFree(sceneName()));else if(!pottyQueue.includes(kind)){pottyQueue.push(kind);pottyQueuedAt=pottyQueuedAt||n}}
+   p[key]=n}}
+ const fresh=weather.temp!==null&&n-weather.at<2*H;
+ if(fresh&&weather.temp<12&&!p.covered&&!indoors){p.coldSince??=n;p.coldMs=(p.coldMs||0)+dt}else if(fresh||indoors||p.covered)p.coldSince=null;
+ const wasSick=!!p.sickSince;
+ if(n-p.food>48*H||n-p.water>36*H||(p.coldMs||0)>6*H)p.sickSince??=n;
+ if(p.sickSince&&!wasSick)toast(p.name+' está doente! Dê remédio 💊',5000);
+ if(p.sickSince&&n-p.sickSince>=240*H){
+  if(!p.warnedAt||p.warnedAt<p.sickSince){p.warnedAt=n;p.sickSince=n-216*H;toast('Atenção: '+p.name+' está muito doente. Você tem 24 h para dar remédio 💊',8000)}
+  else{p.died=n;$('faretext').textContent=p.name+' partiu, mas cada brincadeira e cada carinho permanecerão na sua memória.';$('farewell').hidden=false;$('nav').hidden=true;$('sheet').hidden=true;show()}}
+ if(p.sickSince&&n-p.sickSince>=120*H&&!p.warnedAt)p.warnedAt=n;
+ // Doença salva no servidor (para todos os aparelhos verem o mesmo estado).
+ if(p.id&&social?.online()&&p.sickSince&&p.sickSynced!==p.sickSince){const v=p.sickSince;social.call('status',{petId:p.id,sickSince:new Date(v).toISOString()}).then(()=>{p.sickSynced=v;save()}).catch(()=>{})}
+ remind();
+ save()}
+// Lembretes: com o jogo aberto em segundo plano, avisa quando o animal precisa de cuidados.
+let lastRemind={};
+function remind(){if(!p||p.died||!('Notification' in window)||Notification.permission!=='granted'||!localStorage.getItem('pv-notif'))return;const icon=needIcon();if(!icon||!document.hidden)return;const msg={'🤒':p.name+' está doente e precisa de remédio.','🥶':p.name+' está com frio.','🍗':p.name+' está com fome.','💧':p.name+' está com sede.','🧹':'Hora de limpar a sujeira de '+p.name+'.'}[icon];if(!msg||Date.now()-(lastRemind[icon]||0)<3*H)return;lastRemind[icon]=Date.now();try{new Notification('Pet Village',{body:msg,tag:'pv-'+icon})}catch{}}
+$('notif').onclick=async()=>{if(!('Notification' in window)){toast('Este navegador não suporta lembretes');return}const on=localStorage.getItem('pv-notif');if(on){localStorage.removeItem('pv-notif');toast('Lembretes desativados');return}const r=await Notification.requestPermission();if(r==='granted'){localStorage.setItem('pv-notif','1');toast('Lembretes ativados enquanto o jogo estiver aberto',3500)}else toast('Permissão de lembretes negada')};
+$('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
+function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
+needs();setInterval(needs,30000);
+
+// ---------- Desenho auxiliar ----------
+function poly(a,f,s='#674939'){c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=2.5;c.stroke()}}function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}function oval(x,y,a,b,f){c.fillStyle=f;c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.fill()}
+function grave(){poly([[111,424],[151,400],[207,420],[220,448],[176,472],[111,450]],'#9c7150');poly([[111,424],[151,400],[207,420],[176,445]],'#c59b71');rect(140,448,10,5,'#e8c887');rect(182,449,10,5,'#e8c887');for(let i=0;i<8;i++){let x=90+i*19,y=480+Math.sin(i)*8;rect(x,y,2,8,'#52755e');rect(x-3,y-3,8,5,'#e7a9ae')}}
+function drawWaste(w,t){const age=Date.now()-(w.at||0);
+ if(age<700){c.save();c.globalAlpha=1-age/700;for(let i=0;i<4;i++){const a=i*1.6+age/300;oval(w.x+Math.cos(a)*(5+age/60),w.y-3-age/90,2,1.5,'#e9e2cf')}c.restore()}
+ if(w.kind==='pee'){oval(w.x,w.y,13,4.6,'#c6a23e');oval(w.x,w.y,11,3.6,'#e0c25a');oval(w.x-4,w.y-1,4,1.3,'#f4e5a4');oval(w.x+5,w.y+1,2,.8,'#f4e5a4')}
+ else if(w.kind==='pellets'){for(const [dx,dy] of [[-4,0],[0,1.5],[4,.3],[-1.5,-2],[2.5,-2.4]]){oval(w.x+dx,w.y+dy,2.7,2.1,'#5a3f2c');rect(w.x+dx-1,w.y+dy-1.6,1,1,'#8a6a4c')}}
+ else if(w.kind==='drop'){oval(w.x,w.y,5.5,2.5,'#ebe8de');oval(w.x+1,w.y-.3,2.2,1.2,'#6f6a5c');rect(w.x-3,w.y-1,1,1,'#fff')}
+ else{oval(w.x,w.y+1.5,11,3,'rgba(60,45,30,.22)');oval(w.x,w.y-1,9.5,4.4,'#6b4a30');oval(w.x,w.y-5,7.2,3.6,'#7b5637');oval(w.x+.5,w.y-8.6,4.6,2.8,'#8c6340');rect(w.x+.5,w.y-12.2,2,2,'#8c6340');rect(w.x-5,w.y-6,3,1,'#a57d57');rect(w.x-2,w.y-9.5,2,1,'#a57d57');rect(w.x-6,w.y-2,3,1,'#8f6844')}
+ // Esquecido por muito tempo: moscas voando em volta.
+ if(w.kind!=='pee'&&age>20*60000){for(let i=0;i<2;i++){const a=t/(260+i*80)+i*2.4,fx=w.x+Math.cos(a)*(7+i*3),fy=w.y-15-Math.sin(a*1.7)*4-i*4;rect(fx,fy,2,2,'#2c2723');c.fillStyle='rgba(255,255,255,.75)';c.fillRect(fx-1,fy-1,1,1);c.fillRect(fx+2,fy-1,1,1)}}
+}
+function drawBall(b,t,alpha=1,yarn=false){if(yarn)return drawYarn(b,t,alpha);const d=N.depthAt(sceneName(),b.y),r=N.BALL_R*d;c.save();c.globalAlpha=.25*alpha;oval(b.x,b.y,r*1.2-b.z*.05,r*.45,'#3b2f24');c.globalAlpha=alpha;const cy=b.y-r-b.z*d;oval(b.x,cy,r,r,'#d1655a');c.save();c.beginPath();c.ellipse(b.x,cy,r,r,0,0,7);c.clip();const s=(b.spin||0)%(Math.PI*2);c.fillStyle='#f3e3c3';c.fillRect(b.x-r,cy+Math.sin(s)*r*.6-1.2*d,r*2,2.4*d);c.restore();rect(b.x-r*.45,cy-r*.6,2*d,2*d,'#f6c9b4');c.restore()}
+function drawInsect(ins,t){const d=N.depthAt(sceneName(),ins.y),f=ins.flee||0,x=ins.x+Math.sin(t/280)*7*d+f*70,y=ins.y-(ins.h+Math.sin(t/190)*4+f*110)*d,flap=Math.sin(t/45)>0;c.save();c.globalAlpha=1-f*.8;c.globalAlpha*=.25;oval(ins.x,ins.y,4*d,1.5*d,'#3b2f24');c.globalAlpha=1-f*.8;rect(x-(flap?5:3),y-3,flap?4:2,5,'#f2c14e');rect(x+1,y-3,flap?4:2,5,'#f2c14e');rect(x-1,y-2,2,6,'#51483d');c.restore()}
+function drawYarn(b,t,alpha){const d=N.depthAt(sceneName(),b.y),r=(N.BALL_R+1)*d;c.save();c.globalAlpha=.25*alpha;oval(b.x,b.y,r*1.2,r*.45,'#3b2f24');c.globalAlpha=alpha;const cy=b.y-r-b.z*d;oval(b.x,cy,r,r,'#e889b0');c.strokeStyle='#c4648c';c.lineWidth=1.2;const s=(b.spin||0);for(let k=0;k<3;k++){c.beginPath();c.ellipse(b.x,cy,r*.9,r*.35,s+k*1.05,0,Math.PI*2);c.stroke()}c.beginPath();c.moveTo(b.x+r*.7,cy+r*.5);c.quadraticCurveTo(b.x+r*1.6,cy+r,b.x+r*1.3,b.y);c.stroke();c.restore()}
+function bowl(x,y,kind,d){oval(x,y,15*d,5*d,'#5c4436');oval(x,y-3*d,13*d,5*d,kind==='water'?'#5b8fb8':'#d06a5a');oval(x,y-5*d,10*d,3*d,kind==='water'?'#9bcddd':'#b4733e')}
+
+// Humor visível no rosto: triste com necessidades baixas, feliz quando bem cuidado.
+function petMood(){if(!p)return'neutral';const n=Date.now(),food=1-(n-p.food)/(7*H),water=1-(n-p.water)/(5*H);if(p.sickSince||p.coldSince||food<.25||water<.25)return'sad';if(food>.5&&water>.5&&(p.waste||[]).length<2)return'happy';return'neutral'}
+// Casinha da calopsita num poste (dentro de casa). Dormindo, aparece a cabecinha na entrada.
+function birdhouse(x,y,inside,t){c.save();c.globalAlpha=.25;oval(x+2,y+2,16,4,'#3b2a20');c.restore();rect(x-3,y-60,6,60,'#8a6a4c');rect(x-12,y-3,24,5,'#8a6a4c');poly([[x-18,y-102],[x+18,y-102],[x+18,y-62],[x-18,y-62]],'#e3b27a');rect(x-16,y-100,4,36,'#d39f68');rect(x+10,y-100,4,36,'#d39f68');poly([[x-24,y-100],[x,y-122],[x+24,y-100]],'#c45b4a');rect(x-20,y-103,40,3,'#a44a3c');oval(x,y-84,7,7,'#3b2a20');rect(x-1,y-72,2,6,'#8a6a4c');rect(x-6,y-68,12,2,'#8a6a4c');if(inside){const k=colors[p.color]||'#eee3b8';oval(x,y-82,5.5,5,'#f6e6a0');poly([[x-2,y-87],[x+1,y-96],[x+4,y-88]],'#f6e6a0');rect(x-3,y-82,2,1,'#3b2e2a');rect(x+1,y-82,2,1,'#3b2e2a');rect(x+2,y-80,2,2,'#e99c53')}}
+// Rodinha do hamster (aparece no lugar do vaso de planta).
+function wheel(x,y,spin,front){const R=33,cy=y-R-2;if(front){c.save();c.translate(x,cy);c.lineWidth=4;c.strokeStyle='rgba(91,143,184,.9)';c.beginPath();c.arc(0,0,R,Math.PI*.05,Math.PI*.95);c.stroke();c.lineWidth=1.5;c.strokeStyle='rgba(155,205,221,.55)';for(let k=0;k<8;k++){const a=spin+k*Math.PI/4;if(Math.sin(a)<.2)continue;c.beginPath();c.moveTo(Math.cos(a)*R*.55,Math.sin(a)*R*.55);c.lineTo(Math.cos(a)*R,Math.sin(a)*R);c.stroke()}c.restore();return}c.save();c.globalAlpha=.25;oval(x,y+2,30,5,'#3b2a20');c.restore();rect(x-14,y-3,28,4,'#8a6a4c');rect(x-12,cy,4,y-cy,'#8a6a4c');rect(x+8,cy,4,y-cy,'#8a6a4c');c.save();c.translate(x,cy);c.fillStyle='rgba(220,238,245,.35)';c.beginPath();c.arc(0,0,R,0,7);c.fill();c.lineWidth=5;c.strokeStyle='#5b8fb8';c.beginPath();c.arc(0,0,R,0,7);c.stroke();c.lineWidth=2;c.strokeStyle='#9bcddd';for(let k=0;k<12;k++){const a=spin+k*Math.PI/6;c.beginPath();c.moveTo(Math.cos(a)*(R-2),Math.sin(a)*(R-2));c.lineTo(Math.cos(a)*(R-6),Math.sin(a)*(R-6));c.stroke()}for(let k=0;k<4;k++){const a=spin+k*Math.PI/2;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*(R-3),Math.sin(a)*(R-3));c.stroke()}c.fillStyle='#5b8fb8';c.fillRect(-4,-4,8,8);c.restore()}
+// Balão de necessidade acima do animal.
+function needIcon(){if(!p)return null;const n=Date.now(),h=k=>(n-p[k])/H;if(p.sickSince)return'🤒';if(p.coldSince)return'🥶';if(h('food')>=7)return'🍗';if(h('water')>=5)return'💧';if((p.waste||[]).length>=3)return'🧹';return null}
+// Balão com ícone + legenda curta. Doença: balão vermelho com cruz médica, sempre visível e pulsando.
+const NEED_LABEL={'🤒':'Doente','🥶':'Com frio','🍗':'Fome','💧':'Sede','🧹':'Limpar'};
+function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'';
+ if(sick){   // doença: só a cruz médica, num balão compacto que pulsa (sem texto)
+  const pulse=.5+.5*Math.sin(t/260),s=26,bx=Math.round(x-s/2),by=Math.round(y-s-6);c.save();c.fillStyle='#fff1f0';c.strokeStyle=`rgb(${200+40*pulse},${60-20*pulse},${55-20*pulse})`;c.lineWidth=2.2;
+  c.beginPath();c.roundRect(bx,by,s,s,8);c.fill();c.stroke();c.beginPath();c.moveTo(x-4,by+s);c.lineTo(x,by+s+5);c.lineTo(x+4,by+s);c.closePath();c.fill();c.stroke();
+  c.fillStyle='#d8433b';c.beginPath();c.arc(x,by+s/2,8.5,0,7);c.fill();c.fillStyle='#ffffff';c.fillRect(x-2,by+s/2-5.5,4,11);c.fillRect(x-5.5,by+s/2-2,11,4);c.restore();return}c.save();c.font='bold 11px system-ui';const w=Math.max(54,c.measureText(label).width+36),h=26,bx=Math.round(x-w/2),by=Math.round(y-h-5);
+ const pulse=sick?.5+.5*Math.sin(t/260):0;c.fillStyle=sick?'#fff1f0':'#fff6e5';c.strokeStyle=sick?`rgb(${200+40*pulse},${60-20*pulse},${55-20*pulse})`:'#a77c52';c.lineWidth=sick?2.2:1.5;
+ c.beginPath();c.roundRect(bx,by,w,h,9);c.fill();c.stroke();c.beginPath();c.moveTo(x-4,by+h);c.lineTo(x,by+h+6);c.lineTo(x+4,by+h);c.closePath();c.fill();c.beginPath();c.moveTo(x-4,by+h);c.lineTo(x,by+h+6);c.lineTo(x+4,by+h);c.stroke();
+ const ix=bx+14,iy=by+h/2;
+ if(sick){c.fillStyle='#d8433b';c.beginPath();c.arc(ix,iy,9,0,7);c.fill();c.fillStyle='#ffffff';c.fillRect(ix-2,iy-6,4,12);c.fillRect(ix-6,iy-2,12,4)}   // cruz médica
+ else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
+ c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
+
+function toggleHome(){indoors=!indoors;rainDismissed=true;$('sheet').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
+$('home').textContent=indoors?'🌳':'🏠';
+
+// ---------- Visitantes (animais de amigos) ----------
+let visitors=[],careTarget=null;const guestBrains=new Map();
+function guestBrain(v,t){const sc=sceneName();let b=guestBrains.get(v.id);if(!b){b=Brain.createPet(sc);const q=N.randomFree(sc);b.fx=q.x;b.fy=q.y;guestBrains.set(v.id,b);Brain.start(b,'walk',t,{})}
+ else if(b.scene!==sc){Brain.enterScene(b,sc,t);const q=N.randomFree(sc);b.fx=q.x;b.fy=q.y;Brain.start(b,'walk',t,{scene:sc})}   // visitas acompanham o dono para dentro e para fora de casa
+ return b}
+const API_NAME={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};
+// Brincadeiras entre os animais que estão juntos: cumprimento (se cheiram) e pega-pega.
+let socialAt=0;const SOCIAL_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','scratch','seek','groom']),sparks=[];
+function socialTick(t,scene){if(!p||!visitors.length){socialAt=Math.max(socialAt,t+4000);return}
+ const all=[{b:motion,k:KIND[p.species]},...visitors.map(v=>({b:guestBrain(v,t),k:v.species==='cockatiel'?'bird':v.species}))];
+ // corações enquanto se cumprimentam de pertinho
+ for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const A=all[i].b,B=all[j].b;if(A.beh==='greet'&&B.beh==='greet'&&A.stage===1&&B.stage===1&&Math.hypot(A.fx-B.fx,(A.fy-B.fy)*2)<100&&t>(A.heartAt||0)){A.heartAt=t+650;sparks.push({x:(A.fx+B.fx)/2,y:Math.min(A.fy,B.fy)-62,t0:t,k:'heart'})}}
+ for(const x of all)if(x.b.beh==='chase'&&t>(x.b.dustAt||0)&&x.b.stage===0){x.b.dustAt=t+220;sparks.push({x:x.b.fx-x.b.dir*14,y:x.b.fy+2,t0:t,k:'dust'})}
+ if(t<socialAt)return;socialAt=t+9000+Math.random()*8000;
+ const free=all.filter(x=>SOCIAL_OK.has(x.b.beh)&&!Brain.isAsleep(x.b)&&!x.b.onBed&&!x.b.jump&&!x.b.hidden);if(free.length<2)return;
+ const A=free[0].b===motion&&Math.random()<.65?free[0]:free[Math.floor(Math.random()*free.length)],rest=free.filter(x=>x!==A),B=rest[Math.floor(Math.random()*rest.length)];
+ const fly=x=>x.k==='bird'||x.k==='bat';
+ if(!fly(A)&&!fly(B)&&Math.random()<.45){Brain.start(B.b,'run',t,{scene});Brain.start(A.b,'chase',t,{target:B.b});sparks.push({x:A.b.fx,y:A.b.fy-70,t0:t,k:'bang'})}
+ else{const side=A.b.fx<B.b.fx?-1:1,to={x:B.b.fx+side*70*N.depthAt(scene,B.b.fy),y:B.b.fy};Brain.start(A.b,'greet',t,{to,faceRef:B.b});Brain.start(B.b,'greet',t,{faceRef:A.b,hold:Math.hypot(to.x-A.b.fx,to.y-A.b.fy)/.045+3200})}}
+function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}
+ c.save();c.globalAlpha=Math.min(1,(life-a)/400);
+ if(f.k==='heart'){const y=f.y-a*.02,x=f.x+Math.sin(a/200)*3;c.fillStyle='#e8657a';for(const [r,row] of ['.##.##.','#######','#######','.#####.','..###..','...#...'].entries())for(let k=0;k<7;k++)if(row[k]==='#')c.fillRect(Math.round(x-5+k*1.5),Math.round(y+r*1.5),1.5,1.5)}
+ else if(f.k==='dust'){oval(f.x,f.y-a*.01,3+a/120,1.6+a/250,'rgba(233,226,207,.8)')}
+ else if(f.k==='bang'){c.font='bold 13px system-ui';c.textAlign='center';c.fillStyle='#fff6e5';c.strokeStyle='#674939';c.lineWidth=3;c.strokeText('!',f.x,f.y-a*.01);c.fillText('!',f.x,f.y-a*.01)}
+ c.restore()}}
+
+// ---------- Tutorial (primeira vez) ----------
+const TOUR=[['👋','Bem-vindo ao Pet Village!','Este é o seu bichinho. Ele tem vida própria: passeia, brinca, dorme e sente fome e sede ao longo do dia de verdade.'],
+ ['💗','Carinho','Toque diretamente no seu bichinho para fazer carinho. Ele adora!'],
+ ['🐾','Cuidados','No botão de pata você alimenta, dá água, limpa, brinca, coloca o cobertor e dá remédio.'],
+ ['🏠','Casa e jardim','Use a casinha para entrar e sair. Quando chover, leve seu bichinho para dentro.'],
+ ['🎒','Mochila e loja','Brincar rende moedas. Gaste na loja com acessórios, brinquedos e decoração.'],
+ ['👥','Amigos','Troque códigos de amizade para visitar o jardim dos seus amigos e cuidar dos bichinhos deles.']];
+let tourStep=0;function tour(k){tourStep=k;if(k>=TOUR.length){$('tour').hidden=true;localStorage.setItem('pv-tour','1');if(p&&!social?.online()&&p.daily?.last!==new Date().toDateString())showDaily();return}const [ic,ti,tx]=TOUR[k];$('tourIcon').textContent=ic;$('tourTitle').textContent=ti;$('tourText').textContent=tx;$('tourStep').textContent=(k+1)+' de '+TOUR.length;$('tourNext').textContent=k===TOUR.length-1?'Começar':'Próximo';$('tour').hidden=false}
+$('tourNext').onclick=()=>tour(tourStep+1);$('tourSkip').onclick=()=>tour(TOUR.length);
+function maybeTour(){if(authenticated&&p&&!p.died&&!localStorage.getItem('pv-tour'))tour(0)}
+
+// ---------- Quadro ----------
+let lastT=0,hudAt=0,portraitAt=0;
+function frame(t){try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
+function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
+ const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:!!p?.inv?.camaluxo,flowers:!!p?.inv?.flores,xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()]};
+ giftSpot=env.gift&&scene==='house'?{x:210,y:310}:null;Sound.setFestive(env.xmas);
+ drawBackdrop(c,scene,t,env);
+ if(!raining())rainDismissed=false;
+ $('shelter').hidden=!(p&&authenticated&&!p.died&&!indoors&&raining()&&!rainDismissed);
+ const items=props(scene,env);
+ if(p?.died){grave()}
+ else if(!p){{c.save();c.translate(160,294);c.scale(1.25,1.25);c.translate(-160,-294);drawPet(c,{species:KIND[$('species').value],fur:colors[$('color').value],...look($('species').value),age:0,x:160,y:250,pose:'sit',facing:'front',mood:'happy',elapsed:t});c.restore()}}
+ else{
+  const ctx=ctxFor(t),m=motion;if(m.scene!==scene)Brain.enterScene(m,scene,t);
+  if(scene==='house'&&ctx.kind==='bird')items.push({y:300,draw:()=>birdhouse(22,300,m.hidden,t)});
+  if(scene==='house'&&ctx.kind!=='bird'&&ctx.kind!=='bat'){const k=items.findIndex(it=>it.id==='wallbranch');if(k>=0)items.splice(k,1)}
+  if(scene==='house'&&ctx.kind==='hamster'){const k=items.findIndex(it=>it.id==='plant');if(k>=0)items.splice(k,1,{y:438,draw:()=>wheel(37,438,m.wheelSpin||0,false)});if(m.inWheel)items.push({y:438.7,draw:()=>wheel(37,438,m.wheelSpin||0,true)})}
+  const hits0=m.hits||0,r=Brain.update(m,t,dt,ctx),d=N.depthAt(scene,m.fy),sz=[.76,.89,1][ctx.age],scale=d*sz;
+  if((m.hits||0)>hits0)Sound.sfx.ball();
+  if(m.onBed&&Brain.isAsleep(m))unlock('dormiu_cama');
+  Sound.purr(m.beh==='purr',ctx.kind);
+  nightTick(m,t,ctx);pottyTick(m,t,ctx);socialTick(t,scene);
+  if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age,petMood())}
+  if(t>(m.ambAt||0)){m.ambAt=t+250;Sound.ambience(performance.now(),{raining:raining(),night:ts.night,inside:indoors,scene})}
+  let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince)pose='cold'}
+  const rest=['nap','lie','roll'].includes(pose),ground=m.fy-r.jump*d;
+  petTouch=m.hidden?{x:22,rx:20,top:200,bottom:250}:pose==='hang'?{x:m.fx,rx:30*scale,top:ground,bottom:ground+80*scale}:{x:m.fx+m.dir*4*scale,rx:43*scale,top:ground-(rest?43:84)*scale,bottom:ground+3*scale};
+  for(const w of p.waste||[])if((w.scene||'garden')===scene)items.push({y:w.y-1,draw:()=>drawWaste(w,t)});
+  if(m.ball)items.push({y:m.ball.y-.2,draw:()=>drawBall(m.ball,t,1,p.inv?.novelo)});
+  else if(m.toy&&t<m.toyUntil)items.push({y:m.toy.y-.2,draw:()=>drawBall(m.toy,t,Math.min(1,(m.toyUntil-t)/800),p.inv?.novelo)});
+  if(m.insect)items.push({y:m.insect.y,draw:()=>drawInsect(m.insect,t)});
+  if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}
+  if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
+   drawPet(c,{species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:petMood(),stuffed:r.stuffed,ease:r.ease,acc:p.acc,pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered});c.restore()}});
+  if(Brain.isAsleep(m))items.push({y:9999,draw:()=>{for(let i=0;i<3;i++){let u=(t/2600+i/3)%1;c.save();c.globalAlpha=Math.min(1,(1-u)*1.6);c.fillStyle=indoors?'#79553d':'#476c65';c.font=`bold ${8+u*5}px monospace`;c.fillText('z',m.hidden?30+u*12:m.fx+m.dir*14*scale+u*12+Math.sin(u*6)*3,(m.hidden?212:pose==='hang'?ground+70*scale:pose==='nap'&&r.jump>3?ground-60*scale:m.fy-48*scale)-u*26);c.restore()}}});
+  const icon=needIcon(),sickNow=icon==='🤒';if(icon&&!m.hidden&&(sickNow||(!Brain.isAsleep(m)&&(t%9000)<2600)))items.push({y:9999,draw:()=>bubble(m.fx+m.dir*10*scale,(pose==='hang'?ground+20*scale:m.fy-r.jump*d-92*scale)+(sickNow?Math.sin(t/400)*1.5:0),icon,t)});
+  // Animais não se sobrepõem: empurra suavemente quem estiver ocupando o mesmo espaço.
+  if(visitors.length){const ag=[m,...visitors.map(v=>guestBrain(v,t))];for(let a=0;a<ag.length;a++)for(let k=a+1;k<ag.length;k++){const A=ag[a],B=ag[k];if(A.jump||B.jump||A.beh==='roost'||B.beh==='roost'||A.hidden||B.hidden)continue;const pal=(A.beh==='greet'||A.beh==='chase')&&(B.beh==='greet'||B.beh==='chase'),R=(pal?62:80)*N.depthAt(scene,(A.fy+B.fy)/2);const dx=B.fx-A.fx,dy=(B.fy-A.fy)*2.2,dd=Math.hypot(dx,dy);if(dd<R){const ux=dd>.01?dx/dd:(Math.random()-.5),uy=dd>.01?dy/dd/2.2:0,push=Math.min(3.2,(R-dd)*.12);for(const [Q,s] of [[A,-1],[B,1]]){const nx=Q.fx+ux*push*s,ny=Q.fy+uy*push*s;if(!N.blockedAt(scene,nx,ny)){Q.fx=nx;Q.fy=ny}}}}}
+  for(const v of visitors){const b=guestBrain(v,t),age=Math.floor((Date.now()-Date.parse(v.born_at))/DAY),vk=v.species==='cockatiel'?'bird':v.species,vctx={scene,kind:vk,age:ageStage(age),raining:raining(),night:ts.night},vr=Brain.update(b,t,dt,vctx),vd=N.depthAt(scene,b.fy),vmood=b.beh==='greet'||b.beh==='chase'?'happy':(Date.now()-Date.parse(v.fed_at||0)>6*H||Date.now()-Date.parse(v.watered_at||0)>6*H)?'sad':'neutral';if(b.hidden)continue;
+   if(b.ball)items.push({y:b.ball.y-.2,draw:()=>drawBall(b.ball,t)});
+   items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',...look(API_NAME[v.species]),mood:vmood,age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
+    c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
+ }
+ items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
+ drawAtmosphere(c,scene,t,env);
+ for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
+ drawSparks(t);
+ if(t-hudAt>500){hudAt=t;updateHud()}
+ if(p&&t-portraitAt>1000){portraitAt=t;let pc=$('portrait').getContext('2d');pc.clearRect(0,0,64,64);drawPet(pc,{species:KIND[p.species],fur:colors[p.color],...look(p.species),x:23,y:13,age:0,pose:'sit',elapsed:t})}
+ }
+
+// Interface atualizada no máximo 2 vezes por segundo (evita reflow a cada quadro).
+function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Math.floor((n-p[k])/H);
+ $('hudName').textContent=p.name;$('info').textContent=weather.temp===null?'Pet Village':weatherIcon(weather.code,weather.isDay)+' '+Math.round(weather.temp)+'°C';$('hudAge').textContent=stageName(age)+' · '+age+(age===1?' dia':' dias');
+ const health=p.sickSince?Math.max(0,100-(n-p.sickSince)/(240*H)*100):p.coldSince?Math.max(60,100-(p.coldMs||0)/(6*H)*40):100;
+ for(const [key,value] of [['health',health],['food',Math.max(0,100-(n-p.food)/H*100/7)],['water',Math.max(0,100-(n-p.water)/H*100/5)]]){let v=Math.round(value);$(key+'Bar').style.width=v+'%';$(key+'Bar').style.filter=v<30?'saturate(1.6) hue-rotate(-40deg)':'';$(key+'Num').textContent=v+'%'}
+ $('coins').textContent='🪙 '+p.coins;$('name').textContent=p.name;
+ $('status').textContent=stageName(age)+' · '+(personality().label)+' · '+(elapsed('food')>=7?'Com fome':'Alimentado')+' · '+(elapsed('water')>=5?'Com sede':'Hidratado')+' · '+((p.waste||[]).length?'Precisa de limpeza':'Limpo')+(p.sickSince?' · Doente':'')+(p.coldSince?' · Com frio':'')+(p.covered?' · Com cobertor':'')}
+
+social=setupSocial({onEvent:e=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo')},getPet:()=>p,onLogin:()=>{authenticated=true;show();showFarewell();maybeTour()},onLogout:()=>{authenticated=false;visitors=[];$('sheet').hidden=$('items').hidden=true;show()},onAccountDeleted:()=>{p=null;pottyQueue=[];toast('Conta excluída. Você pode começar do zero!',5000);show()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop();loadRewards()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
+social.open(true).catch(e=>toast(e.message));$('logoutBtn').onclick=()=>{$('sheet').hidden=true;social.logout()};addEventListener('online',()=>{if(!authenticated)social.open(true).catch(()=>{})});$('friends').onclick=()=>{$('sheet').hidden=true;social.open().catch(e=>toast(e.message))};
+$('home').onclick=toggleHome;$('shelter').onclick=toggleHome;// ---------- Conquistas e recompensa diária ----------
+const ACH={primeira_bolinha:['🎾','Primeira brincadeira','Brincar pela primeira vez',10],carinho_10:['💗','Carinhoso','Fazer 10 carinhos',10],carinho_100:['💞','Melhores amigos','Fazer 100 carinhos',30],limpeza_5:['🧹','Tudo limpinho','Limpar 5 vezes',10],
+ comprou_item:['🛍️','Primeira compra','Comprar um item na loja',10],acessorio:['🎩','Estiloso','Usar um acessório',5],visitou_amigo:['🏡','Visita','Visitar o jardim de um amigo',15],amigo_novo:['🤝','Nova amizade','Aceitar um convite de amizade',15],
+ sequencia_3:['🔥','3 dias seguidos','Entrar 3 dias seguidos',10],sequencia_7:['🔥','Uma semana','Entrar 7 dias seguidos',25],sequencia_30:['🏅','Um mês inteiro','Entrar 30 dias seguidos',80],curou:['💊','Doutor','Curar o bichinho com remédio',10],
+ dormiu_cama:['🛏️','Bons sonhos','Ver o bichinho dormir na caminha',5],adulto:['🎂','Gente grande','O bichinho chegou à fase adulta',30],natal:['🎄','Feliz Natal','Usar o gorro de Natal',20]};
+const DAILY=[5,7,9,11,13,15,30];
+function stat(k,n=1){if(!p)return 0;p.stats??={};p.stats[k]=(p.stats[k]||0)+n;save();return p.stats[k]}
+async function unlock(id){if(!p||!ACH[id])return;p.ach??={};if(p.ach[id])return;p.ach[id]=Date.now();save();let reward=ACH[id][3];
+ if(social?.online()&&p.id){try{const r=await social.call('rewards',{action:'achievement',id});p.coins=r.coins;reward=r.reward}catch{delete p.ach[id];save();return}}else p.coins+=reward;   // servidor recusou ou sem rede: tenta de novo depois
+ save();if(reward){Sound.sfx.coin();toast('🏆 '+ACH[id][1]+'  +'+reward+' 🪙',4000)}}
+function checkAch(){if(!p)return;const s=p.stats||{};if(s.love>=10)unlock('carinho_10');if(s.love>=100)unlock('carinho_100');if(s.clean>=5)unlock('limpeza_5');if(ageDays()>=30)unlock('adulto');const st=p.daily?.streak||0;if(st>=3)unlock('sequencia_3');if(st>=7)unlock('sequencia_7');if(st>=30)unlock('sequencia_30');if(p.acc)unlock('acessorio');if(p.acc==='gorro')unlock('natal')}
+async function loadRewards(){if(!social?.online()||!p?.id)return;try{const r=await social.call('rewards');p.coins=r.coins;p.daily=r.daily;p.ach??={};for(const a of r.achievements)p.ach[a]??=1;save();checkAch();if(!r.daily.claimedToday)showDaily()}catch{}}
+function localDaily(){p.daily??={streak:0,best:0,last:''};const today=new Date().toDateString(),y=new Date(Date.now()-DAY).toDateString();return{today,y}}
+function showDaily(){if(!p||p.died)return;const d=p.daily||{streak:0};const next=(d.streak%7);$('dailyDays').replaceChildren(...DAILY.map((v,k)=>{const s=document.createElement('span');s.textContent='Dia '+(k+1)+'\n'+v+'🪙';s.style.whiteSpace='pre-line';if(k<next)s.className='done';if(k===next)s.className='today';return s}));
+ $('dailyText').textContent=d.streak?'Você está há '+d.streak+(d.streak===1?' dia':' dias')+' seguidos cuidando de '+p.name+'. Volte amanhã para ganhar mais!':'Entre todos os dias para ganhar moedas. O 7º dia seguido vale mais!';$('daily').hidden=false}
+$('dailyBtn').onclick=async()=>{try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'daily'});p.coins=r.coins;p.daily=r.daily;toast('+'+r.reward+' 🪙  Sequência: '+r.daily.streak+(r.daily.streak===1?' dia':' dias'),3500)}
+ else{const {today,y}=localDaily();if(p.daily.last===today)throw Error('Recompensa de hoje já resgatada');p.daily.streak=p.daily.last===y?p.daily.streak+1:1;p.daily.last=today;const rw=DAILY[(p.daily.streak-1)%7];p.coins+=rw;toast('+'+rw+' 🪙',3000)}
+ Sound.sfx.coin();save();checkAch()}catch(e){toast(e.message)}$('daily').hidden=true};
+
+// ---------- Mochila e loja ----------
+const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
+ novelo:['🧶','Novelo','Troca a bolinha por um novelo de lã',15,'toy'],camaluxo:['🛏️','Cama luxo','Caminha azul com almofada dourada',40,'decor'],flores:['🌷','Canteiro de flores','Flores coloridas no jardim',20,'decor'],petisco:['🦴','Petisco','Deixa o bichinho feliz na hora',5,'consumable']};
+let shopTab='items';
+function invSet(j){if(!p)return;p.coins=j.coins;p.inv={};p.acc=null;for(const it of j.items){p.inv[it.item]=it.qty;if(it.equipped)p.acc=it.item}save()}
+async function loadShop(){if(!social?.online()||!p?.id)return;try{invSet(await social.call('shop'))}catch{}}
+async function shop(action,item){
+ if(social?.online()&&p.id){invSet(await social.call('shop',{action,item}));return}
+ // Sem servidor (modo local): aplica no aparelho.
+ p.inv??={};const c=CATALOG[item];
+ if(action==='buy'){if(p.coins<c[3])throw Error('Moedas insuficientes');if(c[4]!=='consumable'&&p.inv[item])throw Error('Você já tem esse item');p.coins-=c[3];p.inv[item]=(p.inv[item]||0)+1}
+ if(action==='equip')p.acc=item;
+ if(action==='use'){if(!p.inv[item])throw Error('Você não tem esse item');p.inv[item]--}
+ save()}
+function openItems(){if(!p||p.died)return;const P=personality(),n=Date.now(),next=Math.max(0,4*H-(n-(p.playReward||0)));p.inv??={};
+ $('tabItems').className=shopTab==='items'?'on':'';$('tabShop').className=shopTab==='shop'?'on':'';
+ const row=(icon,title,sub,label,fn,extra)=>{const d=document.createElement('div');d.className='item';d.innerHTML='<b></b><span><strong></strong><small></small></span>';d.querySelector('b').textContent=icon;d.querySelector('strong').textContent=title;d.querySelector('small').textContent=sub;if(extra)d.querySelector('span').append(extra);if(label){const btn=document.createElement('button');btn.textContent=label;btn.onclick=async()=>{try{await fn()}catch(e){toast(e.message)}};d.append(btn)}return d};
+ const go=fn=>async()=>{$('items').hidden=true;await fn()};
+ $('tabAch').className=shopTab==='ach'?'on':'';
+ if(shopTab==='ach'){p.ach??={};const got=Object.keys(ACH).filter(k=>p.ach[k]).length;const head=document.createElement('p');head.textContent=got+' de '+Object.keys(ACH).length+' conquistas · sequência atual: '+(p.daily?.streak||0)+' dias';
+  $('itemsBody').replaceChildren(head,...Object.entries(ACH).filter(([k])=>k!=='natal'||isXmas()||p.ach.natal).map(([k,[ic,ti,ds,co]])=>{const d=row(ic,ti,ds+' · '+co+' 🪙','',null);d.classList.add('ach');if(!p.ach[k])d.classList.add('locked');else d.querySelector('small').textContent=ds+' · conquistada ✓';return d}));$('sheet').hidden=true;$('items').hidden=false;return}
+ if(shopTab==='shop'){const list=[];for(const [id,[icon,name,desc,price,kind]] of Object.entries(CATALOG)){const owned=p.inv[id]||0,pr=document.createElement('div');pr.className='price';pr.textContent=price+' 🪙'+(kind==='consumable'&&owned?' · você tem '+owned:'');
+   list.push(row(icon,name,desc,kind!=='consumable'&&owned?'':'Comprar',async()=>{await shop('buy',id);Sound.sfx.coin();toast(name+' comprado!');unlock('comprou_item');openItems()},kind!=='consumable'&&owned?(pr.textContent='Já é seu ✓',pr):pr))}
+  $('itemsBody').replaceChildren(row('🪙','Suas moedas',p.coins+' moedas · brinque com o bichinho para ganhar mais','',null),...list);$('sheet').hidden=true;$('items').hidden=false;return}
+ const head=document.createElement('p');head.append('Personalidade de '+p.name+': ');for(const t of [P.label,P.second]){const sp=document.createElement('span');sp.className='trait';sp.textContent=t;head.append(sp)}
+ const rows=[head,row(p.inv.novelo?'🧶':'🎾',p.inv.novelo?'Novelo':'Bolinha',next?'Próxima recompensa em '+Math.ceil(next/H)+' h':'Brincar agora rende +5 🪙','Brincar',go(()=>care('play'))),
+  row('🛏️','Cobertor',p.covered?'Em uso: protege do frio lá fora':'Guardado',p.covered?'Tirar':'Colocar',go(()=>care('blanket'))),
+  row('🐟','Ração','3 🪙 por refeição','Dar',go(()=>care('food'))),row('💊','Remédio','10 🪙 · só quando estiver doente ou com frio','Dar',go(()=>care('medicine')))];
+ if(p.inv.petisco)rows.push(row('🦴','Petisco','Você tem '+p.inv.petisco,'Dar',go(async()=>{await shop('use','petisco');Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou o petisco!')})));
+ for(const id of ['gorro','laco','chapeu','cachecol','coroa'])if(p.inv[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=p.acc===id;rows.push(row(icon,name,on?'Usando agora':'Acessório',on?'Tirar':'Usar',async()=>{await shop('equip',on?null:id);checkAch();openItems()}))}
+ for(const id of ['camaluxo','flores'])if(p.inv[id]){const [icon,name,desc]=CATALOG[id];rows.push(row(icon,name,desc+' · já está no cenário','',null))}
+ if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🛍️','Loja','Gaste suas moedas com acessórios, brinquedos e decoração','Ver loja',()=>{shopTab='shop';openItems()}));
+ $('itemsBody').replaceChildren(...rows);$('sheet').hidden=true;$('items').hidden=false}
+$('tabItems').onclick=()=>{shopTab='items';openItems()};$('tabShop').onclick=()=>{shopTab='shop';openItems()};$('tabAch').onclick=()=>{shopTab='ach';openItems()};
+$('bag').onclick=()=>$('items').hidden?openItems():($('items').hidden=true);$('itemsClose').onclick=()=>$('items').hidden=true;$('socialQuick').onclick=()=>$('friends').click();
+requestAnimationFrame(frame);
+
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));

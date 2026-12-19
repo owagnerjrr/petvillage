@@ -29,12 +29,12 @@ async function list(){
  sheet.append(code,inv);
  const groups=[['Convites para você',j.friends.filter(f=>f.status!=='accepted'&&!f.outgoing)],['Seus amigos',j.friends.filter(f=>f.status==='accepted')],['Convites enviados',j.friends.filter(f=>f.status!=='accepted'&&f.outgoing)]];
  for(const [title,fs] of groups){if(!fs.length)continue;sheet.append(el('h3',title));for(const f of fs){
-  const card=el('div','');card.className='fcard';const info=el('div','');info.append(el('strong',f.pet_name||'Sem bichinho'),el('small',(f.species?SPECIES[f.species]+' · ':'')+'de '+f.display_name));
+  const card=el('div','');card.className='fcard';const info=el('div','');if(f.status==='pending'&&f.outgoing)info.append(el('strong','Convite enviado'),el('small','Aguardando a pessoa aceitar'));else info.append(el('strong',f.pet_name||'Sem bichinho'),el('small',(f.species?SPECIES[f.species]+' · ':'')+'de '+f.display_name));
   const acts=el('div','');acts.className='facts';
   if(f.status==='accepted'){const v=button(host===f.id?'Visitando':'Visitar',async()=>{await api('visits',{action:'join',hostId:f.id});host=f.id;await sync();sheet.hidden=true;onEvent('visit')});if(host===f.id)v.className='on';acts.append(v)}
   else if(!f.outgoing)acts.append(button('Aceitar',async()=>{await api('friends',{action:'accept',playerId:f.id});onEvent('accept');await list()}),button('Recusar',async()=>{await api('friends',{action:'decline',playerId:f.id});await list()}));
   else acts.append(el('small','Aguardando'));
-  const rm=button('✕',async()=>{if(!confirm('Remover '+(f.pet_name||f.display_name)+' dos amigos?'))return;await api('friends',{action:'remove',playerId:f.id});await list()});rm.className='frm';rm.title='Remover';
+  const rm=button('✕',async()=>{if(!confirm(f.status==='pending'&&f.outgoing?'Cancelar este convite?':'Remover '+(f.pet_name||f.display_name)+' dos amigos?'))return;await api('friends',{action:'remove',playerId:f.id});await list()});rm.className='frm';rm.title='Remover';
   card.append(portrait(f),info,acts,rm);sheet.append(card)}}
  if(!j.friends.length)sheet.append(el('p','Você ainda não tem amigos no Pet Village. Compartilhe seu código para começar!'));
  const foot=el('p','');foot.className='ffoot';if(host&&host!==me.id)foot.append(button('🏡 Voltar ao meu jardim',async()=>{await api('visits',{action:'leave'});host=null;await sync();sheet.hidden=true}));foot.append(button('Fechar',()=>sheet.hidden=true));const out=button('Sair da conta',logout);out.className='logout';foot.append(out);const del=button('Excluir minha conta',deleteAccount);del.className='danger';foot.append(del);sheet.append(foot)}
