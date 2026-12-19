@@ -4,6 +4,7 @@ import fs from 'fs'; import path from 'path'; import os from 'os'; import { file
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const db = new PGlite(); await db.exec(fs.readFileSync(path.join(root, 'db/schema.sql'), 'utf8'));
 globalThis.__sql = (s, ...v) => { let q = s[0]; v.forEach((x, i) => { q += '$' + (i + 1) + s[i + 1]; }); return db.query(q, v).then(r => r.rows); };
+globalThis.__sql.query = (text, params) => db.query(text, params).then(r => r.rows);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'));
 const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'");
 fs.writeFileSync(path.join(tmp, '_auth.mjs'), patch(fs.readFileSync(path.join(root, 'api/_auth.js'), 'utf8')));
@@ -12,7 +13,7 @@ process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
 const call = async (h, sub, method, body) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await h({ method, headers: sub ? { authorization: 'Bearer ' + sub } : {}, body }, res); return o; };
 const q = (s, ...v) => __sql(s, ...v);
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-const friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
+const account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
 const [a] = await q`INSERT INTO players(google_subject,display_name) VALUES('A','Ana') RETURNING id`;
 const [b] = await q`INSERT INTO players(google_subject,display_name) VALUES('B','Bia') RETURNING id`;
 const [pa] = await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${a.id},'Mimi','cat','Laranja') RETURNING id`;
@@ -61,4 +62,21 @@ r = await call(pet, 'pv_inventada', 'GET'); ok(r.code === 401, 'chave inventada 
 r = await call(session, tok, 'DELETE'); ok(r.code === 204, 'sair da conta');
 r = await call(pet, tok, 'GET'); ok(r.code === 401, 'depois de sair, a chave não vale mais');
 r = await call(pet, 'A', 'GET'); ok(r.code === 200, 'token do Google continua aceito');
+// Excluir a própria conta: apaga tudo de quem pediu e nada dos outros.
+const [bPetBefore] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id}`;
+const fbBefore = (await q`SELECT count(*)::int AS n FROM friendships WHERE requester=${b.id} OR recipient=${b.id}`)[0].n;
+r = await call(account, 'A', 'DELETE', {}); ok(r.code === 400, 'excluir exige confirmação');
+r = await call(account, 'A', 'POST', { confirm: 'EXCLUIR' }); ok(r.code === 405, 'excluir só com DELETE');
+r = await call(account, null, 'DELETE', { confirm: 'EXCLUIR' }); ok(r.code === 401, 'excluir exige login');
+r = await call(account, 'A', 'DELETE', { confirm: 'EXCLUIR' }); ok(r.code === 200, 'conta excluída');
+const left = async t => (await q`SELECT count(*)::int AS n FROM players WHERE google_subject='A'`)[0].n;
+ok(await left() === 0, 'jogador apagado');
+ok((await q`SELECT count(*)::int AS n FROM pets WHERE owner_id=${a.id}`)[0].n === 0, 'animais apagados');
+for (const t of ['inventory', 'achievements', 'daily_rewards']) ok((await db.query(`SELECT count(*)::int AS n FROM ${t} WHERE owner_id=$1`, [a.id])).rows[0].n === 0, t + ' apagado');
+ok((await q`SELECT count(*)::int AS n FROM friendships WHERE requester=${a.id} OR recipient=${a.id}`)[0].n === 0, 'amizades apagadas');
+ok((await q`SELECT count(*)::int AS n FROM care_events WHERE actor_id=${a.id}`)[0].n === 0, 'histórico de cuidados apagado');
+ok((await q`SELECT count(*)::int AS n FROM sessions WHERE google_subject='A'`)[0].n === 0, 'sessões apagadas');
+const [bPetAfter] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id}`; ok(bPetAfter && bPetAfter.id === bPetBefore.id && bPetAfter.coins === bPetBefore.coins, 'animal de outro jogador intacto');
+ok((await q`SELECT count(*)::int AS n FROM players WHERE google_subject IN ('B','C','D')`)[0].n === 3, 'outros jogadores intactos');
+r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entrando de novo: conta nova, sem animal (começa do zero)');
 console.log(fails ? `api: ${fails} falhas` : 'api: ok'); process.exit(fails ? 1 : 0);
