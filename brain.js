@@ -91,9 +91,10 @@ export function start(m, beh, t, ctx = {}) {
   m.tilt = 0; m.inWheel = false;
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
-  if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
+  if (beh !== 'shelter' && beh !== 'watch') m.sheltered = false;   // olhar um bicho do abrigo não tira da proteção   // saiu do abrigo: na chuva, volta para ele
   if (beh !== 'ball' && beh !== 'airball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
-  if (beh !== 'hunt') m.insect = null;
+  if (beh !== 'hunt') { m.insect = null; m.prey = null; }
+  if (beh !== 'watch') m.watchRef = null;
   if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit' && beh !== 'lie' && beh !== 'stand') m.facing = 'side'; }
   if (beh === 'walkTo') goTo(m, ctx.to);
   // Necessidades: anda até um cantinho perto, agacha e se concentra (o jogo coloca o xixi/cocô quando pottyDone fica true).
@@ -124,10 +125,13 @@ export function start(m, beh, t, ctx = {}) {
   }
   if (beh === 'shelter') goTo(m, N.SCENES.garden.shelter);
   if (beh === 'fly') { const to = N.randomFree(m.scene); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyH = rnd(55, 110); m.flyMs = Math.max(1800, Math.hypot(to.x - m.fx, to.y - m.fy) / .065); if (ctx.kind === 'bird' && !m.chain?.length && Math.random() < .4) m.chain = ['fly']; }
-  if (beh === 'hunt') {
+  if (beh === 'hunt' && ctx.prey) { m.prey = ctx.prey; m.insect = null; m.preyCatch = ctx.catchChance || 0; }   // caça um bicho de verdade do jardim
+  else if (beh === 'hunt') {
     const p = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 120);
     m.insect = { x: p.x, y: p.y, h: rnd(14, 26), born: t, flee: 0 };
   }
+  // Observar um bicho: para, vira para ele e acompanha com o olhar.
+  if (beh === 'watch') { m.watchRef = ctx.faceRef || null; m.hold = ctx.hold || rnd(2600, 4200); m.facing = 'side'; m.reachy = !!ctx.reach; }
   if (beh === 'ball') {
     const side = m.dir || 1, d = N.depthAt(m.scene, m.fy);
     const bx = Math.max(N.ballBounds(m.scene).x0 + 4, Math.min(N.ballBounds(m.scene).x1 - 4, m.fx + side * 70 * d));
@@ -185,7 +189,7 @@ export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'r
 // Retorna o que desenhar: pose, salto, objetos extras (bola, inseto, tigela).
 export function update(m, t, dt, ctx) {
   // Começou a chover: interrompe a atividade e procura abrigo sob a árvore.
-  if (ctx.scene === 'garden' && ctx.raining && !m.sheltered && !['shelter', 'nap', 'purr', 'food', 'water', 'medicine'].includes(m.beh) && m.jump === 0 && !(m.beh === 'ball' && m.stage === 1)) start(m, 'shelter', t, ctx);
+  if (ctx.scene === 'garden' && ctx.raining && !m.sheltered && !['shelter', 'nap', 'purr', 'food', 'water', 'medicine', 'watch'].includes(m.beh) && m.jump === 0 && !(m.beh === 'ball' && m.stage === 1)) start(m, 'shelter', t, ctx);
   if (!ctx.raining && m.sheltered && m.beh !== 'shelter') m.sheltered = false;
   const e = t - m.start;
   let pose = 'sit', jump = 0, sortY = m.fy;
@@ -253,21 +257,23 @@ export function update(m, t, dt, ctx) {
       break;
     }
     case 'hunt': {
-      const ins = m.insect || { x: m.fx + m.dir * 30, y: m.fy }, side = ins.x >= m.fx ? 1 : -1;
+      const prey = m.prey, ins = prey || m.insect || { x: m.fx + m.dir * 30, y: m.fy }, side = ins.x >= m.fx ? 1 : -1;
+      if (prey && m.stage < 2 && (prey.dead || prey.state === 'out')) { m.prey = null; start(m, 'sit', t, ctx); break; }
       if (m.stage === 0) {                             // aproxima-se devagar
         if (!m.path.length || (t - (m.retarget || 0) > 700)) { goTo(m, { x: ins.x - side * 52, y: ins.y }); m.retarget = t; }
         pose = moving(m) ? 'walk' : 'sit';
         if (move(m, dt, .032, ctx) || Math.hypot(m.fx - (ins.x - side * 52), m.fy - ins.y) < 4 || e > 9000) { m.stage = 1; m.start = t; m.dir = side; m.facing = 'side'; }
       } else if (m.stage === 1) {                      // agacha e prepara o bote
         pose = 'crouch'; m.dir = side;
-        if (e > 1100) { m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; const land = N.nearestFree(m.scene, ins.x - side * 10, ins.y); m.to = N.lineFree(m.scene, m.from, land) ? land : m.from; m.caught = Math.random() < .35; }
+        if (e > 1100) { m.stage = 2; m.start = t; m.from = { x: m.fx, y: m.fy }; const land = N.nearestFree(m.scene, ins.x - side * 10, ins.y); m.to = N.lineFree(m.scene, m.from, land) ? land : m.from; m.caught = Math.random() < (prey ? m.preyCatch : .35); }
       } else if (m.stage === 2) {                      // salto
         const fox = ctx.kind === 'fox', u = Math.min(1, e / (fox ? 950 : 700));
         m.fx = m.from.x + (m.to.x - m.from.x) * u; m.fy = m.from.y + (m.to.y - m.from.y) * u;
         jump = 4 * (fox ? 78 : 44) * u * (1 - u); pose = 'jump';
         if (fox) m.tilt = u > .5 ? side * 1.35 * Math.min(1, (u - .5) / .4) : -side * .25 * Math.sin(Math.PI * u / .5);   // mergulho de focinho
-        if (!m.caught) ins.flee = Math.max(ins.flee, u);
-        if (u >= 1) { m.stage = 3; m.start = t; if (m.caught) m.insect = null; }
+        if (!m.caught && !prey) ins.flee = Math.max(ins.flee, u);
+        if (prey && !m.caught && u > .35) prey.spooked = t + 1200;   // o bicho percebe o bote e escapa
+        if (u >= 1) { m.stage = 3; m.start = t; if (m.caught) { m.insect = null; if (prey) { prey.dead = true; m.ate = t; } } }
       } else {
         pose = m.caught ? 'love' : 'sit';
         if (ctx.kind === 'fox') { const k = Math.max(0, 1 - Math.max(0, e - 550) / 300); m.tilt = side * 1.35 * k; if (k > .2) pose = 'crouch'; }
@@ -358,6 +364,13 @@ export function update(m, t, dt, ctx) {
       if (T && t > m.retarget) { m.retarget = t + 400; goTo(m, { x: T.fx + (T.fx > m.fx ? -66 : 66), y: T.fy }); }
       move(m, dt, .1, ctx); pose = moving(m) ? gaitPose(m) : 'sit';
       if (!T || e > m.hold || Math.hypot(T.fx - m.fx, (T.fy - m.fy) * 2) < 72) { m.target = null; start(m, 'greet', t, { faceRef: T, hold: 2400 }); }
+      break;
+    }
+    case 'watch': {                                    // olha o bicho, segue com o corpo, às vezes dá uma patada no ar
+      const R = m.watchRef; m.facing = 'side';
+      if (R) m.dir = R.x > m.fx + 3 ? 1 : R.x < m.fx - 3 ? -1 : m.dir;
+      pose = m.reachy && R && (R.z || 0) > 12 && Math.hypot(R.x - m.fx, (R.y - m.fy) * 2) < 70 && (e % 1400) < 500 ? 'reach' : e < 600 ? 'sit' : ((e / 900 | 0) % 3 === 2 ? 'sniff' : 'sit');
+      if (e > m.hold || !R || R.dead || R.state === 'out') { m.watchRef = null; if (m.sheltered && ctx.raining) start(m, 'shelter', t, ctx); else next(m, t, ctx); }
       break;
     }
     case 'purr': {

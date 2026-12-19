@@ -11,6 +11,7 @@ import * as Brain from './brain.js';
 import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
+import * as Wild from './critters.js';
 
 // ---------- Dados de adoção ----------
 const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'};
@@ -206,6 +207,45 @@ function socialTick(t,scene){if(!p||!visitors.length){socialAt=Math.max(socialAt
  const fly=x=>x.k==='bird'||x.k==='bat';
  if(!fly(A)&&!fly(B)&&Math.random()<.45){Brain.start(B.b,'run',t,{scene});Brain.start(A.b,'chase',t,{target:B.b});sparks.push({x:A.b.fx,y:A.b.fy-70,t0:t,k:'bang'})}
  else{const side=A.b.fx<B.b.fx?-1:1,to={x:B.b.fx+side*70*N.depthAt(scene,B.b.fy),y:B.b.fy};Brain.start(A.b,'greet',t,{to,faceRef:B.b});Brain.start(B.b,'greet',t,{faceRef:A.b,hold:Math.hypot(to.x-A.b.fx,to.y-A.b.fy)/.045+3200})}}
+// ---------- Vida selvagem: bichos do jardim e como o bichinho reage a eles ----------
+const wild=Wild.createWorld();let wildAt=0;
+const WILD_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','seek','groom','lie','stretch','yawn']);
+const wildSfx=k=>{if(k==='buzz'||Math.random()<.7)Sound.sfx[k]?.()};
+function wildTick(m,t,dt,ctx,scene,ts){
+ const hr=new Date().getHours(),pets=[m,...visitors.map(v=>guestBrain(v,t))];
+ Wild.stepWorld(wild,t,dt,{scene,night:ts.night,dusk:hr>=18&&hr<20,raining:raining(),wet:false,temp:weather.temp,season:season(new Date(),coords?.lat)},pets,wildSfx);
+ if(m.ate&&t-m.ate<100){m.ate=0;Sound.sfx.snap();sparks.push({x:m.fx,y:m.fy-60,t0:t,k:'heart'})}
+ if(scene!=='garden'||t<wildAt||!p||p.died)return;
+ wildAt=t+3500+Math.random()*5000;
+ const dry=m.beh==='shelter'&&m.stage===1;   // na chuva, debaixo da árvore: só observa, sem sair do abrigo
+ if(!(WILD_OK.has(m.beh)||dry)||Brain.isAsleep(m)||m.hidden||m.onBed||m.jump||ctx.sick||ctx.cold||m.chain?.length)return;
+ const cr=Wild.interesting(wild,m);if(!cr||Math.random()<.15)return;
+ const k=ctx.kind,face=cr.type==='ants'?Wild.antHead(cr):cr,bang=()=>sparks.push({x:m.fx,y:m.fy-78*N.depthAt(scene,m.fy),t0:t,k:'bang'});
+ const watch=(hold,reach)=>Brain.start(m,'watch',t,{...ctx,faceRef:cr,hold,reach});
+ const sniffAt=()=>{const side=face.x>m.fx?-1:1,to=N.nearestFree(scene,face.x+side*34,face.y);Brain.start(m,'greet',t,{...ctx,to,faceRef:{fx:face.x,fy:face.y},hold:3000})};
+ const flier=k==='bird'||k==='bat';
+ if(dry){if(cr.type==='frog'||cr.type==='bird')bang();watch(3800);return}
+ switch(cr.type){
+  case 'butterfly':case 'moth':
+   if((k==='cat'||k==='fox')&&Math.random()<.7)Brain.start(m,'hunt',t,{...ctx,prey:cr,catchChance:0});
+   else if(k==='dog'&&Math.random()<.5){bang();Brain.start(m,'chase',t,{...ctx,target:cr})}
+   else watch(3500,k==='cat');break;
+  case 'bird':
+   if(k==='dog'&&Math.random()<.75){bang();Brain.start(m,'chase',t,{...ctx,target:cr})}
+   else if((k==='cat'||k==='fox')&&Math.random()<.6)Brain.start(m,'hunt',t,{...ctx,prey:cr,catchChance:0});
+   else if(k==='bird'){watch(3200);Sound.voice('bird',ctx.age,'happy',.4)}
+   else{bang();watch(3000)}break;
+  case 'mosquito':
+   if(k==='bat')Brain.start(m,'hunt',t,{...ctx,prey:cr,catchChance:.75});
+   else if((k==='cat'||k==='fox'||k==='dog')&&Math.random()<.55)Brain.start(m,'hunt',t,{...ctx,prey:cr,catchChance:.5});
+   else Brain.start(m,flier?'watch':'scratch',t,{...ctx,faceRef:cr,hold:2400});break;
+  case 'ants':if(!flier)sniffAt();else watch(2600);break;
+  case 'frog':
+   if(k==='rabbit'||k==='hamster'){bang();Brain.start(m,'run',t,{...ctx,scene})}
+   else if(flier)watch(2800);
+   else{bang();sniffAt()}break;
+  case 'firefly':if((k==='cat'||k==='fox')&&Math.random()<.4)Brain.start(m,'hunt',t,{...ctx,prey:cr,catchChance:0});else watch(4500,k==='cat');break;
+ }}
 function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}
  c.save();c.globalAlpha=Math.min(1,(life-a)/400);
  if(f.k==='heart'){const y=f.y-a*.02,x=f.x+Math.sin(a/200)*3;c.fillStyle='#e8657a';for(const [r,row] of ['.##.##.','#######','#######','.#####.','..###..','...#...'].entries())for(let k=0;k<7;k++)if(row[k]==='#')c.fillRect(Math.round(x-5+k*1.5),Math.round(y+r*1.5),1.5,1.5)}
@@ -245,7 +285,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
   if((m.hits||0)>hits0)Sound.sfx.ball();
   if(m.onBed&&Brain.isAsleep(m))unlock('dormiu_cama');
   Sound.purr(m.beh==='purr',ctx.kind);
-  nightTick(m,t,ctx);pottyTick(m,t,ctx);socialTick(t,scene);
+  nightTick(m,t,ctx);pottyTick(m,t,ctx);socialTick(t,scene);wildTick(m,t,dt,ctx,scene,ts);
   if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age,petMood())}
   if(t>(m.ambAt||0)){m.ambAt=t+250;Sound.ambience(performance.now(),{raining:raining(),night:ts.night,inside:indoors,scene})}
   let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince)pose='cold'}
@@ -255,6 +295,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
   if(m.ball)items.push({y:m.ball.y-.2,draw:()=>drawBall(m.ball,t,1,p.inv?.novelo)});
   else if(m.toy&&t<m.toyUntil)items.push({y:m.toy.y-.2,draw:()=>drawBall(m.toy,t,Math.min(1,(m.toyUntil-t)/800),p.inv?.novelo)});
   if(m.insect)items.push({y:m.insect.y,draw:()=>drawInsect(m.insect,t)});
+  for(const cr of wild.list)items.push({y:cr.y+(cr.type==='ants'?-2:.1),draw:()=>Wild.drawCritter(c,cr,t)});
   if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}
   if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
    drawPet(c,{species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:petMood(),stuffed:r.stuffed,ease:r.ease,acc:p.acc,pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered});c.restore()}});
@@ -269,6 +310,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
  }
  items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
  drawAtmosphere(c,scene,t,env);
+ if(scene==='garden')Wild.drawGlow(c,wild,t);   // vaga-lumes acendem por cima da noite
  for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
  drawSparks(t);
  if(t-hudAt>500){hudAt=t;updateHud()}
