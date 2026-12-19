@@ -8,7 +8,7 @@ const srv = http.createServer((req, res) => { const f = path.join(root, decodeUR
 const url = `http://127.0.0.1:${srv.address().port}/`;
 const now = Date.now(), iso = d => new Date(d).toISOString();
 const pet = { id: '11111111-1111-1111-1111-111111111111', owner_id: 'me', name: 'Mimi', species: 'cat', color: 'Laranja', born_at: iso(now - 12 * 864e5), fed_at: iso(now), watered_at: iso(now), loved_at: iso(now), cleaned_at: iso(now), sick_since: iso(now - 864e5), cold_since: null, blanket: false, coins: 99 };
-const api = { config: { googleClientId: 'test' }, pet: { player: { id: 'me', display_name: 'Teste', friend_code: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }, pet }, visits: { hostId: 'me', pets: [pet] }, shop: { coins: 99, items: [] }, rewards: { coins: 99, daily: { streak: 1, best: 1, claimedToday: true }, achievements: [] }, status: { ok: true } };
+const api = { config: { googleClientId: 'test' }, pet: { player: { id: 'me', display_name: 'Teste', friend_code: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }, pet }, visits: { hostId: 'me', pets: [pet] }, shop: { coins: 99, items: [] }, rewards: { coins: 99, daily: { streak: 1, best: 1, claimedToday: true }, achievements: [] }, status: { ok: true }, session: { token: 'pv_teste' } };
 let fails = 0;
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] });
 for (const saved of [false, true]) {

@@ -1,11 +1,11 @@
 import { neon } from '@neondatabase/serverless';
-import { OAuth2Client } from 'google-auth-library';
+import { identify } from './_auth.js';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(req.method!=='POST')return res.status(405).end();
  if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
  let sub;
- try{const token=req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];if(!token)throw Error();sub=(await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({idToken:token,audience:process.env.GOOGLE_CLIENT_ID})).getPayload()?.sub;if(!sub)throw Error()}catch{return res.status(401).json({error:'Sessão inválida'})}
+ sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
  const {petId,action}=req.body||{};
  if(typeof petId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(petId)||!['food','water','love','clean','medicine','blanket','play'].includes(action))return res.status(400).json({error:'Cuidado inválido'});
  // Brincar com o próprio animal rende 5 moedas a cada 4 horas.
