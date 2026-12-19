@@ -92,7 +92,7 @@ export function start(m, beh, t, ctx = {}) {
   m.lastBeh = m.beh === 'nap' && beh !== 'nap' ? 'wake' : m.beh;
   m.beh = beh; m.stage = 0; m.start = t; m.path = []; m.jump = 0;
   if (beh !== 'shelter') m.sheltered = false;   // saiu do abrigo: na chuva, volta para ele
-  if (beh !== 'ball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
+  if (beh !== 'ball' && beh !== 'airball' && m.ball) { m.toy = m.ball; m.toyUntil = t + 15000; m.ball = null; }
   if (beh !== 'hunt') m.insect = null;
   if (HOLD[beh]) { m.hold = rnd(...HOLD[beh]); if (beh !== 'sit' && beh !== 'lie' && beh !== 'stand') m.facing = 'side'; }
   if (beh === 'walkTo') goTo(m, ctx.to);
@@ -135,6 +135,15 @@ export function start(m, beh, t, ctx = {}) {
     if (N.blockedAt(m.scene, ball.x, ball.y, { rx: 8, ry: 4 })) { const q = N.nearestFree(m.scene, ball.x, ball.y); ball.x = q.x; ball.y = q.y; }
     m.ball = ball; m.throwAt = 0; m.hits = 0; m.maxHits = ctx.fromPlayer ? 15 : Math.round(rnd(8, 15)); m.retarget = 0; m.pounced = false;
   }
+  // Brincadeira das aves e do morcego: voa até a bolinha, pega com os pés, leva lá para cima e solta.
+  if (beh === 'airball') {
+    const d = N.depthAt(m.scene, m.fy), B = N.ballBounds(m.scene), side = m.dir || 1;
+    const ball = m.toy && t < m.toyUntil ? { ...m.toy, vx: 0, vy: 0, z: 0, vz: 0 } : { x: Math.max(B.x0 + 4, Math.min(B.x1 - 4, m.fx + side * 80 * d)), y: Math.min(B.y1 - 4, m.fy + 10), z: 0, vx: 0, vy: 0, vz: 0, spin: 0 }; m.toy = null;
+    if (N.blockedAt(m.scene, ball.x, ball.y, { rx: 8, ry: 4 })) { const q = N.nearestFree(m.scene, ball.x, ball.y); ball.x = q.x; ball.y = q.y; }
+    if (m.onBed) leaveBed(m);
+    m.ball = ball; m.hits = 0; m.reps = 3; m.carry = false; m.hidden = false;
+    m.from = { x: m.fx, y: m.fy }; m.to = { x: ball.x, y: ball.y }; m.flyH = rnd(35, 60); m.flyMs = Math.max(900, Math.hypot(ball.x - m.fx, ball.y - m.fy) / .08);
+  }
   if (['food', 'water', 'medicine'].includes(beh)) {
     const S = N.SCENES[m.scene];
     if (m.scene === 'house' && beh !== 'medicine') goTo(m, S[beh].stand); else m.stage = 1;
@@ -149,7 +158,7 @@ export function trigger(m, action, t, ctx) {
     if (m.beh === 'roost' && m.stage < 2) { m.stage = 2; m.start = t; m.afterLand = 'purr'; m.from = { x: m.fx, y: m.fy }; m.to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 60); return m; }
     m.wasAsleep = m.beh === 'nap'; return start(m, 'purr', t, ctx);
   }
-  if (action === 'play') return start(m, ctx.kind === 'bird' || ctx.kind === 'bat' ? 'hop' : ctx.kind === 'rabbit' ? 'frolic' : 'ball', t, { ...ctx, fromPlayer: true });
+  if (action === 'play') { m.h0 = 0; if (m.beh === 'roost') { m.h0 = m.stage >= 1 ? (m.perch || PERCH[m.scene]).h : 0; m.hidden = false; m.perch = null; } return start(m, ctx.kind === 'bird' || ctx.kind === 'bat' ? 'airball' : ctx.kind === 'rabbit' ? 'frolic' : 'ball', t, { ...ctx, fromPlayer: true }); }
   if (['food', 'water', 'medicine'].includes(action)) { if (m.onBed) leaveBed(m); return start(m, action, t, ctx); }
 }
 function leaveBed(m) { const a = N.SCENES.house.bed.approach; m.fx = a.x; m.fy = a.y; m.onBed = false; }
@@ -290,6 +299,30 @@ export function update(m, t, dt, ctx) {
     case 'food': case 'water': case 'medicine': {
       if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'sit'; if (move(m, dt, .05, ctx)) { m.stage = 1; m.start = t; m.facing = 'back'; } }
       else { pose = 'crouch'; if (m.scene !== 'house' || m.beh === 'medicine') m.facing = 'side'; if (t - m.start > 3500) { m.facing = 'side'; next(m, t, ctx); } }
+      break;
+    }
+    case 'airball': {
+      const b = m.ball; if (b && !m.carry) N.stepBall(m.scene, b, dt);
+      if (m.stage < 2) {
+        const u = Math.min(1, e / m.flyMs), k = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+        if (m.stage === 0 && b) m.to = { x: b.x, y: b.y };                 // acompanha a bolinha que ainda rola
+        const px = m.fx; m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
+        if (Math.abs(m.fx - px) > .01) m.dir = Math.sign(m.fx - px);
+        jump = Math.sin(Math.PI * u) * m.flyH + (m.stage === 0 && u > .85 ? 0 : 7) + (m.stage === 0 ? (m.h0 || 0) * (1 - k) : 0); pose = 'jump'; m.facing = 'side';
+        if (m.carry && b) { b.x = m.fx; b.y = m.fy + .5; b.z = Math.max(0, jump - 6); b.vx = b.vy = b.vz = 0;
+          if (m.stage === 1 && u > .55) { m.carry = false; b.vx = m.dir * .045; b.vy = rnd(-.01, .01); b.vz = .02; } }   // solta lá do alto
+        if (u >= 1) {
+          if (m.stage === 0) { m.h0 = 0; m.carry = true; m.hits++; m.stage = 1; m.start = t; const to = N.randomFree(m.scene, { x: m.fx, y: m.fy }, 150); m.from = { x: m.fx, y: m.fy }; m.to = to; m.flyH = rnd(75, 115); m.flyMs = Math.max(1500, Math.hypot(to.x - m.fx, to.y - m.fy) / .07); }
+          else { m.stage = 2; m.start = t; }
+        }
+      } else {
+        pose = 'sit'; m.facing = 'side'; if (b) m.dir = b.x > m.fx ? 1 : -1;
+        const still = !b || (Math.hypot(b.vx, b.vy) < .012 && b.z < .5);
+        if (e > 700 && still) {
+          if (--m.reps <= 0 || !b) next(m, t, ctx);
+          else { m.stage = 0; m.start = t; m.carry = false; m.from = { x: m.fx, y: m.fy }; m.to = { x: b.x, y: b.y }; m.flyH = rnd(30, 55); m.flyMs = Math.max(800, Math.hypot(b.x - m.fx, b.y - m.fy) / .08); }
+        }
+      }
       break;
     }
     case 'potty': {
