@@ -22,6 +22,10 @@ const H=3600000,DAY=24*H,COST={food:3,medicine:10};
 
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
+// Tela cheia em qualquer celular: o cenário tem 320×568; em telas mais compridas o chão continua para baixo
+// (atrás do painel), sem faixas vazias e sem precisar rolar a página.
+function fitCanvas(){const r=canvas.parentElement.getBoundingClientRect();if(!r.width)return;const H=Math.min(900,Math.max(568,Math.round(320*r.height/r.width)));if(canvas.height!==H){canvas.height=H;c.imageSmoothingEnabled=false}}
+fitCanvas();addEventListener('resize',fitCanvas);
 let authenticated=false,social=null;let p=null;try{p=JSON.parse(localStorage.getItem('petvillage-v1'))}catch{}
 function save(){localStorage.setItem('petvillage-v1',JSON.stringify(p))}
 let toastTimer=0;function toast(msg,ms=2500){$('toast').textContent=msg;clearTimeout(toastTimer);if(ms)toastTimer=setTimeout(()=>$('toast').textContent='',ms)}
@@ -74,7 +78,7 @@ let petTouch=null,giftSpot=null;
 const giftDay=()=>{const d=new Date();return (d.getMonth()===11&&d.getDate()>=24)||(d.getMonth()===0&&d.getDate()<=6)};
 function giftKey(){const d=new Date(Date.now()-10*DAY);return 'presente_'+d.getFullYear()}
 async function openGift(){if(!p)return;p.ach??={};if(p.ach[giftKey()])return;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'gift'});p.coins=r.coins;p.inv??={};p.inv.gorro=1}else{p.coins+=50;p.inv??={};p.inv.gorro=1}p.ach[giftKey()]=Date.now();save();Sound.sfx.coin();Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');toast('🎁 Feliz Natal! +50 🪙 e um gorro de Natal na mochila',5000)}catch(e){toast(e.message)}}
-canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*568/r.height;
+canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;
  let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,w.y-y)<22);
  if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
  if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
@@ -384,6 +388,7 @@ function drawFrame(t){const dt=Math.min(40,Math.max(0,t-lastT));lastT=t;
  if(scene==='garden'&&env.lantern&&ts.dark>.25){const L=Wild.LAMP,a=Math.min(1,(ts.dark-.25)*2)*(.85+Math.sin(t/700)*.05),g=c.createRadialGradient(L.x,L.y-51,2,L.x,L.y-51,60);g.addColorStop(0,`rgba(255,220,130,${.55*a})`);g.addColorStop(1,'rgba(255,220,130,0)');c.fillStyle=g;c.fillRect(L.x-60,L.y-111,120,120);c.fillStyle=`rgba(255,236,170,${a})`;c.fillRect(L.x-5,L.y-56,10,11)}
  for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
  drawSparks(t);
+ if(canvas.height>568){c.save();c.imageSmoothingEnabled=false;c.drawImage(canvas,0,566,320,2,0,568,320,canvas.height-568);c.restore()}
  if(t-hudAt>500){hudAt=t;updateHud()}
  if(p&&t-portraitAt>1000){portraitAt=t;let pc=$('portrait').getContext('2d');pc.clearRect(0,0,64,64);drawPet(pc,{species:KIND[p.species],fur:colors[p.color],...look(p.species),x:23,y:13,age:0,pose:'sit',elapsed:t})}
  }
