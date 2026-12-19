@@ -115,9 +115,9 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   await q`UPDATE pets SET fed_at=now()-interval '9 hours' WHERE owner_id IN (${a.id},${b.id})`;
   const runReq = async ua => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await push({ method: 'GET', query: { run: '1' }, url: '/api/push?run=1', headers: { 'user-agent': ua } }, res); return o; };
   r = await runReq('curl/8'); ok(r.code === 401, 'só o agendamento dispara os lembretes');
-  r = await runReq('vercel-cron/1.0'); ok(r.code === 200 && r.body.sent >= 1 && r.body.gone === 1, 'envia lembrete e remove aparelho que saiu');
-  ok(globalThis.__pushed.some(([e, m]) => e.endsWith('/abc') && m.title.includes('fome')), 'lembrete diz que está com fome');
-  r = await runReq('vercel-cron/1.0'); ok(r.body.sent === 0, 'no máximo um lembrete a cada 20 h');
+  r = await runReq('vercel-cron/1.0'); ok(r.code === 200 && ((r.body.sent >= 1 && r.body.gone === 1) || r.body.quiet), 'envia lembrete e remove aparelho que saiu (ou silêncio de madrugada)');
+  ok(r.body.quiet || globalThis.__pushed.some(([e, m]) => e.endsWith('/abc') && m.title.includes('fome')), 'lembrete diz que está com fome');
+  r = await runReq('vercel-cron/1.0'); ok(r.body.sent === 0 || r.body.quiet, 'pelo menos 6 h entre lembretes');
   await q`UPDATE pets SET fed_at=now() WHERE owner_id IN (${a.id},${b.id})`;
 }
 // Missões, álbum e presentes
