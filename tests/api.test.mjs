@@ -62,6 +62,14 @@ r = await call(pet, 'pv_inventada', 'GET'); ok(r.code === 401, 'chave inventada 
 r = await call(session, tok, 'DELETE'); ok(r.code === 204, 'sair da conta');
 r = await call(pet, tok, 'GET'); ok(r.code === 401, 'depois de sair, a chave não vale mais');
 r = await call(pet, 'A', 'GET'); ok(r.code === 200, 'token do Google continua aceito');
+// Apelido: amigos veem o apelido (ou só o primeiro nome), nunca o nome completo da conta Google.
+r = await call(friends, 'B', 'GET'); let fa = r.body.friends.find(f => f.id === a.id); ok(fa && fa.display_name === 'Nome', 'sem apelido, amigo vê só o primeiro nome: ' + fa?.display_name);
+r = await call(pet, 'A', 'POST', { nickname: 'A' }); ok(r.code === 400, 'apelido curto demais é recusado');
+r = await call(pet, 'A', 'POST', { nickname: 'x'.repeat(17) }); ok(r.code === 400, 'apelido longo demais é recusado');
+r = await call(pet, 'A', 'POST', { nickname: '\u200B\u202E\u0000' }); ok(r.code === 400, 'apelido só com caracteres invisíveis é recusado');
+r = await call(pet, 'A', 'POST', { nickname: '  Aninha\u202E  ' }); ok(r.code === 200 && r.body.player.nickname === 'Aninha', 'apelido salvo e limpo');
+r = await call(friends, 'B', 'GET'); fa = r.body.friends.find(f => f.id === a.id); ok(fa && fa.display_name === 'Aninha', 'amigo vê o apelido');
+r = await call(pet, 'A', 'GET'); ok(r.body.pet && r.body.player.nickname === 'Aninha', 'apelido não atrapalha o resto da conta');
 // ---------- Ataques comuns: todos devem ser barrados ----------
 const [x] = await q`INSERT INTO players(google_subject,display_name) VALUES('X','Atacante') RETURNING id`;
 await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${x.id},'Mal','cat','Preto')`;

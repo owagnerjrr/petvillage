@@ -6,7 +6,7 @@ const ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newCode=()=>Array.from({length:6},()=>ABC[randomInt(ABC.length)]).join('');
 const clean=v=>typeof v==='string'?v.toUpperCase().replace(/[^0-9A-Z]/g,''):'';
 let ready=false;
-async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;ready=true}
+async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;ready=true}
 async function shortCodeFor(sql,me){if(me.short_code)return me.short_code;for(let k=0;k<8;k++){try{const [r]=await sql`UPDATE players SET short_code=${newCode()} WHERE id=${me.id} AND short_code IS NULL RETURNING short_code`;if(r)return r.short_code;const [x]=await sql`SELECT short_code FROM players WHERE id=${me.id}`;if(x?.short_code)return x.short_code}catch{/* código repetido: tenta outro */}}throw Error('code')}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
@@ -23,7 +23,7 @@ export default async function handler(req,res){
  // Privacidade: num convite enviado e ainda não aceito, quem convidou não vê o nome nem o bichinho
  // da outra pessoa (evita descobrir nomes reais chutando códigos).
  const friends=await sql`SELECT f.status,f.requester= ${me.id} AS outgoing,p.id,
-   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN 'Convite enviado' ELSE p.display_name END AS display_name,
+   CASE WHEN f.status='pending' AND f.requester=${me.id} THEN 'Convite enviado' ELSE COALESCE(NULLIF(p.nickname,''),split_part(p.display_name,' ',1)) END AS display_name,
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.name END AS pet_name,
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.species END AS species,
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.color END AS color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;

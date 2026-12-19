@@ -22,8 +22,9 @@ jobs:
         env:
           VERSION_CODE: ${{ github.run_number }}
         run: |
-          gradle -p android assembleRelease --no-daemon
+          gradle -p android assembleRelease bundleRelease --no-daemon
           cp android/app/build/outputs/apk/release/app-release-unsigned.apk PetVillage-unsigned.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab PetVillage-unsigned.aab
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           cp $BT/lib/apksigner.jar apksigner.jar
           $BT/zipalign -c -v 4 PetVillage-unsigned.apk | tail -1
@@ -32,4 +33,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view apk-build >/dev/null 2>&1 || gh release create apk-build --prerelease --title "APK sem assinatura (uso interno)" --notes "Arquivo intermediário. Não instale este; use o PetVillage.apk da versão 'apk'."
-          gh release upload apk-build PetVillage-unsigned.apk apksigner.jar --clobber
+          gh release upload apk-build PetVillage-unsigned.apk PetVillage-unsigned.aab apksigner.jar --clobber

@@ -1,0 +1,44 @@
+name: Backup do banco (diário)
+# Copia o banco todos os dias, CRIPTOGRAFA a cópia com a senha BACKUP_PASSPHRASE e guarda por 30 dias
+# como artefato do GitHub. O repositório é público: sem a senha, ninguém consegue abrir o arquivo.
+# Só LÊ o banco (pg_dump); nunca altera nada.
+# Precisa de dois segredos no GitHub (Settings > Secrets and variables > Actions):
+#   DATABASE_URL       – endereço do banco no Neon (de preferência de um usuário só de leitura)
+#   BACKUP_PASSPHRASE  – uma senha longa, guardada também fora do GitHub
+on:
+  schedule:
+    - cron: '17 6 * * *'   # todo dia às 3h17 (horário de Brasília)
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir segredos
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::notice::Backup ainda desativado: falta configurar os segredos DATABASE_URL e BACKUP_PASSPHRASE."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - name: Copiar e criptografar
+        if: env.SKIP != '1'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          docker run --rm -e DATABASE_URL postgres:18 sh -c 'pg_dump --no-owner --no-privileges "$DATABASE_URL"' \
+            | gzip -9 \
+            | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 \
+                  --passphrase-file <(printf '%s' "$BACKUP_PASSPHRASE") -o petvillage-backup.sql.gz.gpg
+          size=$(stat -c%s petvillage-backup.sql.gz.gpg); echo "Tamanho: $size bytes"; test "$size" -gt 500
+      - uses: actions/upload-artifact@v4
+        if: env.SKIP != '1'
+        with:
+          name: petvillage-backup-${{ github.run_number }}
+          path: petvillage-backup.sql.gz.gpg
+          retention-days: 30
