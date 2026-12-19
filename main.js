@@ -47,7 +47,7 @@ function ctxFor(t){const d=ageDays(),ts=timeState();return{scene:sceneName(),kin
 // ---------- Cuidados ----------
 let lastLoveSync=0;
 async function care(a){if(!authenticated||!p||p.died)return;
- if(careTarget&&careTarget.owner_id&&careTarget.id!==p.id){social.care(careTarget.id,a).then(r=>{if(r?.payerCoins!=null){p.coins=r.payerCoins;save()}toast('Cuidado realizado',2000)}).catch(e=>toast(e.message));$('sheet').hidden=true;return}
+ if(careTarget&&careTarget.owner_id&&careTarget.id!==p.id){social.care(careTarget.id,a).then(r=>{if(r?.payerCoins!=null){p.coins=r.payerCoins;save()}toast('Cuidado realizado',2000)}).catch(e=>toast(e.message));$('items').hidden=true;return}
  if(a==='medicine'&&!p.sickSince&&!p.coldSince){toast(p.name+' está saudável. Guarde suas moedas!');return}
  const cost=COST[a]||0;if(p.coins<cost){toast('Moedas insuficientes');return}
  if(p.id&&(a!=='love'||Date.now()-lastLoveSync>30000)){if(a==='love')lastLoveSync=Date.now();social.care(p.id,a).then(r=>{if(r?.pet){if(r.pet.coins!=null)p.coins=r.pet.coins;p.covered=r.pet.blanket;save()}}).catch(e=>{if(cost){p.coins+=cost;save()}toast(e.message)})}
@@ -59,9 +59,9 @@ async function care(a){if(!authenticated||!p||p.died)return;
  if(a==='clean'){p.waste=(p.waste||[]).filter(w=>(w.scene||'garden')!==sceneName());p.peeAt=p.poopAt=Date.now()}
  ({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine,clean:Sound.sfx.clean,blanket:Sound.sfx.pop})[a]?.();
  if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()),petMood());
- Brain.trigger(motion,a,performance.now(),ctxFor());save();$('sheet').hidden=true}
+ Brain.trigger(motion,a,performance.now(),ctxFor());save();$('items').hidden=true}
 document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>care(b.dataset.care));
-$('menu').onclick=$('info').onclick=()=>{if(p&&!p.died)$('sheet').hidden=!$('sheet').hidden};$('close').onclick=()=>$('sheet').hidden=true;
+$('info').onclick=()=>{if(p&&!p.died){shopTab='care';openItems()}};
 
 // Toque: resíduos são limpos; carinho só quando o toque acerta o próprio animal.
 let petTouch=null,giftSpot=null;
@@ -77,8 +77,8 @@ canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}l
 // ---------- Clima ----------
 try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
 async function refreshWeather(){if(!coords)return;try{let r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+coords.lat+'&longitude='+coords.lon+'&current=temperature_2m,weather_code,is_day');if(!r.ok)throw Error();let j=await r.json();weather={temp:j.current.temperature_2m,code:j.current.weather_code,isDay:j.current.is_day,at:Date.now()};updateHud(true)}catch{toast('Clima indisponível',3000)}}
-$('weather').textContent=coords?'Atualizar clima':'Ativar clima local';
-$('weather').onclick=()=>{if(!navigator.geolocation){toast('Localização indisponível neste aparelho');return}navigator.geolocation.getCurrentPosition(pos=>{coords={lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100};localStorage.setItem('pv-weather',JSON.stringify(coords));$('weather').textContent='Atualizar clima';refreshWeather()},()=>toast('Localização não autorizada',3000))};
+$('weather').textContent=coords?'🌦️ Atualizar clima':'🌦️ Ativar clima local';
+$('weather').onclick=()=>{if(!navigator.geolocation){toast('Localização indisponível neste aparelho');return}navigator.geolocation.getCurrentPosition(pos=>{coords={lat:Math.round(pos.coords.latitude*100)/100,lon:Math.round(pos.coords.longitude*100)/100};localStorage.setItem('pv-weather',JSON.stringify(coords));$('weather').textContent='🌦️ Atualizar clima';refreshWeather()},()=>toast('Localização não autorizada',3000))};
 refreshWeather();setInterval(refreshWeather,600000);
 
 // ---------- Necessidades, doença e morte ----------
@@ -131,7 +131,7 @@ function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastN
  if(p.sickSince&&!wasSick)toast(p.name+' está doente! Dê remédio 💊',5000);
  if(p.sickSince&&n-p.sickSince>=240*H){
   if(!p.warnedAt||p.warnedAt<p.sickSince){p.warnedAt=n;p.sickSince=n-216*H;toast('Atenção: '+p.name+' está muito doente. Você tem 24 h para dar remédio 💊',8000)}
-  else{p.died=n;$('faretext').textContent=p.name+' partiu, mas cada brincadeira e cada carinho permanecerão na sua memória.';$('farewell').hidden=false;$('nav').hidden=true;$('sheet').hidden=true;show()}}
+  else{p.died=n;$('faretext').textContent=p.name+' partiu, mas cada brincadeira e cada carinho permanecerão na sua memória.';$('farewell').hidden=false;$('nav').hidden=true;$('items').hidden=true;show()}}
  if(p.sickSince&&n-p.sickSince>=120*H&&!p.warnedAt)p.warnedAt=n;
  // Doença salva no servidor (para todos os aparelhos verem o mesmo estado).
  if(p.id&&social?.online()&&p.sickSince&&p.sickSynced!==p.sickSince){const v=p.sickSince;social.call('status',{petId:p.id,sickSince:new Date(v).toISOString()}).then(()=>{p.sickSynced=v;save()}).catch(()=>{})}
@@ -184,7 +184,7 @@ function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'
  else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
  c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
 
-function toggleHome(){indoors=!indoors;rainDismissed=true;$('sheet').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
+function toggleHome(){indoors=!indoors;rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
 $('home').textContent=indoors?'🌳':'🏠';
 
 // ---------- Visitantes (animais de amigos) ----------
@@ -216,9 +216,9 @@ function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t
 // ---------- Tutorial (primeira vez) ----------
 const TOUR=[['👋','Bem-vindo ao Pet Village!','Este é o seu bichinho. Ele tem vida própria: passeia, brinca, dorme e sente fome e sede ao longo do dia de verdade.'],
  ['💗','Carinho','Toque diretamente no seu bichinho para fazer carinho. Ele adora!'],
- ['🐾','Cuidados','No botão de pata você alimenta, dá água, limpa, brinca, coloca o cobertor e dá remédio.'],
+ ['🎒','Mochila','Tudo fica na mochila: na aba Cuidar você alimenta, dá água, limpa, brinca, põe o cobertor e dá remédio. Lá também estão seus itens, a loja, os prêmios e os ajustes.'],
  ['🏠','Casa e jardim','Use a casinha para entrar e sair. Quando chover, leve seu bichinho para dentro.'],
- ['🎒','Mochila e loja','Brincar rende moedas. Gaste na loja com acessórios, brinquedos e decoração.'],
+ ['🪙','Moedas','Brincar rende moedas. Gaste na loja da mochila com acessórios, brinquedos e decoração.'],
  ['👥','Amigos','Troque códigos de amizade para visitar o jardim dos seus amigos e cuidar dos bichinhos deles.']];
 let tourStep=0;function tour(k){tourStep=k;if(k>=TOUR.length){$('tour').hidden=true;localStorage.setItem('pv-tour','1');if(p&&!social?.online()&&p.daily?.last!==new Date().toDateString())showDaily();return}const [ic,ti,tx]=TOUR[k];$('tourIcon').textContent=ic;$('tourTitle').textContent=ti;$('tourText').textContent=tx;$('tourStep').textContent=(k+1)+' de '+TOUR.length;$('tourNext').textContent=k===TOUR.length-1?'Começar':'Próximo';$('tour').hidden=false}
 $('tourNext').onclick=()=>tour(tourStep+1);$('tourSkip').onclick=()=>tour(TOUR.length);
@@ -283,8 +283,8 @@ function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Ma
  $('coins').textContent='🪙 '+p.coins;$('name').textContent=p.name;
  $('status').textContent=stageName(age)+' · '+(personality().label)+' · '+(elapsed('food')>=7?'Com fome':'Alimentado')+' · '+(elapsed('water')>=5?'Com sede':'Hidratado')+' · '+((p.waste||[]).length?'Precisa de limpeza':'Limpo')+(p.sickSince?' · Doente':'')+(p.coldSince?' · Com frio':'')+(p.covered?' · Com cobertor':'')}
 
-social=setupSocial({onEvent:e=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo')},getPet:()=>p,onLogin:()=>{authenticated=true;show();showFarewell();maybeTour()},onLogout:()=>{authenticated=false;visitors=[];$('sheet').hidden=$('items').hidden=true;show()},onAccountDeleted:()=>{p=null;pottyQueue=[];toast('Conta excluída. Você pode começar do zero!',5000);show()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop();loadRewards()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
-social.open(true).catch(e=>toast(e.message));$('logoutBtn').onclick=()=>{$('sheet').hidden=true;social.logout()};addEventListener('online',()=>{if(!authenticated)social.open(true).catch(()=>{})});$('friends').onclick=()=>{$('sheet').hidden=true;social.open().catch(e=>toast(e.message))};
+social=setupSocial({onEvent:e=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo')},getPet:()=>p,onLogin:()=>{authenticated=true;show();showFarewell();maybeTour()},onLogout:()=>{authenticated=false;visitors=[];$('items').hidden=true;show()},onAccountDeleted:()=>{p=null;pottyQueue=[];toast('Conta excluída. Você pode começar do zero!',5000);show()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop();loadRewards()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
+social.open(true).catch(e=>toast(e.message));$('logoutBtn').onclick=()=>{$('items').hidden=true;social.logout()};addEventListener('online',()=>{if(!authenticated)social.open(true).catch(()=>{})});$('friends').onclick=()=>{$('items').hidden=true;social.open().catch(e=>toast(e.message))};
 $('home').onclick=toggleHome;$('shelter').onclick=toggleHome;// ---------- Conquistas e recompensa diária ----------
 const ACH={primeira_bolinha:['🎾','Primeira brincadeira','Brincar pela primeira vez',10],carinho_10:['💗','Carinhoso','Fazer 10 carinhos',10],carinho_100:['💞','Melhores amigos','Fazer 100 carinhos',30],limpeza_5:['🧹','Tudo limpinho','Limpar 5 vezes',10],
  comprou_item:['🛍️','Primeira compra','Comprar um item na loja',10],acessorio:['🎩','Estiloso','Usar um acessório',5],visitou_amigo:['🏡','Visita','Visitar o jardim de um amigo',15],amigo_novo:['🤝','Nova amizade','Aceitar um convite de amizade',15],
@@ -307,7 +307,7 @@ $('dailyBtn').onclick=async()=>{try{if(social?.online()&&p.id){const r=await soc
 // ---------- Mochila e loja ----------
 const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
  novelo:['🧶','Novelo','Troca a bolinha por um novelo de lã',15,'toy'],camaluxo:['🛏️','Cama luxo','Caminha azul com almofada dourada',40,'decor'],flores:['🌷','Canteiro de flores','Flores coloridas no jardim',20,'decor'],petisco:['🦴','Petisco','Deixa o bichinho feliz na hora',5,'consumable']};
-let shopTab='items';
+let shopTab='care';
 function invSet(j){if(!p)return;p.coins=j.coins;p.inv={};p.acc=null;for(const it of j.items){p.inv[it.item]=it.qty;if(it.equipped)p.acc=it.item}save()}
 async function loadShop(){if(!social?.online()||!p?.id)return;try{invSet(await social.call('shop'))}catch{}}
 async function shop(action,item){
@@ -318,27 +318,40 @@ async function shop(action,item){
  if(action==='equip')p.acc=item;
  if(action==='use'){if(!p.inv[item])throw Error('Você não tem esse item');p.inv[item]--}
  save()}
-function openItems(){if(!p||p.died)return;const P=personality(),n=Date.now(),next=Math.max(0,4*H-(n-(p.playReward||0)));p.inv??={};
+// Destaca na aba Cuidar o que o bichinho precisa agora.
+function careTiles(){if(!p)return;const elapsed=k=>Math.floor((Date.now()-p[k])/H);const T=(id,cls,txt)=>{const el=$(id);if(!el)return;el.classList.remove('need','alert','on');if(cls)el.classList.add(cls);if(txt!=null)el.querySelector('small').textContent=txt};
+ const visiting=careTarget&&careTarget.id!==p.id;$('careFor').hidden=!visiting;if(visiting)$('careFor').textContent='Cuidando de '+(careTarget.name||'um amigo')+' · os custos saem das suas moedas';
+ if(visiting){T('tFood',null,'3 🪙');T('tWater',null,'grátis');T('tClean',null,'grátis');T('tPlay',null,'brincar');T('tBlanket',null,'liga/desliga');T('tMed',null,'10 🪙 · quando estiver doente');return}
+ T('tFood',elapsed('food')>=7?'need':null,elapsed('food')>=7?'com fome · 3 🪙':'3 🪙');
+ T('tWater',elapsed('water')>=5?'need':null,elapsed('water')>=5?'com sede · grátis':'grátis');
+ const dirty=(p.waste||[]).length;T('tClean',dirty?'need':null,dirty?'precisa limpar':'grátis');
+ const reward=Date.now()-(p.playReward||0)>=4*H;T('tPlay',null,reward?'rende +5 🪙':'brincar');
+ T('tBlanket',p.blanket?'on':(p.coldSince?'need':null),p.blanket?'ligado':(p.coldSince?'está com frio!':'desligado'));
+ T('tMed',p.sickSince||p.coldSince?'alert':null,p.sickSince||p.coldSince?'10 🪙 · está doente, cuide agora!':'10 🪙 · quando estiver doente')}
+function openItems(){
+ // Mochila única: abas Cuidar · Itens · Loja · Prêmios · Mais.
+ for(const [id,k] of [['tabCare','care'],['tabItems','items'],['tabShop','shop'],['tabAch','ach'],['tabMore','more']])$(id).className=shopTab===k?'on':'';
+ const panel=shopTab==='care'||shopTab==='more';$('carePanel').hidden=shopTab!=='care';$('morePanel').hidden=shopTab!=='more';$('itemsBody').hidden=panel;
+ if(panel){if(shopTab==='care')careTiles();$('items').hidden=false;return}if(!p||p.died)return;const P=personality(),n=Date.now(),next=Math.max(0,4*H-(n-(p.playReward||0)));p.inv??={};
  $('tabItems').className=shopTab==='items'?'on':'';$('tabShop').className=shopTab==='shop'?'on':'';
  const row=(icon,title,sub,label,fn,extra)=>{const d=document.createElement('div');d.className='item';d.innerHTML='<b></b><span><strong></strong><small></small></span>';d.querySelector('b').textContent=icon;d.querySelector('strong').textContent=title;d.querySelector('small').textContent=sub;if(extra)d.querySelector('span').append(extra);if(label){const btn=document.createElement('button');btn.textContent=label;btn.onclick=async()=>{try{await fn()}catch(e){toast(e.message)}};d.append(btn)}return d};
  const go=fn=>async()=>{$('items').hidden=true;await fn()};
  $('tabAch').className=shopTab==='ach'?'on':'';
  if(shopTab==='ach'){p.ach??={};const got=Object.keys(ACH).filter(k=>p.ach[k]).length;const head=document.createElement('p');head.textContent=got+' de '+Object.keys(ACH).length+' conquistas · sequência atual: '+(p.daily?.streak||0)+' dias';
-  $('itemsBody').replaceChildren(head,...Object.entries(ACH).filter(([k])=>k!=='natal'||isXmas()||p.ach.natal).map(([k,[ic,ti,ds,co]])=>{const d=row(ic,ti,ds+' · '+co+' 🪙','',null);d.classList.add('ach');if(!p.ach[k])d.classList.add('locked');else d.querySelector('small').textContent=ds+' · conquistada ✓';return d}));$('sheet').hidden=true;$('items').hidden=false;return}
+  $('itemsBody').replaceChildren(head,...Object.entries(ACH).filter(([k])=>k!=='natal'||isXmas()||p.ach.natal).map(([k,[ic,ti,ds,co]])=>{const d=row(ic,ti,ds+' · '+co+' 🪙','',null);d.classList.add('ach');if(!p.ach[k])d.classList.add('locked');else d.querySelector('small').textContent=ds+' · conquistada ✓';return d}));$('items').hidden=true;$('items').hidden=false;return}
  if(shopTab==='shop'){const list=[];for(const [id,[icon,name,desc,price,kind]] of Object.entries(CATALOG)){const owned=p.inv[id]||0,pr=document.createElement('div');pr.className='price';pr.textContent=price+' 🪙'+(kind==='consumable'&&owned?' · você tem '+owned:'');
    list.push(row(icon,name,desc,kind!=='consumable'&&owned?'':'Comprar',async()=>{await shop('buy',id);Sound.sfx.coin();toast(name+' comprado!');unlock('comprou_item');openItems()},kind!=='consumable'&&owned?(pr.textContent='Já é seu ✓',pr):pr))}
-  $('itemsBody').replaceChildren(row('🪙','Suas moedas',p.coins+' moedas · brinque com o bichinho para ganhar mais','',null),...list);$('sheet').hidden=true;$('items').hidden=false;return}
+  $('itemsBody').replaceChildren(row('🪙','Suas moedas',p.coins+' moedas · brinque com o bichinho para ganhar mais','',null),...list);$('items').hidden=true;$('items').hidden=false;return}
  const head=document.createElement('p');head.append('Personalidade de '+p.name+': ');for(const t of [P.label,P.second]){const sp=document.createElement('span');sp.className='trait';sp.textContent=t;head.append(sp)}
- const rows=[head,row(p.inv.novelo?'🧶':'🎾',p.inv.novelo?'Novelo':'Bolinha',next?'Próxima recompensa em '+Math.ceil(next/H)+' h':'Brincar agora rende +5 🪙','Brincar',go(()=>care('play'))),
-  row('🛏️','Cobertor',p.covered?'Em uso: protege do frio lá fora':'Guardado',p.covered?'Tirar':'Colocar',go(()=>care('blanket'))),
-  row('🐟','Ração','3 🪙 por refeição','Dar',go(()=>care('food'))),row('💊','Remédio','10 🪙 · só quando estiver doente ou com frio','Dar',go(()=>care('medicine')))];
+ const rows=[head];   // Itens: só o que é do bichinho (os cuidados ficam na aba Cuidar)
+ if(p.inv.novelo)rows.push(row('🧶','Novelo','Brinquedo favorito: aparece quando você brinca','',null));
  if(p.inv.petisco)rows.push(row('🦴','Petisco','Você tem '+p.inv.petisco,'Dar',go(async()=>{await shop('use','petisco');Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou o petisco!')})));
  for(const id of ['gorro','laco','chapeu','cachecol','coroa'])if(p.inv[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=p.acc===id;rows.push(row(icon,name,on?'Usando agora':'Acessório',on?'Tirar':'Usar',async()=>{await shop('equip',on?null:id);checkAch();openItems()}))}
  for(const id of ['camaluxo','flores'])if(p.inv[id]){const [icon,name,desc]=CATALOG[id];rows.push(row(icon,name,desc+' · já está no cenário','',null))}
- if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🛍️','Loja','Gaste suas moedas com acessórios, brinquedos e decoração','Ver loja',()=>{shopTab='shop';openItems()}));
- $('itemsBody').replaceChildren(...rows);$('sheet').hidden=true;$('items').hidden=false}
-$('tabItems').onclick=()=>{shopTab='items';openItems()};$('tabShop').onclick=()=>{shopTab='shop';openItems()};$('tabAch').onclick=()=>{shopTab='ach';openItems()};
-$('bag').onclick=()=>$('items').hidden?openItems():($('items').hidden=true);$('itemsClose').onclick=()=>$('items').hidden=true;$('socialQuick').onclick=()=>$('friends').click();
+ if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🎒','Mochila vazia','Compre acessórios, brinquedos e decoração com suas moedas','Ver loja',()=>{shopTab='shop';openItems()}));
+ $('itemsBody').replaceChildren(...rows);$('items').hidden=true;$('items').hidden=false}
+$('tabCare').onclick=()=>{shopTab='care';openItems()};$('tabMore').onclick=()=>{shopTab='more';openItems()};$('tabItems').onclick=()=>{shopTab='items';openItems()};$('tabShop').onclick=()=>{shopTab='shop';openItems()};$('tabAch').onclick=()=>{shopTab='ach';openItems()};
+$('bag').onclick=()=>{if(!p||p.died)return;if($('items').hidden){shopTab='care';openItems()}else $('items').hidden=true};$('itemsClose').onclick=()=>$('items').hidden=true;$('socialQuick').onclick=()=>$('friends').click();
 requestAnimationFrame(frame);
 
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
