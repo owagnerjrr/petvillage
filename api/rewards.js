@@ -14,7 +14,9 @@ export const MISSIONS={
  w_love:{a:'love',n:25,r:40,week:true},w_play:{a:'play',n:12,r:40,week:true},w_days:{a:'days',n:5,r:50,week:true},w_friend:{a:'friend',n:3,r:40,week:true},w_clean:{a:'clean',n:5,r:40,week:true}
 };
 // Álbum de descobertas: bichos que o seu animal já viu no jardim.
-export const ALBUM=['borboleta_amarela','borboleta_branca','borboleta_azul','borboleta_laranja','borboleta_rosa','passarinho_marrom','passarinho_cinza','passarinho_ruivo','passarinho_azul','formigas','mosquito','vagalume','mariposa','mariposa_lua','sapo','libelula'];
+export const ALBUM=['borboleta_amarela','borboleta_branca','borboleta_azul','borboleta_laranja','borboleta_rosa','passarinho_marrom','passarinho_cinza','passarinho_ruivo','passarinho_azul','formigas','mosquito','vagalume','mariposa','mariposa_lua','sapo','libelula','mosca'];
+// Truques: cada um precisa de 5 treinos, com pelo menos 2 h entre um treino e outro do mesmo truque.
+export const TRICKS=['sentar','deitar','rolar','girar','pular','voar'];
 const pickDaily=(owner,day,social)=>{const pool=['d_food','d_water','d_love','d_play','d_clean'];let h=0;for(const ch of owner+day)h=(h*31+ch.charCodeAt(0))>>>0;
  const out=[];while(out.length<(social?2:3)){const k=pool.splice(h%pool.length,1)[0];out.push(k);h=(h*1103515245+12345)>>>0}
  if(social)out.push(h%2?'d_friend':'d_gift');return out};                 // 7º dia seguido rende mais
@@ -24,6 +26,7 @@ async function migrate(sql){if(ready)return;
  await sql`CREATE TABLE IF NOT EXISTS mission_claims (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,period date NOT NULL,claimed_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id,period))`;
  await sql`CREATE TABLE IF NOT EXISTS album (owner_id uuid NOT NULL REFERENCES players(id),entry text NOT NULL,first_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,entry))`;
  await sql`CREATE TABLE IF NOT EXISTS gifts (id bigserial PRIMARY KEY,sender uuid NOT NULL REFERENCES players(id),recipient uuid NOT NULL REFERENCES players(id),item text NOT NULL,seen boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())`;
+ await sql`CREATE TABLE IF NOT EXISTS tricks (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,level integer NOT NULL DEFAULT 0 CHECK(level BETWEEN 0 AND 5),last_at timestamptz,PRIMARY KEY(owner_id,id))`;
  await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
  ready=true}
 export default async function handler(req,res){
@@ -51,7 +54,7 @@ export default async function handler(req,res){
   return {day:per.day,week:per.week,daily:[...daily,'d_all'].map(item),weekly:weekly.map(item)}};
  const state=async(extra={})=>{const [d]=await sql`SELECT last_day,streak,best,(last_day=(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS claimed_today FROM daily_rewards WHERE owner_id=${me.id}`;
   const ach=await sql`SELECT id,unlocked_at FROM achievements WHERE owner_id=${me.id}`;const [c]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
-  return {coins:c.coins,missions:await missions(),album:(await sql`SELECT entry FROM album WHERE owner_id=${me.id} ORDER BY first_at`).map(r=>r.entry),daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
+  return {coins:c.coins,tricks:await sql`SELECT id,level,last_at FROM tricks WHERE owner_id=${me.id}`,missions:await missions(),album:(await sql`SELECT entry FROM album WHERE owner_id=${me.id} ORDER BY first_at`).map(r=>r.entry),daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
  if(req.method==='GET')return res.json(await state());
  const {action,id}=req.body||{};
  if(action==='daily'){
@@ -93,6 +96,14 @@ export default async function handler(req,res){
   if(!rows.length)return res.status(409).json({error:'Recompensa já resgatada',...await state()});
   await sql`UPDATE pets SET coins=coins+${m.reward} WHERE id=${me.pet_id}`;
   return res.json(await state({reward:m.reward}));
+ }
+ if(action==='train'){
+  if(typeof id!=='string'||!TRICKS.includes(id))return res.status(400).json({error:'Truque inválido'});
+  const rows=await sql`INSERT INTO tricks(owner_id,id,level,last_at) VALUES(${me.id},${id},1,now())
+   ON CONFLICT(owner_id,id) DO UPDATE SET level=LEAST(5,tricks.level+1),last_at=now() WHERE tricks.level<5 AND (tricks.last_at IS NULL OR tricks.last_at<now()-interval '2 hours') RETURNING level`;
+  if(!rows.length)return res.status(429).json({error:'Ele precisa descansar um pouco antes de treinar esse truque de novo',...await state()});
+  let reward=0;if(rows[0].level===5){reward=10;await sql`UPDATE pets SET coins=coins+10 WHERE id=${me.pet_id}`}
+  return res.json(await state({reward,level:rows[0].level}));
  }
  if(action==='discover'){
   // Cada bicho novo no álbum rende 5 moedas; completar o álbum rende 50. Limite diário evita abuso.

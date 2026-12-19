@@ -5,7 +5,8 @@
   "type": "module",
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
-    "google-auth-library": "^10.0.0"
+    "google-auth-library": "^10.0.0",
+    "web-push": "^3.6.7"
   },
   "scripts": {
     "test": "node tests/run.mjs"

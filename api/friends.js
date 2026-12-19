@@ -9,6 +9,9 @@ const clean=v=>typeof v==='string'?v.toUpperCase().replace(/[^0-9A-Z]/g,''):'';
 let ready=false;
 async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;
  await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;
+ await sql`CREATE TABLE IF NOT EXISTS daily_rewards (owner_id uuid PRIMARY KEY REFERENCES players(id),last_day date NOT NULL,streak integer NOT NULL DEFAULT 1,best integer NOT NULL DEFAULT 1)`;
+ await sql`CREATE TABLE IF NOT EXISTS album (owner_id uuid NOT NULL REFERENCES players(id),entry text NOT NULL,first_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,entry))`;
+ await sql`CREATE TABLE IF NOT EXISTS tricks (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,level integer NOT NULL DEFAULT 0 CHECK(level BETWEEN 0 AND 5),last_at timestamptz,PRIMARY KEY(owner_id,id))`;
  await sql`CREATE TABLE IF NOT EXISTS gifts (id bigserial PRIMARY KEY,sender uuid NOT NULL REFERENCES players(id),recipient uuid NOT NULL REFERENCES players(id),item text NOT NULL,seen boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())`;ready=true}
 async function shortCodeFor(sql,me){if(me.short_code)return me.short_code;for(let k=0;k<8;k++){try{const [r]=await sql`UPDATE players SET short_code=${newCode()} WHERE id=${me.id} AND short_code IS NULL RETURNING short_code`;if(r)return r.short_code;const [x]=await sql`SELECT short_code FROM players WHERE id=${me.id}`;if(x?.short_code)return x.short_code}catch{/* código repetido: tenta outro */}}throw Error('code')}
 export default async function handler(req,res){
@@ -32,7 +35,13 @@ export default async function handler(req,res){
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.color END AS color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;
  // Presentes recebidos que a pessoa ainda não viu (aparecem uma vez e são marcados como vistos).
  const gifts=await sql`UPDATE gifts g SET seen=true FROM players s WHERE g.recipient=${me.id} AND NOT g.seen AND s.id=g.sender RETURNING g.item,COALESCE(NULLIF(s.nickname,''),split_part(s.display_name,' ',1)) AS from_name`;
- return res.json({friendCode:await shortCodeFor(sql,me),friends,gifts});
+ // Quadro entre amigos: sequência de dias, bichos no álbum e truques aprendidos (só de amigos aceitos e de você).
+ const ids=[me.id,...friends.filter(f=>f.status==='accepted').map(f=>f.id)];
+ const stats=await sql`SELECT a.id,COALESCE(NULLIF(a.nickname,''),split_part(a.display_name,' ',1)) AS name,t.name AS pet_name,t.born_at,
+   COALESCE((SELECT CASE WHEN d.last_day>=(now() AT TIME ZONE 'America/Sao_Paulo')::date-1 THEN d.streak ELSE 0 END FROM daily_rewards d WHERE d.owner_id=a.id),0)::int AS streak,
+   (SELECT count(*) FROM album x WHERE x.owner_id=a.id)::int AS album,(SELECT count(*) FROM tricks k WHERE k.owner_id=a.id AND k.level>=5)::int AS tricks
+   FROM players a LEFT JOIN pets t ON t.owner_id=a.id AND t.died_at IS NULL WHERE a.id=ANY(${ids})`;
+ return res.json({friendCode:await shortCodeFor(sql,me),friends,gifts,board:stats.map(r=>({...r,me:r.id===me.id}))});
  }
  const {action,code,playerId}=req.body||{};
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);

@@ -23,12 +23,16 @@ export const ALBUM_INFO = {
   mosquito: ['Mosquito', 'Fim de tarde e noite quente'], vagalume: ['Vaga-lume', 'Noites quentes, fora do inverno'],
   mariposa: ['Mariposa', 'À noite'], mariposa_lua: ['Mariposa-lua', 'À noite, atraída pela lanterna'],
   sapo: ['Sapo', 'Na chuva ou perto do laguinho'], libelula: ['Libélula', 'De dia, perto do laguinho'],
+  mosca: ['Mosquinha', 'Dentro de casa, em dias quentes'],
 };
+// Dentro de casa: uma mosquinha de dia e uma mariposa perto da janela à noite.
+export const WINDOW = { x: 160, y: 302, z: 132 };
+const HOUSE_LIMIT = { mosca: 1, moth: 1 }, HOUSE_GAP = { mosca: [35000, 80000], moth: [30000, 70000] };
 export function entryOf(c) {
   if (c.type === 'butterfly') return 'borboleta_' + (BUTTERFLY[c.color] || 'amarela');
   if (c.type === 'bird') return 'passarinho_' + (c.variant || 'marrom');
   if (c.type === 'moth') return c.variant === 'lua' ? 'mariposa_lua' : 'mariposa';
-  return { ants: 'formigas', mosquito: 'mosquito', firefly: 'vagalume', frog: 'sapo', libelula: 'libelula' }[c.type] || null;
+  return { ants: 'formigas', mosquito: 'mosquito', firefly: 'vagalume', frog: 'sapo', libelula: 'libelula', mosca: 'mosca' }[c.type] || null;
 }
 // Exemplo de cada bicho para desenhar no álbum.
 export function sample(entry) {
@@ -36,7 +40,7 @@ export function sample(entry) {
   if (type === 'borboleta') Object.assign(c, { type: 'butterfly', color: Object.keys(BUTTERFLY).find(k => BUTTERFLY[k] === v), state: 'fly', phase: Math.PI / 24 });
   else if (type === 'passarinho') { const b = BIRDS.find(b => b[2] === v); Object.assign(c, { color: [b[0], b[1]], variant: v }); }
   else if (type === 'mariposa') Object.assign(c, { type: 'moth', color: v === 'lua' ? '#bfe6a6' : '#e9dcc2', variant: v, state: 'fly', phase: Math.PI / 32 });
-  else Object.assign(c, { type: { formigas: 'ants', mosquito: 'mosquito', vagalume: 'firefly', sapo: 'frog', libelula: 'libelula' }[type] });
+  else Object.assign(c, { type: { formigas: 'ants', mosquito: 'mosquito', vagalume: 'firefly', sapo: 'frog', libelula: 'libelula', mosca: 'mosca' }[type] });
   if (c.type === 'ants') Object.assign(c, { x: -14, x2: 30, y2: 446, n: 4, prog: 40 });
   return c;
 }
@@ -77,8 +81,45 @@ export function spawn(type, t, env = {}) {
 }
 
 // Anda o mundo um passo. pets = cérebros dos animais na cena (o seu e as visitas).
+function spawnIndoor(type, t) {
+  const g = N.randomFree('house');
+  const c = { type, t0: t, x: Math.random() < .5 ? WINDOW.x - 40 : WINDOW.x + 40, y: WINDOW.y, z: WINDOW.z, dir: 1, phase: rnd(0, 6), spooked: 0, dead: false, indoor: true, state: 'fly', life: rnd(40000, 90000), goal: { x: g.x, y: g.y, z: rnd(40, 150) } };
+  if (type === 'moth') Object.assign(c, { color: '#e9dcc2', life: rnd(30000, 60000) });
+  c.fx = c.x; c.fy = c.y; return c;
+}
+function stepIndoor(c, t, dt, pets, sound, still) {
+  const age = t - c.t0; c.phase += dt / 1000;
+  const flyTo = (g, sp) => { const dx = g.x - c.x, dy = g.y - c.y, dz = g.z - c.z, d = Math.hypot(dx, dy * 1.5, dz) || 1, k = Math.min(1, sp * dt / d); c.x += dx * k; c.y += dy * k; c.z += dz * k; if (Math.abs(dx) > .3) c.dir = Math.sign(dx); return d < 3; };
+  if ((!still || (c.life && age > c.life)) && c.state !== 'out') { c.state = 'out'; c.goal = { ...WINDOW, x: WINDOW.x + rnd(-30, 30) }; }
+  if (c.state === 'out') { c.z += Math.sin(c.phase * 20) * .3; if (flyTo(c.goal, .08)) c.dead = true; c.fx = c.x; c.fy = c.y; return; }
+  const p = near(c, pets, 44);
+  if ((p && fast(p)) || c.spooked > t) { c.state = 'fly'; c.restUntil = 0; const g = N.randomFree('house'); c.goal = { x: g.x, y: g.y, z: rnd(110, 170) }; c.spooked = 0; }
+  if (c.state === 'rest') { if (t > c.restUntil) { c.state = 'fly'; c.goal = null; } }
+  else {
+    const sp = c.type === 'mosca' ? .09 : .04;
+    if (!c.goal || flyTo(c.goal, sp)) {
+      if (c.goal && Math.random() < (c.type === 'moth' ? .5 : .3)) { c.state = 'rest'; c.restUntil = t + rnd(2000, 5000); }
+      const win = Math.random() < (c.type === 'moth' ? .6 : .3), g = N.randomFree('house');
+      c.goal = win ? { x: WINDOW.x + rnd(-50, 50), y: WINDOW.y, z: WINDOW.z + rnd(-50, 40) } : { x: g.x, y: g.y, z: rnd(30, 150) };
+    }
+    if (c.type === 'mosca') { c.x += Math.sin(c.phase * 23) * .6; c.z += Math.cos(c.phase * 19) * .5; if (Math.random() < dt / 3500) sound?.('buzz'); }
+    else c.z += Math.sin(c.phase * 9) * .3;
+  }
+  c.fx = c.x; c.fy = c.y;
+}
 export function stepWorld(W, t, dt, env, pets, sound) {
+  if (env.scene === 'house') {
+    if (W.where !== 'house') { W.list.length = 0; W.next = {}; W.where = 'house'; }
+    const want = { mosca: !env.night && env.season !== 'winter' && (env.temp == null || env.temp >= 18), moth: env.night };
+    for (const type of Object.keys(HOUSE_LIMIT)) {
+      if (!want[type]) continue; if (W.next[type] == null) W.next[type] = t + rnd(4000, 15000);
+      if (W.list.filter(c => c.type === type).length < HOUSE_LIMIT[type] && t > W.next[type]) { W.list.push(spawnIndoor(type, t)); W.next[type] = t + rnd(...HOUSE_GAP[type]); }
+    }
+    for (const c of W.list) stepIndoor(c, t, dt, pets, sound, want[c.type]);
+    W.list = W.list.filter(c => !c.dead); return;
+  }
   if (env.scene !== 'garden') { W.list.length = 0; return; }
+  if (W.where !== 'garden') { W.list.length = 0; W.next = {}; W.where = 'garden'; }
   const want = wanted(env);
   for (const type of Object.keys(LIMIT)) {
     const n = W.list.filter(c => c.type === type).length;
@@ -177,9 +218,9 @@ export function antHead(c) { const len = Math.hypot(c.x2 - c.x, c.y2 - c.y) || 1
 function px(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); }
 function shadow(c, x, y, z, w) { if (z < 2) return; c.fillStyle = `rgba(40,50,30,${Math.max(.05, .18 - z / 600)})`; c.beginPath(); c.ellipse(x, y, w, w * .35, 0, 0, 7); c.fill(); }
 
-const SIZE = { butterfly: 2.8, moth: 2.5, bird: 2.4, ants: 1.7, mosquito: 2.2, firefly: 1.8, frog: 2.3, libelula: 2.3 };
+const SIZE = { butterfly: 2.8, moth: 2.5, bird: 2.4, ants: 1.7, mosquito: 2.2, firefly: 1.8, frog: 2.3, libelula: 2.3, mosca: 2 };
 export function drawCritter(c, cr, t) {
-  const d = N.depthAt('garden', cr.y), k = d * SIZE[cr.type], x = cr.x, y = cr.y - cr.z * d;
+  const d = N.depthAt(cr.indoor ? 'house' : 'garden', cr.y), k = d * SIZE[cr.type], x = cr.x, y = cr.y - cr.z * d;
   c.save();
   if (cr.type === 'ants') {               // a trilha é desenhada no chão, formiga por formiga
     const len = Math.hypot(cr.x2 - cr.x, cr.y2 - cr.y) || 1, ux = (cr.x2 - cr.x) / len, uy = (cr.y2 - cr.y) / len, f = ux >= 0 ? 1 : -1;
@@ -194,7 +235,7 @@ export function drawCritter(c, cr, t) {
     }
     c.restore(); return;
   }
-  if (cr.type !== 'mosquito' && cr.type !== 'firefly' && !cr.perched) shadow(c, x, cr.y, cr.z, 4 * k);
+  if (cr.type !== 'mosquito' && cr.type !== 'firefly' && cr.type !== 'mosca' && !cr.perched && !cr.indoor) shadow(c, x, cr.y, cr.z, 4 * k);
   c.translate(Math.round(x), Math.round(y)); c.scale((cr.dir || 1) * k, k);
   if (cr.type === 'butterfly' || cr.type === 'moth') {
     const flap = cr.state === 'rest' ? .2 : Math.abs(Math.sin(cr.phase * (cr.type === 'moth' ? 16 : 12))), w = Math.max(1, Math.round(4 * flap)), col = cr.color;
@@ -212,6 +253,10 @@ export function drawCritter(c, cr, t) {
     px(c, -2, 0, 4, 1, '#2b2622'); px(c, 2, -1, 1, 1, '#2b2622'); px(c, 3, 0, 1, 1, '#2b2622'); px(c, -1, -2, 1, 2, wing); px(c, 0, -2, 1, 2, wing); px(c, -1, 1, 1, 1, '#2b2622'); px(c, 1, 1, 1, 1, '#2b2622');
   }
   if (cr.type === 'firefly') { px(c, 0, 0, 2, 1, '#3d3a22'); }
+  if (cr.type === 'mosca') {
+    const w = cr.state === 'rest' ? 'rgba(220,232,240,.8)' : Math.floor(t / 22) % 2 ? 'rgba(220,232,240,.9)' : 'rgba(220,232,240,.35)';
+    px(c, -2, -1, 4, 2, '#2a2622'); px(c, 2, -1, 1, 1, '#7a2a22'); px(c, -1, -3, 2, 2, w); px(c, 1, -3, 1, 2, w); px(c, -2, 1, 1, 1, '#2a2622'); px(c, 1, 1, 1, 1, '#2a2622');
+  }
   if (cr.type === 'libelula') {
     const w = Math.floor(t / 30) % 2 ? 'rgba(220,240,255,.85)' : 'rgba(220,240,255,.45)';
     px(c, -7, -1, 9, 1, '#2f8fa8'); px(c, 2, -2, 3, 3, '#2f8fa8'); px(c, 4, -2, 1, 1, '#1d1712');
