@@ -30,4 +30,13 @@ for (const kind of ['cat', 'dog', 'fox', 'rabbit', 'hamster']) for (const scene 
   for (let i = 0; i < 700; i++) { t += 16.7; B.update(a, t, 16.7, ctx); B.update(b, t, 16.7, ctx); if (a.beh === 'greet') greeted = true; if (!Number.isFinite(a.fx + a.fy + b.fx + b.fy)) { bad++; console.log('NaN social', kind); break; } if (!['wheel', 'fly', 'roost'].includes(a.beh) && !a.onBed && N.blockedAt(scene, a.fx, a.fy, { rx: 16, ry: 4 })) { bad++; console.log('PROBLEMA dentro de objeto (chase)', kind, scene); break; } }
   if (!greeted) { bad++; console.log('PROBLEMA chase não virou cumprimento', kind, scene); }
 }
+// Brincadeira no ar (morcego e calopsita): a bolinha aparece, é pega, solta e a brincadeira termina.
+for (const kind of ['bat', 'bird']) for (const scene of ['garden', 'house']) {
+  const ctx = { scene, kind, age: 2, raining: false, night: false, personality: { energy: .5, curiosity: .5, affection: .5 } };
+  const m = B.createPet(scene); let t = 1000; B.enterScene(m, scene, t);
+  B.start(m, 'nap', t, ctx); for (let i = 0; i < 400; i++) { t += 16.7; B.update(m, t, 16.7, ctx); }
+  B.trigger(m, 'play', t, ctx); let carried = false, ended = false;
+  for (let i = 0; i < 2400; i++) { t += 16.7; B.update(m, t, 16.7, ctx); if (m.carry) carried = true; if (m.beh !== 'airball') { ended = true; break; } if (!Number.isFinite(m.fx + m.fy + (m.ball?.x ?? 0) + (m.ball?.z ?? 0))) { bad++; console.log('NaN airball', kind); break; } }
+  if (!carried || !ended) { bad++; console.log('PROBLEMA airball', kind, scene, { carried, ended }); }
+}
 console.log(bad ? `brain: ${bad} falhas` : 'brain: ok'); process.exit(bad ? 1 : 0);
