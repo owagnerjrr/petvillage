@@ -12,7 +12,7 @@ process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
 const call = async (h, sub, method, body) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await h({ method, headers: sub ? { authorization: 'Bearer ' + sub } : {}, body }, res); return o; };
 const q = (s, ...v) => __sql(s, ...v);
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-const session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
+const friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
 const [a] = await q`INSERT INTO players(google_subject,display_name) VALUES('A','Ana') RETURNING id`;
 const [b] = await q`INSERT INTO players(google_subject,display_name) VALUES('B','Bia') RETURNING id`;
 const [pa] = await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${a.id},'Mimi','cat','Laranja') RETURNING id`;
@@ -37,6 +37,17 @@ r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.code === 409, 'u
 await q`UPDATE daily_rewards SET last_day=last_day-1`; r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.body.daily.streak === 2 && r.body.reward === 7, 'sequência cresce');
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.body.reward === 10, 'conquista paga');
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.body.reward === 0, 'conquista paga uma vez');
+// Código de amizade curto (6 caracteres), com o antigo ainda aceito.
+const [c] = await q`INSERT INTO players(google_subject,display_name) VALUES('C','Caio') RETURNING id, friend_code`;
+const [dd] = await q`INSERT INTO players(google_subject,display_name) VALUES('D','Dani') RETURNING id, friend_code`;
+r = await call(friends, 'A', 'GET'); const codeA = r.body.friendCode; ok(/^[2-9A-HJ-NP-Z]{6}$/.test(codeA), 'código curto de 6 caracteres: ' + codeA);
+r = await call(friends, 'A', 'GET'); ok(r.body.friendCode === codeA, 'o código não muda');
+r = await call(friends, 'C', 'POST', { action: 'invite', code: codeA.slice(0, 3).toLowerCase() + '-' + codeA.slice(3) }); ok(r.code === 201, 'convite com código curto (minúsculo e com hífen)');
+r = await call(friends, 'C', 'POST', { action: 'invite', code: codeA }); ok(r.code === 409, 'convite repetido');
+r = await call(friends, 'A', 'POST', { action: 'invite', code: codeA }); ok(r.code === 400, 'não convida a si mesmo');
+r = await call(friends, 'A', 'POST', { action: 'invite', code: 'ZZZZZZ' }); ok(r.code === 404 || r.code === 201, 'código inexistente');
+r = await call(friends, 'A', 'POST', { action: 'invite', code: 'abc' }); ok(r.code === 400, 'código mal formado');
+r = await call(friends, 'A', 'POST', { action: 'invite', code: dd.friend_code }); ok(r.code === 201, 'código antigo (longo) continua valendo');
 // Sessão que dura: entra uma vez com Google, depois usa a chave do jogo; "Sair" invalida a chave.
 r = await call(session, null, 'POST', { credential: 'bad' }); ok(r.code === 401, 'login do Google inválido é recusado');
 r = await call(session, null, 'POST', { credential: 'A' }); ok(r.code === 201 && r.body.token.startsWith('pv_'), 'cria sessão');
