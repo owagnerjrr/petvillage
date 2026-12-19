@@ -149,11 +149,24 @@ let lastRemind={};
 function remind(){if(!p||p.died||!('Notification' in window)||Notification.permission!=='granted'||!localStorage.getItem('pv-notif'))return;const icon=needIcon();if(!icon||!document.hidden)return;const msg={'🤒':p.name+' está doente e precisa de remédio.','🥶':p.name+' está com frio.','🍗':p.name+' está com fome.','💧':p.name+' está com sede.','🧹':'Hora de limpar a sujeira de '+p.name+'.'}[icon];if(!msg||Date.now()-(lastRemind[icon]||0)<3*H)return;lastRemind[icon]=Date.now();try{new Notification('Pet Village',{body:msg,tag:'pv-'+icon})}catch{}}
 // Lembretes: com o jogo aberto avisa na hora; com o app fechado, o servidor manda no máximo 1 aviso por dia.
 const b64u=v=>{const p='='.repeat((4-v.length%4)%4),r=atob((v+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,ch=>ch.charCodeAt(0))};
-async function pushSubscribe(){try{if(!social?.online()||!('serviceWorker' in navigator)||!('PushManager' in window))return false;const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+async function pushSubscribe(report){try{const why=!social?.online()?'offline':!('serviceWorker' in navigator)?'no-sw':!('PushManager' in window)?'no-push':'';if(why){if(report)reportError(Error('notif: '+why),'notif');return false}const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
  if(!sub){const {publicKey}=await (await fetch('/api/push')).json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)})}
- await social.call('push',{action:'subscribe',subscription:sub.toJSON()});return true}catch{return false}}
+ await social.call('push',{action:'subscribe',subscription:sub.toJSON()});return true}catch(e){if(report)reportError(Error('notif: push '+(e?.message||e)),'notif');return false}}
 async function pushUnsubscribe(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){if(social?.online())await social.call('push',{action:'unsubscribe',endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
-$('notif').onclick=async()=>{if(!('Notification' in window)){toast('Este aparelho não suporta lembretes');return}const on=localStorage.getItem('pv-notif');if(on){localStorage.removeItem('pv-notif');pushUnsubscribe();toast('Lembretes desativados');notifLabel();return}const r=await Notification.requestPermission();if(r==='granted'){localStorage.setItem('pv-notif','1');const ok=await pushSubscribe();toast(ok?'🔔 Lembretes ativados: até 2 avisos por dia, das 9h às 21h, quando '+(p?.name||'seu bichinho')+' precisar de você':'Lembretes ativados enquanto o jogo estiver aberto',4500)}else toast('Permissão de lembretes negada');notifLabel()};
+const within=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(Error('tempo esgotado')),ms))]);
+$('notif').onclick=async()=>{
+ try{
+  if(!('Notification' in window)){toast('Este aparelho não suporta lembretes');return}
+  if(localStorage.getItem('pv-notif')){localStorage.removeItem('pv-notif');pushUnsubscribe();toast('Lembretes desativados');notifLabel();return}
+  toast('🔔 Ativando lembretes…',8000);
+  let perm=Notification.permission;
+  if(perm==='denied'){toast('As notificações estão bloqueadas. Libere em Configurações do celular › Apps › Pet Village › Notificações e toque aqui de novo.',8000);reportError(Error('notif: denied'),'notif');return}
+  if(perm!=='granted'){try{perm=await within(Notification.requestPermission(),10000)}catch(e){reportError(Error('notif: requestPermission '+e.message),'notif');toast('O celular não mostrou o pedido de permissão. Libere as notificações em Configurações › Apps › Pet Village e toque aqui de novo.',9000);return}}
+  if(perm!=='granted'){toast('Permissão de lembretes negada');return}
+  localStorage.setItem('pv-notif','1');notifLabel();
+  let ok=false;try{ok=await within(pushSubscribe(true),12000)}catch(e){reportError(Error('notif: subscribe '+e.message),'notif')}
+  toast(ok?'🔔 Lembretes ativados: até 2 avisos por dia, das 9h às 21h, quando '+(p?.name||'seu bichinho')+' precisar de você':'🔔 Lembretes ativados com o jogo aberto. Os avisos com o app fechado ainda não funcionaram neste aparelho.',6000)
+ }catch(e){reportError(e,'notif');toast('Não foi possível ativar os lembretes: '+e.message,6000)}};
 function notifLabel(){$('notif').textContent=localStorage.getItem('pv-notif')?'🔔 Lembretes: ligados':'🔕 Lembretes: desligados'}notifLabel();
 $('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
 function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
