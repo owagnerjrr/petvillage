@@ -13,7 +13,7 @@ process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
 const call = async (h, sub, method, body) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await h({ method, headers: sub ? { authorization: 'Bearer ' + sub } : {}, body }, res); return o; };
 const q = (s, ...v) => __sql(s, ...v);
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-const account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
+const visits = await load('visits.js'), account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
 const [a] = await q`INSERT INTO players(google_subject,display_name) VALUES('A','Ana') RETURNING id`;
 const [b] = await q`INSERT INTO players(google_subject,display_name) VALUES('B','Bia') RETURNING id`;
 const [pa] = await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${a.id},'Mimi','cat','Laranja') RETURNING id`;
@@ -62,6 +62,36 @@ r = await call(pet, 'pv_inventada', 'GET'); ok(r.code === 401, 'chave inventada 
 r = await call(session, tok, 'DELETE'); ok(r.code === 204, 'sair da conta');
 r = await call(pet, tok, 'GET'); ok(r.code === 401, 'depois de sair, a chave não vale mais');
 r = await call(pet, 'A', 'GET'); ok(r.code === 200, 'token do Google continua aceito');
+// ---------- Ataques comuns: todos devem ser barrados ----------
+const [x] = await q`INSERT INTO players(google_subject,display_name) VALUES('X','Atacante') RETURNING id`;
+await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${x.id},'Mal','cat','Preto')`;
+r = await call(care, 'X', 'POST', { petId: pa.id, action: 'food' }); ok(r.code === 403, 'estranho não cuida do animal alheio');
+r = await call(care, 'X', 'POST', { petId: "x' OR '1'='1", action: 'food' }); ok(r.code === 400, 'injeção SQL no id do animal é recusada');
+r = await call(care, 'X', 'POST', { petId: pa.id, action: 'coins' }); ok(r.code === 400, 'ação inventada é recusada');
+r = await call(status, 'X', 'POST', { petId: pa.id, sickSince: new Date().toISOString() }); ok(r.code === 403, 'estranho não altera a doença de outro animal');
+r = await call(status, 'B', 'POST', { petId: pa.id, sickSince: new Date().toISOString() }); ok(r.code === 403, 'nem amigo altera a doença de outro animal');
+r = await call(friends, 'X', 'POST', { action: 'invite', code: "' OR 1=1 --" }); ok(r.code === 400, 'injeção SQL no código de amizade é recusada');
+r = await call(friends, 'X', 'POST', { action: 'invite', code: codeA }); ok(r.code === 201, 'convite enviado');
+r = await call(friends, 'X', 'GET'); const inv = r.body.friends.find(f => f.outgoing && f.status === 'pending');
+ok(inv && inv.display_name === 'Convite enviado' && inv.pet_name == null && inv.species == null, 'convite pendente não revela o nome real nem o bichinho de quem recebeu');
+r = await call(friends, 'A', 'GET'); ok(r.body.friends.some(f => !f.outgoing && f.status === 'pending' && f.display_name === 'Atacante'), 'quem recebe vê quem convidou');
+r = await call(friends, 'X', 'POST', { action: 'accept', playerId: a.id }); ok(r.code === 404, 'quem convidou não aceita o próprio convite pelo outro');
+r = await call(visits, 'X', 'POST', { action: 'join', hostId: a.id }); ok(r.code === 403, 'sem amizade aceita não dá para visitar');
+for (let i = 0; i < 20; i++) { const [z] = await q`INSERT INTO players(google_subject,display_name) VALUES(${'Z' + i},'z') RETURNING id`; await q`INSERT INTO friendships(requester,recipient) VALUES(${x.id},${z.id})`; }
+const [zz] = await q`INSERT INTO players(google_subject,display_name) VALUES('ZZ','zz') RETURNING id`;
+r = await call(friends, 'ZZ', 'GET'); r = await call(friends, 'X', 'POST', { action: 'invite', code: r.body.friendCode }); ok(r.code === 429, 'limite de convites pendentes (anti-spam)');
+for (const item of ['constructor', '__proto__', 'toString', { a: 1 }, ['laco']]) { r = await call(shop, 'X', 'POST', { action: 'buy', item }); ok(r.code === 400, 'item inválido na loja: ' + JSON.stringify(item)); }
+for (const id of ['adulto', 'sequencia_30', 'sequencia_3', 'curou', 'comprou_item', 'acessorio', 'amigo_novo', 'natal']) { r = await call(rewards, 'X', 'POST', { action: 'achievement', id }); ok(r.code === 403, 'conquista não cumprida é recusada: ' + id); }
+for (const id of ['constructor', '__proto__', 123]) { r = await call(rewards, 'X', 'POST', { action: 'achievement', id }); ok(r.code === 400, 'conquista inventada é recusada: ' + id); }
+const coinsX = (await q`SELECT coins FROM pets WHERE owner_id=${x.id}`)[0].coins; ok(coinsX === 100, 'atacante não ganhou moedas (' + coinsX + ')');
+r = await call(shop, 'X', 'POST', { action: 'buy', item: 'laco' }); r = await call(rewards, 'X', 'POST', { action: 'achievement', id: 'comprou_item' }); ok(r.code === 200 && r.body.reward === 10, 'conquista cumprida de verdade é paga');
+r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.code === 200, 'quem curou de verdade pode ter a conquista');
+r = await call(pet, 'Y', 'POST', { name: '\u202E<img src=x>\u0000', species: 'cat', color: 'Preto' }); ok(r.code === 201 && r.body.pet.name === '<img src=x>', 'nome sem caracteres invisíveis (e guardado como texto, nunca executado)');
+r = await call(pet, 'Y2', 'POST', { name: '\u200B\u0000\u202E', species: 'cat', color: 'Preto' }); ok(r.code === 400, 'nome só com caracteres invisíveis é recusado');
+r = await call(pet, 'Y3', 'POST', { name: 'Rex', species: 'dragon', color: 'Preto' }); ok(r.code === 400, 'espécie inventada é recusada');
+r = await call(pet, 'pv_' + 'A'.repeat(43), 'GET'); ok(r.code === 401, 'chave de sessão forjada é recusada');
+r = await call(account, 'X', 'DELETE', { confirm: 'EXCLUIR' }); ok(r.code === 200 && (await q`SELECT count(*)::int AS n FROM players WHERE google_subject='A'`)[0].n === 1, 'excluir a própria conta não afeta a conta de outros');
+
 // Excluir a própria conta: apaga tudo de quem pediu e nada dos outros.
 const [bPetBefore] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id}`;
 const fbBefore = (await q`SELECT count(*)::int AS n FROM friendships WHERE requester=${b.id} OR recipient=${b.id}`)[0].n;

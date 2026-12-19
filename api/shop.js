@@ -21,7 +21,7 @@ export default async function handler(req,res){
  if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
  const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped FROM inventory WHERE owner_id=${me.id} AND qty>0`});
  if(req.method==='GET')return res.json(await list());
- const {action,item}=req.body||{},c=CATALOG[item];
+ const {action,item}=req.body||{},c=typeof item==='string'&&Object.hasOwn(CATALOG,item)?CATALOG[item]:null;   // hasOwn: impede nomes como 'constructor'
  if(action==='buy'){
   if(!c)return res.status(400).json({error:'Item inválido'});
   const owned=(await sql`SELECT qty FROM inventory WHERE owner_id=${me.id} AND item=${item}`)[0]?.qty||0;

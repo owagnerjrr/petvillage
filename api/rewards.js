@@ -41,7 +41,20 @@ export default async function handler(req,res){
   return res.json(await state({reward}));
  }
  if(action==='achievement'){
-  if(!Object.hasOwn(ACHIEVEMENTS,id))return res.status(400).json({error:'Conquista inválida'});
+  if(typeof id!=='string'||!Object.hasOwn(ACHIEVEMENTS,id))return res.status(400).json({error:'Conquista inválida'});
+  // Conquistas que dá para provar com os dados do servidor são conferidas aqui (ninguém ganha sem cumprir).
+  const proof={
+   sequencia_3:()=>sql`SELECT EXISTS(SELECT 1 FROM daily_rewards WHERE owner_id=${me.id} AND best>=3) AS ok`,
+   sequencia_7:()=>sql`SELECT EXISTS(SELECT 1 FROM daily_rewards WHERE owner_id=${me.id} AND best>=7) AS ok`,
+   sequencia_30:()=>sql`SELECT EXISTS(SELECT 1 FROM daily_rewards WHERE owner_id=${me.id} AND best>=30) AS ok`,
+   adulto:()=>sql`SELECT EXISTS(SELECT 1 FROM pets WHERE id=${me.pet_id} AND born_at<=now()-interval '30 days') AS ok`,
+   comprou_item:()=>sql`SELECT EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id}) AS ok`,
+   acessorio:()=>sql`SELECT EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id} AND equipped) AS ok`,
+   natal:()=>sql`SELECT EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item='gorro' AND equipped) AND (EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Sao_Paulo')=12 OR (EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Sao_Paulo')=1 AND EXTRACT(DAY FROM now() AT TIME ZONE 'America/Sao_Paulo')<=6)) AS ok`,
+   curou:()=>sql`SELECT EXISTS(SELECT 1 FROM care_events WHERE actor_id=${me.id} AND action='medicine') AS ok`,
+   amigo_novo:()=>sql`SELECT EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND (requester=${me.id} OR recipient=${me.id})) AS ok`
+  };
+  if(proof[id]){let ok=false;try{ok=(await proof[id]())[0].ok}catch{ok=false}if(!ok)return res.status(403).json({error:'Conquista ainda não cumprida',...await state()})}
   const rows=await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},${id}) ON CONFLICT DO NOTHING RETURNING id`;
   if(rows.length)await sql`UPDATE pets SET coins=coins+${ACHIEVEMENTS[id]} WHERE id=${me.pet_id}`;
   return res.json(await state({reward:rows.length?ACHIEVEMENTS[id]:0}));
