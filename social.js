@@ -1,5 +1,5 @@
 import {drawPet} from './sprites.js';
-export function setupSocial({getPet,onPet,onVisitors,onCareTarget,onLogin,onLogout=()=>{},onAccountDeleted=()=>{},onEvent=()=>{}}){
+export function setupSocial({giftOptions=()=>[],getPet,onPet,onVisitors,onCareTarget,onLogin,onLogout=()=>{},onAccountDeleted=()=>{},onEvent=()=>{}}){
 const sheet=document.createElement('section');sheet.hidden=true;document.querySelector('main').append(sheet);
 // Sessão que dura: depois de entrar com o Google uma vez, a chave fica salva neste aparelho
 // e o jogo entra sozinho. Ela só é apagada quando a pessoa toca em "Sair da conta".
@@ -26,14 +26,14 @@ function askNickname(force){return new Promise(done=>{if(document.querySelector(
  card.append(el('h2',force?'Trocar apelido':'Como os amigos vão te chamar?'),el('p','Esse é o nome que aparece para os seus amigos no jogo. Seu nome completo do Google não é mostrado.'),input,msg,save);
  if(force)card.append(button('Cancelar',()=>{box.remove();done()}));
  box.append(card);document.body.append(box);setTimeout(()=>input.focus(),50)})}
-async function afterLogin(initial){let j=await api('pet');me=j.player;if(!j.pet&&getPet()&&!getPet().id){let p=getPet();j=await api('pet',{name:p.name,species:({Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'})[p.species],color:p.color})}if(j.pet)onPet(j.pet);else onPet(null);onLogin?.();if(!me.nickname)askNickname(false);if(initial)sheet.hidden=true;else await list();await sync();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)sync().catch(()=>{})},15000)}
+async function afterLogin(initial){let j=await api('pet');me=j.player;if(!j.pet&&getPet()&&!getPet().id){let p=getPet();j=await api('pet',{name:p.name,species:({Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'})[p.species],color:p.color})}if(j.pet)onPet(j.pet);else onPet(null);onLogin?.();if(!me.nickname)askNickname(false);if(initial)api('friends').then(g=>{if(g.gifts?.length)onEvent('gifts',g.gifts)}).catch(()=>{});if(initial)sheet.hidden=true;else await list();await sync();clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)sync().catch(()=>{})},15000)}
 async function sync(){if(!token)return;if(host&&host!==me.id)await api('visits',{action:'join',hostId:host});let j=await api('visits');host=j.hostId;onVisitors(j.pets.filter(p=>p.owner_id!==me.id));onCareTarget(host===me.id?null:j.pets.find(p=>p.owner_id===host)||null)}
 // Tela de amigos: seu código, convite, convites recebidos e cartões com o retrato de cada animal.
 const KIND={cockatiel:'bird'},COLORS={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940','Ártica':'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'},SPECIES={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};
 function portrait(f){const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.className='pf';if(f.species){const k=KIND[f.species]||f.species,cx=cv.getContext('2d');cx.translate(32,36);cx.scale(.52,.52);cx.translate(-32,-36);drawPet(cx,{species:k,fur:COLORS[f.color]||'#e6b37a',light:k==='bird'?'#f6e6a0':'#f8d69d',stripe:k==='fox'?'#a44d32':k==='dog'?'#9d6637':'#b57c52',age:2,x:32,y:8,pose:'sit',facing:'front',mood:'happy',elapsed:500})}else{cv.getContext('2d').font='34px system-ui';cv.getContext('2d').fillText('🥚',14,46)}return cv}
 async function list(){
  sheet.className='friends';sheet.replaceChildren(el('h2','Amigos'));
- let j=await api('friends');
+ let j=await api('friends');if(j.gifts?.length)onEvent('gifts',j.gifts);
  const shown=/^[0-9A-Z]{6}$/.test(j.friendCode)?j.friendCode.slice(0,3)+'-'+j.friendCode.slice(3):j.friendCode;const code=el('div','');code.className='fcode';const lbl=el('small','Seu código de amizade');const val=el('code',shown);code.append(lbl,val,button('Copiar',async()=>{await navigator.clipboard.writeText(shown);val.textContent='Copiado!';setTimeout(()=>val.textContent=shown,1500)}));
  const inv=el('div','');inv.className='finv';let input=el('input','');input.placeholder='Código do amigo';input.autocapitalize='characters';inv.append(input,button('Convidar',async()=>{if(!input.value.trim())return;await api('friends',{action:'invite',code:input.value.trim()});await list()}));
  const nick=el('div','');nick.className='fnick';nick.append(el('small','Você aparece como'),el('strong',me?.nickname||(me?.display_name||'').split(' ')[0]),button('✏️ Trocar',async()=>{await askNickname(true);await list()}));
@@ -42,6 +42,7 @@ async function list(){
  for(const [title,fs] of groups){if(!fs.length)continue;sheet.append(el('h3',title));for(const f of fs){
   const card=el('div','');card.className='fcard';const info=el('div','');if(f.status==='pending'&&f.outgoing)info.append(el('strong','Convite enviado'),el('small','Aguardando a pessoa aceitar'));else info.append(el('strong',f.pet_name||'Sem bichinho'),el('small',(f.species?SPECIES[f.species]+' · ':'')+'de '+f.display_name));
   const acts=el('div','');acts.className='facts';
+  if(f.status==='accepted'){const g=button('🎁',()=>giftPicker(f));g.title='Mandar presente';g.className='fgift';acts.append(g)}
   if(f.status==='accepted'){const v=button(host===f.id?'Visitando':'Visitar',async()=>{await api('visits',{action:'join',hostId:f.id});host=f.id;await sync();sheet.hidden=true;onEvent('visit')});if(host===f.id)v.className='on';acts.append(v)}
   else if(!f.outgoing)acts.append(button('Aceitar',async()=>{await api('friends',{action:'accept',playerId:f.id});onEvent('accept');await list()}),button('Recusar',async()=>{await api('friends',{action:'decline',playerId:f.id});await list()}));
   else acts.append(el('small','Aguardando'));
@@ -49,6 +50,11 @@ async function list(){
   card.append(portrait(f),info,acts,rm);sheet.append(card)}}
  if(!j.friends.length)sheet.append(el('p','Você ainda não tem amigos no Pet Village. Compartilhe seu código para começar!'));
  const foot=el('p','');foot.className='ffoot';if(host&&host!==me.id)foot.append(button('🏡 Voltar ao meu jardim',async()=>{await api('visits',{action:'leave'});host=null;await sync();sheet.hidden=true}));foot.append(button('Fechar',()=>sheet.hidden=true));const out=button('Sair da conta',logout);out.className='logout';foot.append(out);const del=button('Excluir minha conta',deleteAccount);del.className='danger';foot.append(del);sheet.append(legal('Veja os '));sheet.append(foot)}
+// Presente para um amigo: escolhe o item (pago com as suas moedas) e ele chega na mochila do amigo.
+function giftPicker(f){const box=el('div','');box.className='nickbox';const d=el('div','');const list=el('div','');list.className='giftlist';
+ d.append(el('h2','Presente para '+(f.pet_name||f.display_name)),el('p','Você paga com as suas moedas e o presente vai direto para a mochila de '+f.display_name+'. Até 3 presentes por dia.'),list);
+ for(const [id,icon,name,price] of giftOptions()){const b=el('button','');b.append(el('b',icon),el('span',name),el('small',price+' 🪙'));b.onclick=async()=>{b.disabled=true;try{const r=await api('friends',{action:'gift',playerId:f.id,item:id});box.remove();onEvent('gift',{coins:r.coins,name,to:f.display_name})}catch(e){b.disabled=false;onEvent('error',e.message)}};list.append(b)}
+ const x=button('Cancelar',()=>box.remove());d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 async function open(initial=false){
  // Já tem sessão salva: entra direto, sem mostrar o botão do Google.
  if(token&&!me){if(!initial)sheet.hidden=false;try{await afterLogin(initial);return}catch(e){if(token)throw e}}

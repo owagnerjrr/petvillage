@@ -214,11 +214,36 @@ export function props(sceneName, env) {
       oval(250, 452, 30, 7, col('#8a5b3c')); oval(250, 450, 27, 5, col('#6b4630'));
       for (let k = 0; k < 9; k++) { const x = 228 + k * 5.5, s = Math.sin(env.t / 650 + k) * 1.2, pc = col(['#ef6b8a', '#ffd34d', '#b07ae8', '#ff9a4d'][k % 4]); rect(x, 438 + (k % 2) * 3, 2, 10, col('#4f8a57')); rect(x + s - 2, 434 + (k % 2) * 3, 6, 5, pc); rect(x + s, 435 + (k % 2) * 3, 2, 2, '#fff4ce'); }
     } }] : []),
+    ...(env.feeder ? [{ y: 373, draw: c => { const { rect, poly, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // comedouro de pássaros (canto esquerdo)
+      c.save(); c.translate(-267, 50); c.save(); c.globalAlpha = .22; oval(291, 324, 12, 3, '#2e3a2a'); c.restore();
+      rect(289, 280, 4, 44, col('#8b5e3c')); rect(290, 282, 1, 40, col('#a9784c'));
+      poly([[274, 266], [308, 266], [304, 272], [278, 272]], col('#c9a26a'), '#7a5a3a'); rect(278, 272, 26, 4, col('#8b5e3c'));
+      for (let k = 0; k < 7; k++) rect(279 + k * 3.5, 270 - (k % 2), 2, 2, col(['#e7c56a', '#d9a94e', '#f1dca0'][k % 3]));
+      poly([[272, 256], [291, 244], [310, 256], [306, 258], [291, 249], [276, 258]], col('#c0524a'), '#7d3530');
+      rect(278, 257, 2, 10, col('#8b5e3c')); rect(302, 257, 2, 10, col('#8b5e3c'));
+      c.restore();
+    } }] : []),
+    ...(env.pond ? [{ y: 384, draw: c => { const { rect, oval } = tools(c), dk = env.ts.dark, col = a => mix(a, '#2c3550', dk * .7), ice = env.season === 'winter' && env.cls === 'snow';   // laguinho
+      oval(292, 393, 27, 10, col('#8f8a7c')); oval(292, 392, 24, 8.5, col(ice ? '#cfe3ee' : '#4f8fb0')); oval(288, 390, 16, 5, col(ice ? '#e6f1f7' : '#6aa9c6'));
+      if (!ice) { const s = Math.sin(env.t / 600); rect(282 + s * 3, 389, 6, 1, 'rgba(255,255,255,.5)'); rect(296 - s * 2, 394, 4, 1, 'rgba(255,255,255,.35)'); }
+      oval(301, 395, 4, 2, col('#5f9e4a')); oval(280, 393, 3.5, 1.8, col('#6aae55')); rect(301, 393, 1, 1, col('#f6b5cc'));
+      for (const [x, h] of [[268, 16], [271, 12], [314, 14], [317, 10]]) { rect(x, 392 - h, 2, h, col('#4f8a57')); rect(x, 392 - h, 2, 4, col('#7a5536')); }
+    } }] : []),
+    ...(env.lantern ? [{ y: 439, draw: c => { const { rect, poly, oval } = tools(c), on = env.ts.dark > .25, col = a => mix(a, '#3a4050', env.ts.dark * .6);   // lanterna do jardim
+      c.save(); c.globalAlpha = .22; oval(302, 440, 8, 2.5, '#2e3a2a'); c.restore();
+      rect(300, 392, 4, 47, col('#4b4f58')); rect(296, 436, 12, 4, col('#3a3e47'));
+      poly([[294, 380], [310, 380], [308, 394], [296, 394]], on ? '#ffe08a' : col('#d8dfe4'), '#3a3e47'); rect(301, 381, 2, 13, '#3a3e47');
+      poly([[292, 380], [302, 372], [312, 380]], col('#3a3e47'));
+    } }] : []),
   ];
   // Casa
   const xmas = env.xmas ? [{ y: 312, draw: c => xmasTree(c, env) }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   return [
+    ...(env.rug ? [{ y: 300, draw: c => { const { oval, rect } = tools(c);   // tapete da loja (sempre por baixo de tudo)
+      oval(150, 400, 66, 20, col('#b85a4e')); oval(150, 400, 60, 17, col('#e6b35a')); oval(150, 400, 48, 13, col('#c96a56')); oval(150, 400, 34, 9, col('#f1d18a'));
+      for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(150 + Math.cos(a) * 54 - 1, 400 + Math.sin(a) * 15 - 1, 3, 2, col('#fbf1d8')); }
+    } }] : []),
     { id: 'wallbranch', y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro de aves e morcego)
       rect(36, 206, 8, 16, col('#82583e')); rect(38, 208, 4, 12, col('#a4754c'));
       poly([[40, 211], [118, 205], [120, 210], [41, 218]], col('#8b5e3c'), '#5a3d28');

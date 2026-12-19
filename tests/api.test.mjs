@@ -6,7 +6,8 @@ const db = new PGlite(); await db.exec(fs.readFileSync(path.join(root, 'db/schem
 globalThis.__sql = (s, ...v) => { let q = s[0]; v.forEach((x, i) => { q += '$' + (i + 1) + s[i + 1]; }); return db.query(q, v).then(r => r.rows); };
 globalThis.__sql.query = (text, params) => db.query(text, params).then(r => r.rows);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'));
-const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'");
+const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'").replaceAll("'./_catalog.js'", "'./_catalog.mjs'");
+fs.writeFileSync(path.join(tmp, '_catalog.mjs'), fs.readFileSync(path.join(root, 'api/_catalog.js'), 'utf8'));
 fs.writeFileSync(path.join(tmp, '_auth.mjs'), patch(fs.readFileSync(path.join(root, 'api/_auth.js'), 'utf8')));
 const load = async f => { const out = path.join(tmp, f.replace('.js', '.mjs')); fs.writeFileSync(out, patch(fs.readFileSync(path.join(root, 'api', f), 'utf8'))); return (await import(out)).default; };
 process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
@@ -94,6 +95,45 @@ for (const id of ['constructor', '__proto__', 123]) { r = await call(rewards, 'X
 const coinsX = (await q`SELECT coins FROM pets WHERE owner_id=${x.id}`)[0].coins; ok(coinsX === 100, 'atacante não ganhou moedas (' + coinsX + ')');
 r = await call(shop, 'X', 'POST', { action: 'buy', item: 'laco' }); r = await call(rewards, 'X', 'POST', { action: 'achievement', id: 'comprou_item' }); ok(r.code === 200 && r.body.reward === 10, 'conquista cumprida de verdade é paga');
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.code === 200, 'quem curou de verdade pode ter a conquista');
+
+// Missões, álbum e presentes
+{
+  const [bp] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
+  await q`UPDATE pets SET coins=500 WHERE owner_id=${a.id}`;
+  let m = (await call(rewards, 'A', 'GET')).body.missions;
+  ok(m.daily.length === 4 && m.weekly.length === 4 && m.daily.at(-1).id === 'd_all', 'missões do dia e da semana');
+  r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'w_love' }); ok(r.code === 403, 'missão não cumprida é recusada');
+  for (const id of ['constructor', 'xyz', 7]) { r = await call(rewards, 'A', 'POST', { action: 'mission', id }); ok(r.code === 400, 'missão inventada é recusada: ' + id); }
+  for (const k of m.daily.slice(0, 3)) {
+    const M = { d_food: 'food', d_water: 'water', d_love: 'love', d_play: 'play', d_clean: 'clean' }[k.id];
+    if (M) for (let i = 0; i < k.n; i++) await call(care, 'A', 'POST', { petId: pa.id, action: M });
+    if (k.id === 'd_friend') { await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); r = await call(care, 'A', 'POST', { petId: bp.id, action: 'water' }); ok(r.code === 200, 'cuida do amigo'); }
+    if (k.id === 'd_gift') { r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'petisco' }); ok(r.code === 200, 'manda presente'); }
+    r = await call(rewards, 'A', 'POST', { action: 'mission', id: k.id }); ok(r.code === 200 && r.body.reward === k.reward, 'missão cumprida paga: ' + k.id);
+    r = await call(rewards, 'A', 'POST', { action: 'mission', id: k.id }); ok(r.code === 409, 'missão paga uma vez: ' + k.id);
+  }
+  r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'd_all' }); ok(r.code === 200 && r.body.reward === 20, 'bônus por cumprir as 3 missões');
+  r = await call(rewards, 'A', 'POST', { action: 'discover', id: 'sapo' }); ok(r.body.reward === 5 && r.body.album.includes('sapo'), 'descoberta nova paga');
+  r = await call(rewards, 'A', 'POST', { action: 'discover', id: 'sapo' }); ok(r.body.reward === 0, 'descoberta repetida não paga');
+  for (const id of ['dragao', '__proto__', null]) { r = await call(rewards, 'A', 'POST', { action: 'discover', id }); ok(r.code === 400, 'descoberta inventada é recusada'); }
+  for (const id of ['mosquito', 'vagalume', 'mariposa', 'formigas', 'libelula', 'borboleta_azul', 'borboleta_rosa']) await call(rewards, 'A', 'POST', { action: 'discover', id });
+  r = await call(rewards, 'A', 'POST', { action: 'discover', id: 'passarinho_azul' }); ok(r.code === 429, 'limite de descobertas por dia');
+  r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'constructor' }); ok(r.code === 400, 'presente inventado é recusado');
+  r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'gorro' }); ok(r.code === 400, 'gorro de Natal não é presenteável');
+  const [x] = await q`SELECT id FROM players WHERE google_subject='X'`;
+  if (x) { r = await call(friends, 'A', 'POST', { action: 'gift', playerId: x.id, item: 'petisco' }); ok(r.code === 403, 'só presenteia amigos'); }
+  const c0 = (await q`SELECT coins FROM pets WHERE owner_id=${a.id} AND died_at IS NULL`)[0].coins;
+  r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'bone' }); ok(r.code === 200 && r.body.coins === c0 - 30, 'presente cobra de quem manda');
+  ok((await q`SELECT qty FROM inventory WHERE owner_id=${b.id} AND item='bone'`)[0]?.qty === 1, 'amigo recebe na mochila');
+  r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'bone' }); ok(r.code === 409 || r.code === 429, 'não repete acessório que o amigo já tem');
+  await q`DELETE FROM gifts WHERE sender=${a.id}`;
+  for (let i = 0; i < 3; i++) await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'petisco' });
+  r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'petisco' }); ok(r.code === 429, 'até 3 presentes por dia');
+  r = await call(friends, 'B', 'GET'); ok(r.body.gifts.length >= 3 && r.body.gifts[0].from_name, 'amigo vê os presentes recebidos');
+  r = await call(friends, 'B', 'GET'); ok(r.body.gifts.length === 0, 'presente aparece uma vez só');
+  r = await call(shop, 'A', 'POST', { action: 'buy', item: 'laguinho' }); ok(r.code === 200 && r.body.items.some(i => i.item === 'laguinho'), 'compra decoração nova');
+  r = await call(shop, 'A', 'POST', { action: 'buy', item: 'flor' }); r = await call(shop, 'A', 'POST', { action: 'equip', item: 'flor' }); ok(r.body.items.find(i => i.item === 'flor')?.equipped && !r.body.items.find(i => i.item === 'chapeu')?.equipped, 'acessório novo troca o anterior');
+}
 r = await call(pet, 'Y', 'POST', { name: '\u202E<img src=x>\u0000', species: 'cat', color: 'Preto' }); ok(r.code === 201 && r.body.pet.name === '<img src=x>', 'nome sem caracteres invisíveis (e guardado como texto, nunca executado)');
 r = await call(pet, 'Y2', 'POST', { name: '\u200B\u0000\u202E', species: 'cat', color: 'Preto' }); ok(r.code === 400, 'nome só com caracteres invisíveis é recusado');
 r = await call(pet, 'Y3', 'POST', { name: 'Rex', species: 'dragon', color: 'Preto' }); ok(r.code === 400, 'espécie inventada é recusada');
@@ -110,8 +150,9 @@ r = await call(account, 'A', 'DELETE', { confirm: 'EXCLUIR' }); ok(r.code === 20
 const left = async t => (await q`SELECT count(*)::int AS n FROM players WHERE google_subject='A'`)[0].n;
 ok(await left() === 0, 'jogador apagado');
 ok((await q`SELECT count(*)::int AS n FROM pets WHERE owner_id=${a.id}`)[0].n === 0, 'animais apagados');
-for (const t of ['inventory', 'achievements', 'daily_rewards']) ok((await db.query(`SELECT count(*)::int AS n FROM ${t} WHERE owner_id=$1`, [a.id])).rows[0].n === 0, t + ' apagado');
+for (const t of ['inventory', 'achievements', 'daily_rewards', 'mission_claims', 'album']) ok((await db.query(`SELECT count(*)::int AS n FROM ${t} WHERE owner_id=$1`, [a.id])).rows[0].n === 0, t + ' apagado');
 ok((await q`SELECT count(*)::int AS n FROM friendships WHERE requester=${a.id} OR recipient=${a.id}`)[0].n === 0, 'amizades apagadas');
+ok((await q`SELECT count(*)::int AS n FROM gifts WHERE sender=${a.id} OR recipient=${a.id}`)[0].n === 0, 'presentes apagados');
 ok((await q`SELECT count(*)::int AS n FROM care_events WHERE actor_id=${a.id}`)[0].n === 0, 'histórico de cuidados apagado');
 ok((await q`SELECT count(*)::int AS n FROM sessions WHERE google_subject='A'`)[0].n === 0, 'sessões apagadas');
 const [bPetAfter] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id}`; ok(bPetAfter && bPetAfter.id === bPetBefore.id && bPetAfter.coins === bPetBefore.coins, 'animal de outro jogador intacto');
