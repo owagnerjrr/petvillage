@@ -50,7 +50,7 @@ if(species==='bird'||species==='bat'){
   if(bat)for(const side of [-1,1]){c.save();c.scale(side,1);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));c.restore()}
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
  }
- if(blanket&&!flying)quilt(c,[[-27,8],[27,8],[29,37],[-29,37]]);
+ if(blanket&&!flying)quilt(c,[[-27,4],[27,4],[18,34],[-18,34]],true);
  c.save();c.translate(hang?0:8+(bat?0:Math.max(-1,bob)*3.5),-13+(bat?0:Math.abs(bob)*1.2));let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
  if(bat){poly([[-23,-7],[-28,-39],[-9,-24],[9,-24],[28,-39],[23,-7]],fur);poly([[-23,-31],[-13,-23],[-21,-15]],light,null);poly([[23,-31],[13,-23],[21,-15]],light,null)}
  else{const up=happy||air||flying||walk||mood==='happy'?1:nap||mood==='sad'||sick?0:.55;c.save();c.translate(2,-16);c.rotate(-(1-up)*.95);poly([[-9,0],[-2,-28],[7,-17],[13,-1]],light);poly([[-2,-28],[3,-34],[6,-20]],light);c.restore()}
@@ -107,8 +107,8 @@ const FACING_POSES = new Set(['walk', 'run', 'sit', 'lie', 'nap']);
 const INK = '#674939', CREAM = '#fff0d4';
 // Cobertor de verdade: manta xadrez com barra clara, contorno e franjinhas na borda de baixo.
 // pts = [canto sup. esq., canto sup. dir., canto inf. dir., canto inf. esq.]
-function quilt(c, pts) {
-  const [a, b, r, l] = pts, path = () => { c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo((a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 4, b[0], b[1]); c.lineTo(r[0], r[1]); c.lineTo(l[0], l[1]); c.closePath(); };
+function quilt(c, pts, wrap = false) {
+  const [a, b, r, l] = pts, path = () => { c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo((a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 4, b[0], b[1]); if (wrap) { c.quadraticCurveTo(b[0] + 3, (b[1] + r[1]) / 2, r[0], r[1]); c.quadraticCurveTo((r[0] + l[0]) / 2, r[1] + 6, l[0], l[1]); c.quadraticCurveTo(a[0] - 3, (a[1] + l[1]) / 2, a[0], a[1]); } else { c.lineTo(r[0], r[1]); c.lineTo(l[0], l[1]); } c.closePath(); };
   c.save(); path(); c.fillStyle = '#6f9fd8'; c.fill(); c.clip();
   const x0 = Math.min(a[0], l[0]) - 2, x1 = Math.max(b[0], r[0]) + 2, y0 = Math.min(a[1], b[1]) - 6, y1 = Math.max(r[1], l[1]) + 2;
   c.fillStyle = 'rgba(255,255,255,.28)'; for (let x = x0 + 3; x < x1; x += 9) c.fillRect(x, y0, 3, y1 - y0);
@@ -117,6 +117,7 @@ function quilt(c, pts) {
   c.fillStyle = '#e0605a'; c.fillRect(x0, y0 + 7, x1 - x0, 1.5);
   c.restore();
   c.save(); path(); c.strokeStyle = INK; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+  if (wrap) { c.lineWidth = 1.5; c.beginPath(); c.moveTo(b[0] - 4, b[1] + 1); c.quadraticCurveTo((a[0] + b[0]) / 2 + 4, (b[1] + r[1]) / 2, (r[0] + l[0]) / 2 - 2, r[1] + 5); c.stroke(); c.restore(); return; }
   const n = Math.max(3, Math.round(Math.abs(r[0] - l[0]) / 5));
   c.fillStyle = '#f3e7c9'; for (let k = 0; k <= n; k++) { const u = k / n, x = l[0] + (r[0] - l[0]) * u, y = l[1] + (r[1] - l[1]) * u; c.fillRect(Math.round(x) - .75, y, 1.5, 3.5); }
   c.restore();
@@ -300,7 +301,7 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   if (bat) for (const s of [-1, 1]) { c.save(); c.scale(s, 1); c.rotate(-.35); K.poly([[0, 0], [w * .45, -18], [w * .6, -6], [w * .4, 14], [0, 15]], stripe); c.restore(); }
   K.oval(0, 14, 22, 26, fur, INK);
   if (!bat) { c.save(); c.translate(0, 30); c.rotate(-bob * .2); K.poly([[-6, 0], [6, 0], [4, 28], [0, 32], [-4, 28]], stripe); c.restore(); for (const s of [-1, 1]) { K.poly([[s * 4, -4], [s * 22, 4], [s * 20, 34], [s * 8, 30]], stripe); K.rect(s > 0 ? 12 : -18, 10, 6, 4, '#f7f3e6'); } }
-  if (blanket) quilt(c, [[-27, 8], [27, 8], [29, 37], [-29, 37]]);
+  if (blanket) quilt(c, [[-27, 4], [27, 4], [18, 34], [-18, 34]], true);
   c.save(); c.translate(bob * 1.5, -13 + Math.abs(bob) * 2.2); c.rotate(bob * .05); const hs = age === 0 ? 1.15 : age === 1 ? 1.06 : 1; c.scale(hs, hs);
   if (bat) { K.poly([[-23, -7], [-28, -39], [-9, -24], [9, -24], [28, -39], [23, -7]], fur); }
   else K.poly([[-7, -16], [0, -44], [9, -33], [15, -17]], light);
