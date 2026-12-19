@@ -404,7 +404,7 @@ function careTiles(){if(!p)return;const elapsed=k=>Math.floor((Date.now()-p[k])/
  T('tWater',elapsed('water')>=5?'need':null,elapsed('water')>=5?'com sede · grátis':'grátis');
  const dirty=(p.waste||[]).length;T('tClean',dirty?'need':null,dirty?'precisa limpar':'grátis');
  const reward=Date.now()-(p.playReward||0)>=4*H;T('tPlay',null,reward?'rende +5 🪙':'brincar');
- T('tBlanket',p.blanket?'on':(p.coldSince?'need':null),p.blanket?'ligado':(p.coldSince?'está com frio!':'desligado'));
+ T('tBlanket',p.covered?'on':(p.coldSince?'need':null),p.covered?'ligado':(p.coldSince?'está com frio!':'desligado'));
  T('tMed',p.sickSince||p.coldSince?'alert':null,p.sickSince||p.coldSince?'10 🪙 · está doente, cuide agora!':'10 🪙 · quando estiver doente')}
 function openItems(){
  // Mochila única: abas Cuidar · Itens · Loja · Prêmios · Mais.
