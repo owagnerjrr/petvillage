@@ -1,12 +1,15 @@
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 import { randomInt } from 'node:crypto';
+import { CATALOG, GIFTABLE } from './_catalog.js';
 // Código de amizade curto: 6 caracteres sem os que se confundem (0/O, 1/I/L). O código antigo (UUID) continua valendo.
 const ABC='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newCode=()=>Array.from({length:6},()=>ABC[randomInt(ABC.length)]).join('');
 const clean=v=>typeof v==='string'?v.toUpperCase().replace(/[^0-9A-Z]/g,''):'';
 let ready=false;
-async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;ready=true}
+async function ensureShortCodes(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS short_code text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`CREATE UNIQUE INDEX IF NOT EXISTS players_short_code ON players(short_code)`;
+ await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;
+ await sql`CREATE TABLE IF NOT EXISTS gifts (id bigserial PRIMARY KEY,sender uuid NOT NULL REFERENCES players(id),recipient uuid NOT NULL REFERENCES players(id),item text NOT NULL,seen boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())`;ready=true}
 async function shortCodeFor(sql,me){if(me.short_code)return me.short_code;for(let k=0;k<8;k++){try{const [r]=await sql`UPDATE players SET short_code=${newCode()} WHERE id=${me.id} AND short_code IS NULL RETURNING short_code`;if(r)return r.short_code;const [x]=await sql`SELECT short_code FROM players WHERE id=${me.id}`;if(x?.short_code)return x.short_code}catch{/* código repetido: tenta outro */}}throw Error('code')}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
@@ -27,7 +30,9 @@ export default async function handler(req,res){
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.name END AS pet_name,
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.species END AS species,
    CASE WHEN f.status='pending' AND f.requester=${me.id} THEN NULL ELSE t.color END AS color FROM friendships f JOIN players p ON p.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END LEFT JOIN pets t ON t.owner_id=p.id AND t.died_at IS NULL WHERE (f.requester=${me.id} OR f.recipient=${me.id}) AND f.status<>'declined'`;
- return res.json({friendCode:await shortCodeFor(sql,me),friends});
+ // Presentes recebidos que a pessoa ainda não viu (aparecem uma vez e são marcados como vistos).
+ const gifts=await sql`UPDATE gifts g SET seen=true FROM players s WHERE g.recipient=${me.id} AND NOT g.seen AND s.id=g.sender RETURNING g.item,COALESCE(NULLIF(s.nickname,''),split_part(s.display_name,' ',1)) AS from_name`;
+ return res.json({friendCode:await shortCodeFor(sql,me),friends,gifts});
  }
  const {action,code,playerId}=req.body||{};
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -47,6 +52,21 @@ export default async function handler(req,res){
  const status=action==='accept'?'accepted':'declined';
  const rows=await sql`UPDATE friendships SET status=${status} WHERE requester=${playerId} AND recipient=${me.id} AND status='pending' RETURNING requester`;
  return res.status(rows.length?200:404).json({ok:!!rows.length});
+ }
+ if(action==='gift'){
+ // Presente: quem manda paga com as próprias moedas; o amigo recebe na mochila. Até 3 por dia.
+ const {item}=req.body||{};
+ if(typeof item!=='string'||!GIFTABLE.includes(item))return res.status(400).json({error:'Presente inválido'});
+ const friend=(await sql`SELECT EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND ((requester=${me.id} AND recipient=${playerId}) OR (recipient=${me.id} AND requester=${playerId}))) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${playerId} AND died_at IS NULL) AS ok`)[0].ok;
+ if(!friend)return res.status(403).json({error:'Só dá para presentear amigos'});
+ if((await sql`SELECT count(*)::int AS n FROM gifts WHERE sender=${me.id} AND created_at>now()-interval '1 day'`)[0].n>=3)return res.status(429).json({error:'Você já mandou 3 presentes hoje. Amanhã tem mais!'});
+ if(item!=='petisco'&&(await sql`SELECT qty FROM inventory WHERE owner_id=${playerId} AND item=${item}`)[0]?.qty>0)return res.status(409).json({error:'Seu amigo já tem esse item'});
+ const price=CATALOG[item].price;
+ const paid=await sql`UPDATE pets SET coins=coins-${price} WHERE owner_id=${me.id} AND died_at IS NULL AND coins>=${price} RETURNING coins`;
+ if(!paid.length)return res.status(402).json({error:'Moedas insuficientes'});
+ await sql`INSERT INTO inventory(owner_id,item,qty) VALUES(${playerId},${item},1) ON CONFLICT(owner_id,item) DO UPDATE SET qty=inventory.qty+1,updated_at=now()`;
+ await sql`INSERT INTO gifts(sender,recipient,item) VALUES(${me.id},${playerId},${item})`;
+ return res.json({ok:true,coins:paid[0].coins});
  }
  if(action==='remove'){
  const rows=await sql`DELETE FROM friendships WHERE (requester=${me.id} AND recipient=${playerId}) OR (recipient=${me.id} AND requester=${playerId}) RETURNING requester`;

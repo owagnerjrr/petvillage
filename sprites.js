@@ -456,6 +456,24 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     K.poly([[-w * .85, -3], [w * .85, -3], [w * .8, 4], [-w * .8, 4]], '#d0524a');
     for (let k = -2; k <= 2; k++) K.rect(k * w * .32 - 2, -3, 3, 7, '#f6e3b4');
     if (!back) { K.poly([[w * .35, 2], [w * .55, 2], [w * .6, 15], [w * .38, 15]], '#d0524a'); K.rect(w * .38, 13, w * .22, 3, '#f6e3b4'); }
+  } else if (acc === 'bone') {                     // boné com aba
+    c.translate(cx, top + 4);
+    K.poly([[-w * .46, 0], [w * .46, 0], [w * .38, -9], [w * .14, -13], [-w * .14, -13], [-w * .38, -9]], '#3f7fc9');
+    K.rect(-w * .46, -2, w * .92, 3, '#2f63a3');
+    if (!back) { K.poly([[w * .2, -1], [w * .85, 1], [w * .8, 4], [w * .2, 2]], '#2f63a3'); K.oval(0, -8, 3, 3, '#f2c14e', INK); }
+    K.rect(-1.5, -14, 3, 2, '#2f63a3');
+  } else if (acc === 'flor') {                     // flor presa na orelha
+    c.translate(cx - w * .5, top + 5);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - .3; K.oval(Math.cos(a) * 4.2, Math.sin(a) * 4.2, 3.3, 3.3, '#f7a8c4', INK); }
+    K.oval(0, 0, 2.6, 2.6, '#f6d34a', INK); K.poly([[2, 4], [7, 9], [5, 10], [1, 5]], '#5f9e4a');
+  } else if (acc === 'gravata') {                  // gravatinha borboleta no pescoço
+    c.translate(cx, bottom - 1);
+    if (!back) { K.poly([[0, 0], [-8, -5], [-8, 5]], '#3a3550', INK); K.poly([[0, 0], [8, -5], [8, 5]], '#3a3550', INK); K.oval(0, 0, 2.2, 2.4, '#5a5478', INK); }
+    else K.rect(-w * .6, -2, w * 1.2, 3, '#3a3550');
+  } else if (acc === 'bandana') {                  // bandana triangular no pescoço
+    c.translate(cx, bottom - 3);
+    K.poly([[-w * .8, -2], [w * .8, -2], [w * .75, 3], [-w * .75, 3]], '#d94f4f');
+    if (!back) { K.poly([[-w * .55, 2], [w * .55, 2], [0, 15]], '#d94f4f', INK); for (const [x, y] of [[-w * .25, 5], [w * .2, 6], [0, 10]]) K.oval(x, y, 1.4, 1.4, '#fbf1d8'); }
   }
   c.restore();
 }

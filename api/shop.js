@@ -2,11 +2,8 @@ import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 // Loja: itens comprados com as moedas do próprio animal. A tabela de inventário é criada
 // automaticamente na primeira chamada (CREATE TABLE IF NOT EXISTS), sem alterar dados existentes.
-export const CATALOG={
- laco:{price:25,kind:'accessory'},gorro:{price:20,kind:'accessory'},chapeu:{price:30,kind:'accessory'},cachecol:{price:25,kind:'accessory'},coroa:{price:60,kind:'accessory'},
- novelo:{price:15,kind:'toy'},camaluxo:{price:40,kind:'decor'},flores:{price:20,kind:'decor'},
- petisco:{price:5,kind:'consumable'}
-};
+import { CATALOG, ACCESSORIES } from './_catalog.js';
+export { CATALOG };
 let ready=false;
 async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;ready=true}
 export default async function handler(req,res){
@@ -33,7 +30,7 @@ export default async function handler(req,res){
  }
  if(action==='equip'){
   if(item!=null&&(!c||c.kind!=='accessory'))return res.status(400).json({error:'Item inválido'});
-  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item IN ('laco','chapeu','cachecol','coroa','gorro')`;
+  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item = ANY(${ACCESSORIES})`;
   return res.json(await list());
  }
  if(action==='use'){

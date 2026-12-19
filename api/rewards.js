@@ -6,10 +6,24 @@ export const ACHIEVEMENTS={
  primeira_bolinha:10,carinho_10:10,carinho_100:30,limpeza_5:10,comprou_item:10,acessorio:5,visitou_amigo:15,amigo_novo:15,
  sequencia_3:10,sequencia_7:25,sequencia_30:80,curou:10,dormiu_cama:5,adulto:30,natal:20
 };
-const DAILY=[5,7,9,11,13,15,30];                 // 7º dia seguido rende mais
+const DAILY=[5,7,9,11,13,15,30];
+// Missões: o progresso vem só do que o servidor registrou (cuidados e presentes), então não dá para trapacear.
+export const MISSIONS={
+ d_food:{a:'food',n:2,r:10},d_water:{a:'water',n:2,r:10},d_love:{a:'love',n:5,r:10},d_play:{a:'play',n:3,r:10},d_clean:{a:'clean',n:1,r:10},
+ d_friend:{a:'friend',n:1,r:15},d_gift:{a:'gift',n:1,r:15},d_all:{a:'all',n:3,r:20},
+ w_love:{a:'love',n:25,r:40,week:true},w_play:{a:'play',n:12,r:40,week:true},w_days:{a:'days',n:5,r:50,week:true},w_friend:{a:'friend',n:3,r:40,week:true},w_clean:{a:'clean',n:5,r:40,week:true}
+};
+// Álbum de descobertas: bichos que o seu animal já viu no jardim.
+export const ALBUM=['borboleta_amarela','borboleta_branca','borboleta_azul','borboleta_laranja','borboleta_rosa','passarinho_marrom','passarinho_cinza','passarinho_ruivo','passarinho_azul','formigas','mosquito','vagalume','mariposa','mariposa_lua','sapo','libelula'];
+const pickDaily=(owner,day,social)=>{const pool=['d_food','d_water','d_love','d_play','d_clean'];let h=0;for(const ch of owner+day)h=(h*31+ch.charCodeAt(0))>>>0;
+ const out=[];while(out.length<(social?2:3)){const k=pool.splice(h%pool.length,1)[0];out.push(k);h=(h*1103515245+12345)>>>0}
+ if(social)out.push(h%2?'d_friend':'d_gift');return out};                 // 7º dia seguido rende mais
 let ready=false;
 async function migrate(sql){if(ready)return;
  await sql`CREATE TABLE IF NOT EXISTS daily_rewards (owner_id uuid PRIMARY KEY REFERENCES players(id),last_day date NOT NULL,streak integer NOT NULL DEFAULT 1,best integer NOT NULL DEFAULT 1)`;
+ await sql`CREATE TABLE IF NOT EXISTS mission_claims (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,period date NOT NULL,claimed_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id,period))`;
+ await sql`CREATE TABLE IF NOT EXISTS album (owner_id uuid NOT NULL REFERENCES players(id),entry text NOT NULL,first_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,entry))`;
+ await sql`CREATE TABLE IF NOT EXISTS gifts (id bigserial PRIMARY KEY,sender uuid NOT NULL REFERENCES players(id),recipient uuid NOT NULL REFERENCES players(id),item text NOT NULL,seen boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())`;
  await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
  ready=true}
 export default async function handler(req,res){
@@ -22,10 +36,22 @@ export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL);await migrate(sql);
  const [me]=await sql`SELECT a.id,p.id AS pet_id FROM players a JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL WHERE a.google_subject=${sub}`;
  if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
- const today=(await sql`SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date AS d`)[0].d;
+ const [per]=await sql`SELECT to_char((now() AT TIME ZONE 'America/Sao_Paulo')::date,'YYYY-MM-DD') AS day,to_char(date_trunc('week',now() AT TIME ZONE 'America/Sao_Paulo')::date,'YYYY-MM-DD') AS week`;
+ // Progresso das missões de hoje e da semana (segunda a domingo, horário de Brasília).
+ const missions=async()=>{
+  const social=(await sql`SELECT EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND (requester=${me.id} OR recipient=${me.id})) AS ok`)[0].ok;
+  const ev=await sql`SELECT ce.action,(p.owner_id<>${me.id}) AS friend,count(*) FILTER (WHERE (ce.created_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date)::int AS d,count(*)::int AS w
+   FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND (ce.created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date GROUP BY 1,2`;
+  const [x]=await sql`SELECT (SELECT count(DISTINCT (created_at AT TIME ZONE 'America/Sao_Paulo')::date) FROM care_events WHERE actor_id=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date)::int AS days,
+   (SELECT count(*) FROM gifts WHERE sender=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date)::int AS gd`;
+  const claims=new Set((await sql`SELECT id,to_char(period,'YYYY-MM-DD') AS period FROM mission_claims WHERE owner_id=${me.id} AND period>=${per.week}::date`).map(r=>r.id+'@'+r.period));
+  const count=(a,week)=>a==='days'?x.days:a==='gift'?x.gd:a==='friend'?ev.filter(e=>e.friend).reduce((s,e)=>s+(week?e.w:e.d),0):ev.filter(e=>e.action===a&&!e.friend).reduce((s,e)=>s+(week?e.w:e.d),0);
+  const daily=pickDaily(me.id,per.day,social),weekly=['w_love','w_play','w_days',social?'w_friend':'w_clean'];
+  const item=id=>{const M=MISSIONS[id],period=M.week?per.week:per.day;const done=id==='d_all'?daily.filter(k=>claims.has(k+'@'+per.day)).length:count(M.a,M.week);return {id,n:M.n,reward:M.r,progress:Math.min(M.n,done),claimed:claims.has(id+'@'+period)}};
+  return {day:per.day,week:per.week,daily:[...daily,'d_all'].map(item),weekly:weekly.map(item)}};
  const state=async(extra={})=>{const [d]=await sql`SELECT last_day,streak,best,(last_day=(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS claimed_today FROM daily_rewards WHERE owner_id=${me.id}`;
   const ach=await sql`SELECT id,unlocked_at FROM achievements WHERE owner_id=${me.id}`;const [c]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
-  return {coins:c.coins,daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
+  return {coins:c.coins,missions:await missions(),album:(await sql`SELECT entry FROM album WHERE owner_id=${me.id} ORDER BY first_at`).map(r=>r.entry),daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
  if(req.method==='GET')return res.json(await state());
  const {action,id}=req.body||{};
  if(action==='daily'){
@@ -58,6 +84,27 @@ export default async function handler(req,res){
   const rows=await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},${id}) ON CONFLICT DO NOTHING RETURNING id`;
   if(rows.length)await sql`UPDATE pets SET coins=coins+${ACHIEVEMENTS[id]} WHERE id=${me.pet_id}`;
   return res.json(await state({reward:rows.length?ACHIEVEMENTS[id]:0}));
+ }
+ if(action==='mission'){
+  const ms=await missions(),m=[...ms.daily,...ms.weekly].find(k=>k.id===id);
+  if(typeof id!=='string'||!m)return res.status(400).json({error:'Missão inválida'});
+  if(m.progress<m.n)return res.status(403).json({error:'Missão ainda não cumprida',...await state()});
+  const rows=await sql`INSERT INTO mission_claims(owner_id,id,period) VALUES(${me.id},${id},${MISSIONS[id].week?per.week:per.day}::date) ON CONFLICT DO NOTHING RETURNING id`;
+  if(!rows.length)return res.status(409).json({error:'Recompensa já resgatada',...await state()});
+  await sql`UPDATE pets SET coins=coins+${m.reward} WHERE id=${me.pet_id}`;
+  return res.json(await state({reward:m.reward}));
+ }
+ if(action==='discover'){
+  // Cada bicho novo no álbum rende 5 moedas; completar o álbum rende 50. Limite diário evita abuso.
+  if(typeof id!=='string'||!ALBUM.includes(id))return res.status(400).json({error:'Descoberta inválida'});
+  const today=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id} AND (first_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`)[0].n;
+  if(today>=8)return res.status(429).json({error:'Muitas descobertas hoje. Amanhã tem mais!',...await state()});
+  const rows=await sql`INSERT INTO album(owner_id,entry) VALUES(${me.id},${id}) ON CONFLICT DO NOTHING RETURNING entry`;
+  let reward=0;
+  if(rows.length){reward=5;const n=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id}`)[0].n;
+   if(n>=ALBUM.length&&(await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},'album_completo') ON CONFLICT DO NOTHING RETURNING id`).length)reward+=50;
+   await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id}`}
+  return res.json(await state({reward,isNew:!!rows.length}));
  }
  if(action==='gift'){
   // Presente de Natal: de 24/12 a 6/1, uma vez por ano: 50 moedas + gorro de Natal.
