@@ -129,7 +129,7 @@ export function purr(on, kind = 'cat') {
 }
 
 // ---------- efeitos da interface ----------
-export const sfx = {
+const sfxRaw = {
   tap: () => whistle({ t: now(), dur: .07, f: [900, 1200], vol: .12, harm: .1, wet: .1 }),
   coin: () => { const t = now(); for (const [k, f] of [[0, 1568], [.07, 2093]]) { whistle({ t: t + k, dur: .35, f: [f, f], vol: .14, harm: .35, wet: .35 }); whistle({ t: t + k, dur: .25, f: [f * 3, f * 3], vol: .03, harm: 0, wet: .3 }); } },
   eat: () => { const t = now(); for (let i = 0; i < 6; i++) burst({ t: t + i * rnd(.11, .16), dur: rnd(.03, .06), f: rnd(1800, 3500), q: 1.2, vol: .3 }); },
@@ -139,6 +139,8 @@ export const sfx = {
   medicine: () => { const t = now(); whistle({ t, dur: .18, f: [784, 784], vol: .12, harm: .3, wet: .3 }); whistle({ t: t + .12, dur: .3, f: [1175, 1175], vol: .12, harm: .3, wet: .3 }); },
   pop: () => { const t = now(); thump(t, 300, 90, .06, .2); burst({ t, dur: .04, f: 2500, q: 2, vol: .1 }); },
 };
+// Efeitos nunca quebram o jogo: sem áudio liberado (ou com o som desligado), simplesmente não tocam.
+export const sfx = Object.fromEntries(Object.entries(sfxRaw).map(([k, f]) => [k, () => { if (!ctx) return; try { f(); } catch {} }]));
 
 // ---------- ambiente ----------
 let rainNode = null, nextAmb = 0, nightAmb = false;
