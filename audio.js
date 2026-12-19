@@ -137,6 +137,10 @@ const sfxRaw = {
   ball: () => { const t = now(); thump(t, 180, 70, .12, .4); whistle({ t, dur: .05, f: [1500, 900], vol: .05, harm: 0 }); },
   clean: () => { const t = now(); for (let i = 0; i < 3; i++) burst({ t: t + i * .12, dur: .14, f: 5000, q: .6, vol: .15, type: 'highpass' }); },
   medicine: () => { const t = now(); whistle({ t, dur: .18, f: [784, 784], vol: .12, harm: .3, wet: .3 }); whistle({ t: t + .12, dur: .3, f: [1175, 1175], vol: .12, harm: .3, wet: .3 }); },
+  tweet: () => { const t = now(), n = 2 + Math.floor(Math.random() * 3), f0 = rnd(2900, 3800); for (let i = 0; i < n; i++) whistle({ t: t + i * rnd(.09, .14), dur: rnd(.05, .09), f: [f0 * rnd(.95, 1.1), f0 * rnd(1.15, 1.35)], vol: .05, harm: .05, wet: .3 }); },
+  buzz: () => { const t = now(); whistle({ t, dur: rnd(.5, .9), f: [rnd(560, 640), rnd(600, 700)], fm: 23, fmDepth: 25, vol: .018, harm: .9, wet: .05 }); },
+  croak: () => { const t = now(); for (let i = 0; i < 2; i++) { burst({ t: t + i * .2, dur: .13, f: 420, q: 4, vol: .12 }); thump(t + i * .2, 170, 110, .12, .08); } },
+  snap: () => { const t = now(); burst({ t, dur: .03, f: 3200, q: 2, vol: .12 }); thump(t, 260, 120, .05, .12); },
   pop: () => { const t = now(); thump(t, 300, 90, .06, .2); burst({ t, dur: .04, f: 2500, q: 2, vol: .1 }); },
 };
 // Efeitos nunca quebram o jogo: sem áudio liberado (ou com o som desligado), simplesmente não tocam.
