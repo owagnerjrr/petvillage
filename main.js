@@ -432,7 +432,7 @@ function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUS
 function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
  const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),layout:(applyLayout(),appliedLayout)};
- giftSpot=env.gift&&scene==='house'?{x:210,y:310}:null;Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
+ giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
  $('shelter').hidden=!(p&&authenticated&&!p.died&&!indoors&&raining()&&!rainDismissed);
@@ -443,7 +443,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
   const ctx=ctxFor(t),m=motion;if(m.scene!==scene)Brain.enterScene(m,scene,t);
   if(scene==='house'&&ctx.kind==='bird')items.push({y:300,draw:()=>birdhouse(22,300,m.hidden,t)});
   if(scene==='house'&&ctx.kind!=='bird'&&ctx.kind!=='bat'){const k=items.findIndex(it=>it.id==='wallbranch');if(k>=0)items.splice(k,1)}
-  if(scene==='house'&&ctx.kind==='hamster'){const k=items.findIndex(it=>it.id==='plant');if(k>=0)items.splice(k,1,{y:438,draw:()=>wheel(37,438,m.wheelSpin||0,false)});if(m.inWheel)items.push({y:438.7,draw:()=>wheel(37,438,m.wheelSpin||0,true)})}
+  if(scene==='house'&&ctx.kind==='hamster'){const k=items.findIndex(it=>it.id==='plant');if(k>=0){const Wh=N.SCENES.house.wheel;items.splice(k,1,{y:Wh.y,draw:()=>wheel(Wh.x-3,Wh.y,m.wheelSpin||0,false)});if(m.inWheel)items.push({y:Wh.y+.7,draw:()=>wheel(Wh.x-3,Wh.y,m.wheelSpin||0,true)})}}
   const hits0=m.hits||0,r=Brain.update(m,t,dt,ctx),d=N.depthAt(scene,m.fy),sz=[.76,.89,1][ctx.age],scale=d*sz;
   if((m.hits||0)>hits0)Sound.sfx.ball();
   if(m.onBed&&Brain.isAsleep(m))unlock('dormiu_cama');
@@ -569,23 +569,25 @@ function playPicker(){if(!p||p.died)return;const box=document.createElement('div
  if(more){const shopB=document.createElement('button');shopB.textContent='🛍️ Ver '+(more>1?'mais '+more+' brinquedos':'mais 1 brinquedo')+' na loja';shopB.onclick=()=>{box.remove();shopTab='shop';openItems()};d.append(shopB)}
  const x=document.createElement('button');x.textContent='Cancelar';x.onclick=()=>box.remove();d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 // ---------- Modo decorar ----------
-const DECOR_HALF={bed:[46,20],bowls:[34,12],box:[20,22],rug:[62,20]},DECOR_NAME={bed:'🛏️ Caminha',bowls:'🥣 Potes',box:'📦 Caixa',rug:'🟠 Tapete'};
-const decorItems=()=>['bed','bowls',...(hasDecor('caixa')?['box']:[]),...(hasDecor('tapete')?['rug']:[])];
-function drawDecorHandles(t){const L=editing.draft,bad=new Set(N.layoutClashes(L));c.save();c.lineWidth=2;c.setLineDash([5,4]);c.lineDashOffset=-t/60;c.font='700 9px system-ui,sans-serif';c.textAlign='center';
- for(const k of decorItems()){const [hw,hh]=DECOR_HALF[k],x=L[k].x,y=L[k].y-(k==='box'?12:k==='bed'?4:0),on=editing.drag===k;c.strokeStyle=bad.has(k)?'#e0484d':on?'#ffffff':'rgba(255,255,255,.75)';c.fillStyle=bad.has(k)?'rgba(224,72,77,.18)':on?'rgba(255,255,255,.18)':'rgba(255,255,255,.06)';c.beginPath();c.roundRect(x-hw,y-hh,hw*2,hh*2,8);c.fill();c.stroke();
-  c.fillStyle='rgba(60,40,30,.75)';c.fillRect(x-24,y-hh-13,48,11);c.fillStyle='#fff';c.fillText(DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),x,y-hh-4)}
+// Cada móvel: [meia largura, meia altura, quanto o desenho sobe acima da base] (para a área de toque e o contorno).
+const DECOR_BOX={bed:[46,20,4],bowls:[34,12,0],box:[20,22,12],rug:[62,20,0],carpet:[100,46,0],plant:[16,26,22],drawer:[32,46,40],tree:[20,40,34]};
+const DECOR_NAME={bed:'🛏️ Caminha',bowls:'🥣 Potes',box:'📦 Caixa',rug:'🟠 Tapete',carpet:'🟤 Tapete grande',plant:'🪴 Vaso',drawer:'🗄️ Gaveteiro',tree:'🎄 Árvore'};
+const decorItems=()=>['carpet','bed','bowls','plant','drawer',...(isXmas()?['tree']:[]),...(hasDecor('caixa')?['box']:[]),...(hasDecor('tapete')?['rug']:[])];
+function drawDecorHandles(t){const L=editing.draft,bad=new Set(N.layoutClashes(L,{box:hasDecor('caixa')}));c.save();c.lineWidth=2;c.setLineDash([5,4]);c.lineDashOffset=-t/60;c.font='700 9px system-ui,sans-serif';c.textAlign='center';
+ for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],x=L[k].x,y=L[k].y-up,on=editing.drag===k;if((k==='carpet'||k==='rug')&&!on&&editing.drag)continue;c.strokeStyle=bad.has(k)?'#e0484d':on?'#ffffff':'rgba(255,255,255,.75)';c.fillStyle=bad.has(k)?'rgba(224,72,77,.18)':on?'rgba(255,255,255,.18)':'rgba(255,255,255,.06)';c.beginPath();c.roundRect(x-hw,y-hh,hw*2,hh*2,8);c.fill();c.stroke();
+  const lbl=DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),lw=c.measureText(lbl).width+10;c.fillStyle='rgba(60,40,30,.75)';c.fillRect(x-lw/2,y-hh-13,lw,11);c.fillStyle='#fff';c.fillText(DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),x,y-hh-4)}
  c.restore()}
 function startDecor(){if(!p||p.died||hostDecor||editing)return;if(!indoors)toggleHome();$('items').hidden=true;
  editing={draft:{...houseLayout},drag:null,off:null};const bar=document.createElement('div');bar.className='decorbar';
- const tx=document.createElement('p');tx.textContent='Arraste os móveis para onde quiser 🛋️';const row=document.createElement('div');
+ const tx=document.createElement('p');tx.textContent='Arraste os móveis para qualquer lugar da casa 🛋️';const row=document.createElement('div');
  const mk=(t,f,main)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;if(main)b.className='go';return b};
  const end=()=>{bar.remove();layer.remove();editing=null;applyLayout();const m=motion;if(m.onBed){const b=N.SCENES.house.bed;m.fx=b.x;m.fy=b.y}else{const q=N.nearestFree('house',m.fx,m.fy);m.fx=q.x;m.fy=q.y}};
- row.append(mk('Cancelar',end),mk('Arrumação original',()=>{editing.draft=N.cleanLayout(null)}),mk('Salvar',async()=>{const bad=N.layoutClashes(editing.draft);if(bad.length){toast('Os móveis não podem ficar um em cima do outro: '+bad.map(k=>DECOR_NAME[k]).join(', '),3500);return}
+ row.append(mk('Cancelar',end),mk('Arrumação original',()=>{editing.draft=N.cleanLayout(null)}),mk('Salvar',async()=>{const bad=N.layoutClashes(editing.draft,{box:hasDecor('caixa')});if(bad.length){toast('Os móveis não podem ficar um em cima do outro: '+bad.map(k=>DECOR_NAME[k]).join(', '),3500);return}
   houseLayout=N.cleanLayout(editing.draft);p.layout=houseLayout;save();end();toast('Casa arrumada! 🏡');Sound.sfx.coin();if(social?.online())social.call('pet',{layout:houseLayout}).catch(e=>reportError(e,'layout'))},true));
  bar.append(tx,row);document.body.append(bar);
  const layer=document.createElement('div');layer.className='decorlayer';document.body.append(layer);
  const pt=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*320,y:(e.clientY-r.top)/r.height*canvas.height}};
- layer.onpointerdown=e=>{const q=pt(e),L=editing.draft;let best=null,bd=1e9;for(const k of decorItems()){const [hw,hh]=DECOR_HALF[k],cy=L[k].y-(k==='box'?12:k==='bed'?4:0);if(Math.abs(q.x-L[k].x)<hw+6&&Math.abs(q.y-cy)<hh+10){const d=Math.hypot(q.x-L[k].x,q.y-cy)+(k==='rug'?40:0);if(d<bd){bd=d;best=k}}}
+ layer.onpointerdown=e=>{const q=pt(e),L=editing.draft;let best=null,bd=1e9;for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],cy=L[k].y-up;if(Math.abs(q.x-L[k].x)<hw+6&&Math.abs(q.y-cy)<hh+10){const d=Math.hypot(q.x-L[k].x,q.y-cy)+(k==='rug'?60:k==='carpet'?120:0);if(d<bd){bd=d;best=k}}}
   if(best){editing.drag=best;editing.off={x:L[best].x-q.x,y:L[best].y-q.y};layer.setPointerCapture?.(e.pointerId);Sound.sfx.tap()}};
  layer.onpointermove=e=>{if(!editing?.drag)return;const q=pt(e),k=editing.drag;editing.draft={...editing.draft,[k]:{x:q.x+editing.off.x,y:q.y+editing.off.y}};editing.draft=N.cleanLayout(editing.draft)};
  layer.onpointerup=layer.onpointercancel=()=>{if(editing)editing.drag=null}}
