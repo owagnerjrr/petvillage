@@ -1,3 +1,4 @@
+import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 // Recompensa diária (com sequência de dias), conquistas e presente de Natal.
@@ -8,6 +9,8 @@ export const ACHIEVEMENTS={
 };
 const DAILY=[5,7,9,11,13,15,30];
 const MG_SECONDS=30,MG_MAX=90,MG_DAILY=3;
+// Cada minijogo: tempo mínimo de partida, pontuação máxima possível e moedas por ponto (até 12 por partida).
+const GAMES={chuva:{secs:MG_SECONDS-3,max:MG_MAX,per:1/3},esconde:{secs:12,max:15,per:.8}};
 // Missões: o progresso vem só do que o servidor registrou (cuidados e presentes), então não dá para trapacear.
 export const MISSIONS={
  d_food:{a:'food',n:2,r:10},d_water:{a:'water',n:2,r:10},d_love:{a:'love',n:5,r:10},d_play:{a:'play',n:3,r:10},d_clean:{a:'clean',n:1,r:10},
@@ -144,22 +147,57 @@ export default async function handler(req,res){
  // Até 3 partidas premiadas por dia (horário de Brasília); cada uma vale no máximo 12 moedas.
  if(action==='mg_start'){
   await sql`CREATE TABLE IF NOT EXISTS minigame_plays (id bigserial PRIMARY KEY,owner_id uuid NOT NULL REFERENCES players(id),day date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,score integer,reward integer NOT NULL DEFAULT 0)`;
+  await sql`ALTER TABLE minigame_plays ADD COLUMN IF NOT EXISTS game text NOT NULL DEFAULT 'chuva'`;
+  const game=GAMES[b.game]?b.game:'chuva';
   await sql`DELETE FROM minigame_plays WHERE owner_id=${me.id} AND finished_at IS NULL AND started_at<now()-interval '10 minutes'`;
-  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0`;
-  const [row]=await sql`INSERT INTO minigame_plays(owner_id,day) VALUES(${me.id},${per.day}::date) RETURNING id`;
+  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0 AND game=${game}`;
+  const [row]=await sql`INSERT INTO minigame_plays(owner_id,day,game) VALUES(${me.id},${per.day}::date,${game}) RETURNING id`;
   return res.json({playId:String(row.id),rewardsLeft:Math.max(0,MG_DAILY-n)});
+ }
+ // Diário do bichinho: os momentos marcantes, montados a partir do que já está guardado (nada novo é gravado).
+ if(action==='diary'){
+  const safe=async f=>{try{return await f()}catch{return []}};
+  const [pet]=await sql`SELECT name,born_at FROM pets WHERE id=${me.pet_id}`;
+  const ach=await safe(()=>sql`SELECT id,unlocked_at AS at FROM achievements WHERE owner_id=${me.id} AND id NOT LIKE 'socorro_%' AND id NOT LIKE 'natal_%' AND unlocked_at>=${pet.born_at}`);
+  const album=await safe(()=>sql`SELECT entry AS id,first_at AS at FROM album WHERE owner_id=${me.id} AND first_at>=${pet.born_at}`);
+  const tricks=await safe(()=>sql`SELECT id,last_at AS at FROM tricks WHERE owner_id=${me.id} AND level>=5 AND last_at IS NOT NULL`);
+  const friends=await safe(()=>sql`SELECT coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1)) AS nick,f.created_at AS at FROM friendships f JOIN players a ON a.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END WHERE f.status='accepted' AND ${me.id} IN (f.requester,f.recipient) ORDER BY f.created_at LIMIT 10`);
+  const gifts=await safe(()=>sql`SELECT g.item,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Equipe Pet Village') AS nick,g.created_at AS at FROM gifts g LEFT JOIN players a ON a.id=g.sender WHERE g.recipient=${me.id} AND g.created_at>=${pet.born_at} ORDER BY g.created_at LIMIT 10`);
+  const mg=await safe(()=>sql`SELECT min(finished_at) AS at,max(score)::int AS best FROM minigame_plays WHERE owner_id=${me.id} AND score IS NOT NULL AND started_at>=${pet.born_at}`);
+  const ev=[{k:'born',at:pet.born_at,name:pet.name},...ach.map(r=>r.id.startsWith('bday_')?{k:'bday',n:+r.id.slice(5),at:r.at}:{k:'ach',id:r.id,at:r.at}),...album.map(r=>({k:'album',id:r.id,at:r.at})),
+   ...tricks.map(r=>({k:'trick',id:r.id,at:r.at})),...friends.map(r=>({k:'friend',nick:r.nick,at:r.at})),...gifts.map(r=>({k:'gift',item:r.item,nick:r.nick,at:r.at})),...(mg[0]?.at?[{k:'mg',best:mg[0].best,at:mg[0].at}]:[])];
+  ev.sort((a,b)=>new Date(b.at)-new Date(a.at));
+  return res.json({diary:ev.slice(0,120)});
+ }
+ // Recordes da Chuva de petiscos entre amigos (você + amigos aceitos com bichinho vivo).
+ if(action==='mg_rank'){
+  await sql`CREATE TABLE IF NOT EXISTS minigame_plays (id bigserial PRIMARY KEY,owner_id uuid NOT NULL REFERENCES players(id),day date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,score integer,reward integer NOT NULL DEFAULT 0)`;
+  await sql`ALTER TABLE minigame_plays ADD COLUMN IF NOT EXISTS game text NOT NULL DEFAULT 'chuva'`;const game=GAMES[b.game]?b.game:'chuva';
+  const rows=await sql`WITH f AS (SELECT CASE WHEN requester=${me.id} THEN recipient ELSE requester END AS id FROM friendships WHERE status='accepted' AND ${me.id} IN (requester,recipient) UNION SELECT ${me.id}::uuid)
+   SELECT a.id=${me.id} AS me,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick,p.name AS pet,p.species,max(m.score)::int AS best
+   FROM f JOIN players a ON a.id=f.id JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL JOIN minigame_plays m ON m.owner_id=a.id AND m.score IS NOT NULL AND m.game=${game}
+   GROUP BY a.id,p.name,p.species ORDER BY best DESC LIMIT 10`;
+  return res.json({rank:rows});
  }
  if(action==='mg_finish'){
   const id=Number(b.playId),score=Math.round(Number(b.score));
   if(!Number.isSafeInteger(id)||!Number.isFinite(score)||score<0)return res.status(400).json({error:'Partida inválida'});
-  const [play]=await sql`SELECT id,extract(epoch FROM now()-started_at)::float AS secs FROM minigame_plays WHERE id=${id} AND owner_id=${me.id} AND finished_at IS NULL`;
+  await sql`ALTER TABLE minigame_plays ADD COLUMN IF NOT EXISTS game text NOT NULL DEFAULT 'chuva'`;
+  const [play]=await sql`SELECT id,game,extract(epoch FROM now()-started_at)::float AS secs FROM minigame_plays WHERE id=${id} AND owner_id=${me.id} AND finished_at IS NULL`;
   if(!play)return res.status(409).json({error:'Partida já encerrada'});
-  if(play.secs<MG_SECONDS-3||score>MG_MAX){await sql`UPDATE minigame_plays SET finished_at=now(),score=NULL,reward=0 WHERE id=${id}`;return res.status(400).json({error:'Partida inválida'})}
-  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0`;
-  const reward=n<MG_DAILY?Math.min(12,Math.floor(score/3)):0;
+  const G=GAMES[play.game]||GAMES.chuva;
+  if(play.secs<G.secs||score>G.max){await sql`UPDATE minigame_plays SET finished_at=now(),score=NULL,reward=0 WHERE id=${id}`;return res.status(400).json({error:'Partida inválida'})}
+  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0 AND game=${play.game}`;
+  const reward=n<MG_DAILY?Math.min(12,Math.floor(score*G.per)):0;
   await sql`UPDATE minigame_plays SET finished_at=now(),score=${score},reward=${reward} WHERE id=${id}`;
   let coins;if(reward)[{coins}]=await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id} RETURNING coins`;else[{coins}]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
-  const [{best}]=await sql`SELECT coalesce(max(score),0)::int AS best FROM minigame_plays WHERE owner_id=${me.id}`;
+  const [{prev}]=await sql`SELECT coalesce(max(score),0)::int AS prev FROM minigame_plays WHERE owner_id=${me.id} AND id<>${id} AND game=${play.game}`;
+  const [{best}]=await sql`SELECT coalesce(max(score),0)::int AS best FROM minigame_plays WHERE owner_id=${me.id} AND game=${play.game}`;
+  // Passou o recorde de algum amigo? Avisa quem foi ultrapassado agora (não quem já estava atrás).
+  if(score>prev&&play.game==='chuva'){try{const beaten=await sql`WITH f AS (SELECT CASE WHEN requester=${me.id} THEN recipient ELSE requester END AS id FROM friendships WHERE status='accepted' AND ${me.id} IN (requester,recipient))
+    SELECT f.id,max(m.score) AS b FROM f JOIN minigame_plays m ON m.owner_id=f.id AND m.score IS NOT NULL GROUP BY f.id HAVING max(m.score)>=${prev} AND max(m.score)<${score} LIMIT 20`;
+   if(beaten.length){const [n]=await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick FROM players a WHERE a.id=${me.id}`;
+    for(const f of beaten)await notifyFriend(sql,f.id,`🏆 ${n.nick} passou seu recorde!`,`Fez ${score} pontos na Chuva de petiscos. Você tinha ${f.b}. Bora recuperar?`,'recorde')}}catch{}}
   return res.json({reward,coins,best,rewardsLeft:Math.max(0,MG_DAILY-n-(reward?1:0))});
  }
  if(action==='gift'){

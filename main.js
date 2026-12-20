@@ -8,11 +8,12 @@ import {ACC_SLOT,drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
-import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt} from './scene.js';
+import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
 import {openMinigame} from './minigame.js';
+import {openHideSeek} from './hide.js';
 
 // ---------- Dados de adoção ----------
 const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'};
@@ -177,6 +178,23 @@ async function pushSubscribe(report){try{const why=!social?.online()?'offline':!
  await social.call('push',{action:'subscribe',subscription:sub.toJSON()});if(localStorage.getItem('pv-social-off'))social.call('push',{action:'social',endpoint:sub.endpoint,on:false}).catch(()=>{});return true}catch(e){if(report)reportError(Error('notif: push '+(e?.message||e)),'notif');return false}}
 async function pushUnsubscribe(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){if(social?.online())await social.call('push',{action:'unsubscribe',endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 const within=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(Error('tempo esgotado')),ms))]);
+// ---------- Diário do bichinho ----------
+async function openDiary(){if(!p||p.died)return;$('items').hidden=true;
+ const box=document.createElement('div');box.className='nickbox diarybox';const d=document.createElement('div');const h=document.createElement('h2');h.textContent='📖 Diário de '+p.name;
+ const list=document.createElement('div');list.className='diary';list.textContent='Carregando…';const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>box.remove();
+ d.append(h,list,close);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box);
+ let ev=[];try{if(social?.online()&&p.id)ev=(await social.call('rewards',{action:'diary'})).diary;else throw 0}catch{ev=[{k:'born',at:p.born,name:p.name},...Object.entries(p.ach||{}).map(([id,at])=>id.startsWith('bday_')?{k:'bday',n:+id.slice(5),at}:{k:'ach',id,at})].sort((a,b)=>new Date(b.at)-new Date(a.at))}
+ const lab=n=>n%12===0?(n/12===1?'1 ano':n/12+' anos'):n===1?'1 mês':n+' meses';
+ const text=e=>{switch(e.k){case 'born':return ['🏡',p.name+' chegou na sua vida'];case 'bday':return ['🎂','Fez '+lab(e.n)+' com você'];
+  case 'ach':return ACH[e.id]?[ACH[e.id][0],'Conquista: '+ACH[e.id][1]]:null;case 'album':return Wild.ALBUM_INFO[e.id]?['🔎','Viu pela primeira vez: '+Wild.ALBUM_INFO[e.id][0]]:null;
+  case 'trick':return TRICKS[e.id]?[TRICKS[e.id][0],'Aprendeu o truque "'+TRICKS[e.id][1]+'"']:null;case 'friend':return ['🤝','Ficou amigo de '+(e.nick||'um amigo')];
+  case 'gift':{const m=/^coins:(\d+)$/.exec(e.item||'');return ['🎁','Ganhou '+(m?m[1]+' moedas':(CATALOG[e.item]?.[1]||'um presente'))+' de '+(e.nick||'um amigo')]}
+  case 'mg':return ['🎮','Jogou a Chuva de petiscos pela primeira vez'+(e.best?' · recorde: '+e.best+' pontos':'')]}return null};
+ const rows=[];let mo='';for(const e of ev){const tx=text(e);if(!tx)continue;const dt=new Date(e.at);if(isNaN(dt))continue;
+  const m=dt.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});if(m!==mo){mo=m;const x=document.createElement('div');x.className='mo';x.textContent=m;rows.push(x)}
+  const r=document.createElement('div');r.className='ev';const b=document.createElement('b');b.textContent=tx[0];const sp=document.createElement('span');sp.textContent=tx[1];const sm=document.createElement('small');sm.textContent=dt.toLocaleDateString('pt-BR',{day:'numeric',month:'short'});sp.append(sm);r.append(b,sp);rows.push(r)}
+ list.replaceChildren(...rows)}
+$('diary').onclick=()=>openDiary().catch(e=>reportError(e,'diary'));
 // ---------- sugestões e erros: o jogador escreve e a mensagem chega no painel ----------
 $('feedback').onclick=()=>{if(!social?.online()){toast('Entre com sua conta Google para enviar 💛');return}
  const box=document.createElement('div');box.className='nickbox';const d=document.createElement('div');
@@ -208,7 +226,7 @@ function notifLabel(){const on=!!localStorage.getItem('pv-notif');$('notif').tex
 $('notifsocial').onclick=async()=>{const off=!localStorage.getItem('pv-social-off');try{const reg=await navigator.serviceWorker?.ready,sub=await reg?.pushManager?.getSubscription();if(sub&&social?.online())await social.call('push',{action:'social',endpoint:sub.endpoint,on:!off});if(off)localStorage.setItem('pv-social-off','1');else localStorage.removeItem('pv-social-off');notifLabel();toast(off?'Avisos dos amigos desligados':'👥 Você vai saber quando um amigo visitar, mandar presente ou cuidar de '+(p?.name||'seu bichinho'),4500)}catch(e){reportError(e,'notifsocial');toast('Não foi possível mudar agora')}};
 $('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
 function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
-needs();setInterval(needs,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);setTimeout(bdayCard,5000);setInterval(bdayCard,60000);
+needs();setInterval(needs,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);setTimeout(bdayCard,5000);setInterval(bdayCard,60000);setTimeout(carnivalCard,6500);setInterval(carnivalCard,60000);
 
 // ---------- Desenho auxiliar ----------
 function poly(a,f,s='#674939'){c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=2.5;c.stroke()}}function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}function oval(x,y,a,b,f){c.fillStyle=f;c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.fill()}
@@ -273,7 +291,7 @@ function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'
  else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
  c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
 
-function toggleHome(){indoors=!indoors;$('decor').hidden=!indoors;rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
+function toggleHome(){indoors=!indoors;rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
 $('home').textContent=indoors?'🌳':'🏠';
 
 // ---------- Visitantes (animais de amigos) ----------
@@ -308,8 +326,16 @@ const wild=Wild.createWorld();let wildAt=0,hostDecor=null;
 const hasDecor=id=>hostDecor?hostDecor.includes(id):!!p?.inv?.[id];
 const BOX={x:220,y:428};
 // ---------- Casa decorada: o jogador arrasta caminha, potes, caixa e tapete ----------
-let houseLayout=N.cleanLayout(p?.layout),appliedLayout=null,editing=null;
-function applyLayout(){const want=editing?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);if(want===appliedLayout)return;appliedLayout=want;const L=N.setHouseLayout(want);BOX.x=L.box.x;BOX.y=L.box.y}
+let houseLayout=N.cleanLayout(p?.layout),gardenLayout=N.cleanGarden(p?.layout),appliedLayout=null,appliedGarden=null,gardenOwnedKey='',editing=null;
+const GARDEN_ITEM={feeder:'comedouro',pond:'laguinho',lantern:'lanterna',flowers:'flores'};
+const gardenOwned=()=>new Set(Object.keys(GARDEN_ITEM).filter(k=>hasDecor(GARDEN_ITEM[k])));
+let decorHidden=null;
+function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('decor').hidden=decorHidden}const want=editing?.scene==='house'?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);
+ if(want!==appliedLayout){appliedLayout=want;const L=N.setHouseLayout(want);BOX.x=L.box.x;BOX.y=L.box.y}
+ const gw=editing?.scene==='garden'?editing.draft:(hostDecor?N.GARDEN_DEFAULT:gardenLayout),own=gardenOwned(),ok=[...own].join();
+ if(gw!==appliedGarden||ok!==gardenOwnedKey){appliedGarden=gw;gardenOwnedKey=ok;const G=N.setGardenLayout(gw,own);   // comedouro, laguinho e lanterna mudam também para os bichos e a luz
+  Object.assign(Wild.FEEDER,{x:G.feeder.x,y:G.feeder.y-2});Object.assign(Wild.POND,{x:G.pond.x,y:G.pond.y});Object.assign(Wild.LAMP,{x:G.lantern.x,y:G.lantern.y-1});
+  Object.assign(Brain.FEEDER_ROOF,{x:G.feeder.x,y:G.feeder.y});Object.assign(Brain.FEEDER_HANG,{x:G.feeder.x,y:G.feeder.y})}}
 function drawBox(back){const d=N.depthAt('house',BOX.y),w=30*d,h=26*d,x=BOX.x,y=BOX.y,dk=timeState().dark*.3,col=a=>mixc(a,dk);
  if(back){c.save();c.globalAlpha=.25;oval(x,y+2,w+6,6*d,'#3b2a20');c.restore();
   c.fillStyle=col('#a77845');c.fillRect(x-w,y-h-9*d,w*2,9*d);c.fillStyle=col('#5e3f22');c.fillRect(x-w+3,y-h-7*d,w*2-6,7*d);
@@ -319,6 +345,10 @@ function drawBox(back){const d=N.depthAt('house',BOX.y),w=30*d,h=26*d,x=BOX.x,y=
 const mixc=(hex,k)=>{const n=parseInt(hex.slice(1),16),r=n>>16&255,g=n>>8&255,b=n&255,t=[58,53,80];return'rgb('+[r,g,b].map((v,i)=>Math.round(v+(t[i]-v)*k)).join(',')+')'};
 const WILD_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','seek','groom','lie','stretch','yawn']);
 const wildSfx=k=>{if(k==='buzz'||Math.random()<.7)Sound.sfx[k]?.()};
+// ---------- Carnaval: bichinho sambando de vez em quando + aviso ----------
+let samba=0;function carnivalTick(on,t){if(!on||!p||p.died||t<samba)return;samba=t+35000+Math.random()*25000;const m=motion;if(Brain.isAsleep(m)||m.hidden||m.onBed||!WILD_OK.has(m.beh))return;Brain.start(m,'spin',t,ctxFor());sparks.push({x:m.fx,y:m.fy-70,t0:t,k:'heart'})}
+function carnivalCard(){if(!p||p.died||!isCarnival(new Date(Date.now()+fwShift)))return;const k='pv-carnaval-'+new Date().getFullYear();try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch{}
+ eventCard({kind:'banner',title:'🎉 É Carnaval na vila!',message:'Tem confete, bandeirinhas e batucada no jardim, e '+p.name+' não para de sambar! A tiara de plumas e o colar havaiano estão na loja até a Quarta-feira de Cinzas.'})}
 // ---------- Réveillon: fogos no céu, som e o bichinho olhando ----------
 let fwShift=0,fwLast=-1,fwReactAt=0;
 const fwNow=()=>{const n=Date.now()+fwShift;return fireworkRate(new Date(n))||fireworkRate(new Date(n-3000))?n:0};
@@ -459,8 +489,8 @@ let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','c
 function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
 function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
- const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),layout:(applyLayout(),appliedLayout)};
- giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
+ const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),carnival:isCarnival(new Date(Date.now()+fwShift)),layout:(applyLayout(),appliedLayout),glayout:appliedGarden};
+ giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);Sound.setCarnival(env.carnival);fireworkTick(env.fw,scene);carnivalTick(env.carnival,t);
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
  $('shelter').hidden=!(p&&authenticated&&!p.died&&!indoors&&raining()&&!rainDismissed);
@@ -503,7 +533,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
     c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
  }
  items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
- drawAtmosphere(c,scene,t,env);if(confetti.length)drawConfetti(t);if(editing&&scene==='house')drawDecorHandles(t);
+ drawAtmosphere(c,scene,t,env);if(confetti.length)drawConfetti(t);if(editing&&scene===editing.scene)drawDecorHandles(t);
  if(scene==='garden')Wild.drawGlow(c,wild,t);   // vaga-lumes acendem por cima da noite
  if(scene==='garden'&&env.lantern&&ts.dark>.25){const L=Wild.LAMP,a=Math.min(1,(ts.dark-.25)*2)*(.85+Math.sin(t/700)*.05),g=c.createRadialGradient(L.x,L.y-51,2,L.x,L.y-51,60);g.addColorStop(0,`rgba(255,220,130,${.55*a})`);g.addColorStop(1,'rgba(255,220,130,0)');c.fillStyle=g;c.fillRect(L.x-60,L.y-111,120,120);c.fillStyle=`rgba(255,236,170,${a})`;c.fillRect(L.x-5,L.y-56,10,11)}
  for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
@@ -524,9 +554,9 @@ function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Ma
 social=setupSocial({onDecor:d=>{hostDecor=d},giftOptions:sp=>['petisco','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory'),...customIds('consumable'),...Object.keys(TOY_FOR),...customIds('toy')].filter(k=>CATALOG[k]&&!hiddenItems.has(k)&&(!sp||toyOk(k,sp==='cockatiel'?'bird':sp))).map(id=>[id,CATALOG[id][0],CATALOG[id][1],CATALOG[id][3]]),
  onEvent:(e,x)=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo');if(e==='error')toast(x);
   if(e==='gift'&&p){p.coins=x.coins;save();Sound.sfx.coin();toast('🎁 '+x.name+' enviado para '+x.to+'!',3500);clearTimeout(missionT);missionT=setTimeout(loadMissions,1500)}
-  if(e==='gifts'&&p)showGifts(x)},getPet:()=>p,onLogin:()=>{authenticated=true;const sl=social?.player?.()?.house_layout;if(sl&&p){p.layout=sl;save();houseLayout=N.cleanLayout(sl)}show();showFarewell();maybeTour();acceptInviteLink();if(localStorage.getItem('pv-notif')&&Notification?.permission==='granted')setTimeout(pushSubscribe,3000)},onLogout:()=>{authenticated=false;visitors=[];$('items').hidden=true;show()},onAccountDeleted:()=>{p=null;pottyQueue=[];toast('Conta excluída. Você pode começar do zero!',5000);show()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop();loadRewards()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
+  if(e==='gifts'&&p)showGifts(x)},getPet:()=>p,onLogin:()=>{authenticated=true;const sl=social?.player?.()?.house_layout;if(sl&&p){p.layout=sl;save();houseLayout=N.cleanLayout(sl);gardenLayout=N.cleanGarden(sl)}show();showFarewell();maybeTour();acceptInviteLink();if(localStorage.getItem('pv-notif')&&Notification?.permission==='granted')setTimeout(pushSubscribe,3000)},onLogout:()=>{authenticated=false;visitors=[];$('items').hidden=true;show()},onAccountDeleted:()=>{p=null;pottyQueue=[];toast('Conta excluída. Você pode começar do zero!',5000);show()},onPet:q=>{if(!q){p=null;save();show();return}const map={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};p={...p,id:q.id,name:q.name,species:map[q.species],color:q.color,born:Date.parse(q.born_at),food:Date.parse(q.fed_at),water:Date.parse(q.watered_at),clean:Date.parse(q.cleaned_at),love:Date.parse(q.loved_at),coins:q.coins,covered:q.blanket};if(q.sick_since){const s=Date.parse(q.sick_since);p.sickSince=p.sickSince?Math.max(p.sickSince,s):s;p.sickSynced=p.sickSince}save();show();loadShop();loadRewards()},onVisitors:v=>{visitors=v;for(const id of guestBrains.keys())if(!v.some(x=>x.id===id))guestBrains.delete(id)},onCareTarget:v=>careTarget=v});
 social.open(true).catch(e=>toast(e.message));$('logoutBtn').onclick=()=>{$('items').hidden=true;social.logout()};addEventListener('online',()=>{if(!authenticated)social.open(true).catch(()=>{})});$('friends').onclick=()=>{$('items').hidden=true;social.open().catch(e=>toast(e.message))};
-$('home').onclick=toggleHome;$('decor').hidden=!indoors;$('shelter').onclick=toggleHome;// ---------- Conquistas e recompensa diária ----------
+$('home').onclick=toggleHome;$('shelter').onclick=toggleHome;// ---------- Conquistas e recompensa diária ----------
 const ACH={primeira_bolinha:['🎾','Primeira brincadeira','Brincar pela primeira vez',10],carinho_10:['💗','Carinhoso','Fazer 10 carinhos',10],carinho_100:['💞','Melhores amigos','Fazer 100 carinhos',30],limpeza_5:['🧹','Tudo limpinho','Limpar 5 vezes',10],
  comprou_item:['🛍️','Primeira compra','Comprar um item na loja',10],acessorio:['🎩','Estiloso','Usar um acessório',5],visitou_amigo:['🏡','Visita','Visitar o jardim de um amigo',15],amigo_novo:['🤝','Nova amizade','Aceitar um convite de amizade',15],
  sequencia_3:['🔥','3 dias seguidos','Entrar 3 dias seguidos',10],sequencia_7:['🔥','Uma semana','Entrar 7 dias seguidos',25],sequencia_30:['🏅','Um mês inteiro','Entrar 30 dias seguidos',80],curou:['💊','Doutor','Curar o bichinho com remédio',10],
@@ -546,7 +576,7 @@ $('dailyBtn').onclick=async()=>{try{if(social?.online()&&p.id){const r=await soc
  Sound.sfx.coin();save();checkAch()}catch(e){toast(e.message)}$('daily').hidden=true};
 
 // ---------- Mochila e loja ----------
-const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),festa:['🥳','Chapéu de festa','Edição de Ano Novo (só até 6/1)',25,'accessory'],laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
+const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),festa:['🥳','Chapéu de festa','Edição de Ano Novo (só até 6/1)',25,'accessory'],plumas:['🪶','Tiara de plumas','Edição de Carnaval',30,'accessory'],colar:['🌺','Colar havaiano','Edição de Carnaval',20,'accessory'],laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
  bone:['🧢','Boné','Estiloso e esportivo',30,'accessory'],flor:['🌸','Flor','Uma flor delicada na orelha',15,'accessory'],gravata:['👔','Gravatinha','Gravata borboleta para ocasiões especiais',20,'accessory'],bandana:['🧡','Bandana','Lenço vermelho de bolinhas no pescoço',25,'accessory'],
  novelo:['🧶','Novelo','Troca a bolinha por um novelo de lã',15,'toy'],bolapraia:['🏐','Bola de praia','Bola colorida e leve para brincar',20,'toy'],
  ratinho:['🐭','Ratinho de brinquedo','Corre e escorrega pelo chão: irresistível',15,'toy'],pena:['🪶','Pena colorida','Cai flutuando devagarinho',12,'toy'],
@@ -571,7 +601,7 @@ let inviteBusy=false;async function acceptInviteLink(){const code=localStorage.g
  try{await social.call('friends',{action:'invite',code});localStorage.removeItem('pv-invite');toast('👥 Pedido de amizade enviado pelo link! Quando seu amigo aceitar, vocês já podem se visitar',6000)}catch(e){if(/Inicialize/i.test(e.message||''))return;localStorage.removeItem('pv-invite');if(!/próprio|já/i.test(e.message||''))toast(e.message,4000)}}
 // ---------- Itens criados no painel e eventos/avisos ----------
 const customIds=kind=>Object.keys(CATALOG).filter(k=>CATALOG[k][5]&&CATALOG[k][4]===kind);
-const hiddenItems=new Set(isNewYearSeason()?[]:['festa']);   // chapéu de festa só aparece na loja no fim de ano
+const hiddenItems=new Set([...(isNewYearSeason()?[]:['festa']),...(isCarnivalSeason()?[]:['plumas','colar'])]);   // chapéu de festa só aparece na loja no fim de ano
 const accFor=id=>{if(Array.isArray(id))return id.map(accFor).filter(Boolean).join(',')||null;const C=id&&CATALOG[id];return C?.[5]?C[5]+(C[6]?'|'+C[6]:''):id};
 // Região de cada acessório (um por região). Itens do painel usam a região do modelo.
 // No dia do aniversário o bichinho usa chapéu de festa (se não estiver com nada na cabeça).
@@ -597,37 +627,51 @@ function playPicker(){if(!p||p.died)return;const box=document.createElement('div
   b.onclick=()=>{p.toy=id;save();box.remove();$('items').hidden=true;care('play')};list.append(b)}
  d.append(list);
  const mg=document.createElement('button');mg.className='pick';mg.style.cssText='display:grid;grid-template-columns:32px 1fr;text-align:left;margin-top:4px;background:#e6f4dc;border-color:#9ccf8c';mg.innerHTML='<b>🎮</b><span><strong>Chuva de petiscos</strong><small>Minijogo · ganhe moedas</small></span>';mg.onclick=()=>{box.remove();$('items').hidden=true;openMg()};d.append(mg);
+  const hs=document.createElement('button');hs.className='pick';hs.style.cssText='display:grid;grid-template-columns:32px 1fr;text-align:left;margin-top:4px;background:#e6f4dc;border-color:#9ccf8c';hs.innerHTML='<b>🙈</b><span><strong>Esconde-esconde</strong><small>Minijogo · ache seu bichinho pelas pistas</small></span>';hs.onclick=()=>{box.remove();$('items').hidden=true;openHide()};d.append(hs);
  const more=Object.keys(TOY_FOR).filter(k=>toyOk(k)&&!p.inv?.[k]).length;
  if(more){const shopB=document.createElement('button');shopB.textContent='🛍️ Ver '+(more>1?'mais '+more+' brinquedos':'mais 1 brinquedo')+' na loja';shopB.onclick=()=>{box.remove();shopTab='shop';openItems()};d.append(shopB)}
  const x=document.createElement('button');x.textContent='Cancelar';x.onclick=()=>box.remove();d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
-// ---------- Modo decorar ----------
-// Cada móvel: [meia largura, meia altura, quanto o desenho sobe acima da base] (para a área de toque e o contorno).
-const DECOR_BOX={bed:[46,20,4],bowls:[34,12,0],box:[20,22,12],rug:[62,20,0],carpet:[100,46,0],plant:[16,26,22],drawer:[32,46,40],tree:[20,40,34]};
-const DECOR_NAME={bed:'🛏️ Caminha',bowls:'🥣 Potes',box:'📦 Caixa',rug:'🟠 Tapete',carpet:'🟤 Tapete grande',plant:'🪴 Vaso',drawer:'🗄️ Gaveteiro',tree:'🎄 Árvore'};
-const decorItems=()=>['carpet','bed','bowls','plant','drawer',...(isXmas()?['tree']:[]),...(hasDecor('caixa')?['box']:[]),...(hasDecor('tapete')?['rug']:[])];
-function drawDecorHandles(t){const L=editing.draft,bad=new Set(N.layoutClashes(L,{box:hasDecor('caixa')}));c.save();c.lineWidth=2;c.setLineDash([5,4]);c.lineDashOffset=-t/60;c.font='700 9px system-ui,sans-serif';c.textAlign='center';
+// ---------- Modo decorar (casa e jardim) ----------
+// Cada coisa: [meia largura, meia altura, quanto o desenho sobe acima da base] (para a área de toque e o contorno).
+const DECOR_BOX={bed:[46,20,4],bowls:[34,12,0],box:[20,22,12],rug:[62,20,0],carpet:[100,46,0],plant:[16,26,22],drawer:[32,46,40],tree:[20,40,34],
+ bush:[26,20,12],rocks:[20,12,4],feeder:[16,34,30],pond:[30,12,0],lantern:[12,34,30],flowers:[32,14,8]};
+const DECOR_NAME={bed:'🛏️ Caminha',bowls:'🥣 Potes',box:'📦 Caixa',rug:'🟠 Tapete',carpet:'🟤 Tapete grande',plant:'🪴 Vaso',drawer:'🗄️ Gaveteiro',tree:'🎄 Árvore',
+ bush:'🌳 Arbusto',rocks:'🪨 Pedras',feeder:'🐦 Comedouro',pond:'🪷 Laguinho',lantern:'🏮 Lanterna',flowers:'🌷 Canteiro'};
+const FLOOR=new Set(['carpet','rug','pond']);   // coisas baixinhas: ficam com prioridade menor no toque
+const decorItems=()=>editing?.scene==='garden'?['pond','flowers','rocks','bush','feeder','lantern'].filter(k=>!GARDEN_ITEM[k]||hasDecor(GARDEN_ITEM[k])):['carpet','bed','bowls','plant','drawer',...(isXmas()?['tree']:[]),...(hasDecor('caixa')?['box']:[]),...(hasDecor('tapete')?['rug']:[])];
+const clashes=L=>editing.scene==='garden'?N.gardenClashes(L,gardenOwned()):N.layoutClashes(L,{box:hasDecor('caixa')});
+const cleanDraft=L=>editing.scene==='garden'?N.cleanGarden(L):N.cleanLayout(L);
+function drawDecorHandles(t){const L=editing.draft,bad=new Set(clashes(L));c.save();c.lineWidth=2;c.setLineDash([5,4]);c.lineDashOffset=-t/60;c.font='700 9px system-ui,sans-serif';c.textAlign='center';
  for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],x=L[k].x,y=L[k].y-up,on=editing.drag===k;if((k==='carpet'||k==='rug')&&!on&&editing.drag)continue;c.strokeStyle=bad.has(k)?'#e0484d':on?'#ffffff':'rgba(255,255,255,.75)';c.fillStyle=bad.has(k)?'rgba(224,72,77,.18)':on?'rgba(255,255,255,.18)':'rgba(255,255,255,.06)';c.beginPath();c.roundRect(x-hw,y-hh,hw*2,hh*2,8);c.fill();c.stroke();
-  const lbl=DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),lw=c.measureText(lbl).width+10;c.fillStyle='rgba(60,40,30,.75)';c.fillRect(x-lw/2,y-hh-13,lw,11);c.fillStyle='#fff';c.fillText(DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),x,y-hh-4)}
+  const lbl=DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),lw=c.measureText(lbl).width+10;c.fillStyle='rgba(60,40,30,.75)';c.fillRect(x-lw/2,y-hh-13,lw,11);c.fillStyle='#fff';c.fillText(lbl,x,y-hh-4)}
  c.restore()}
-function startDecor(){if(!p||p.died||hostDecor||editing)return;if(!indoors)toggleHome();$('items').hidden=true;
- editing={draft:{...houseLayout},drag:null,off:null};const bar=document.createElement('div');bar.className='decorbar';
- const tx=document.createElement('p');tx.textContent='Arraste os móveis para qualquer lugar da casa 🛋️';const row=document.createElement('div');
+function startDecor(){if(!p||p.died||hostDecor||editing)return;$('items').hidden=true;const scene=indoors?'house':'garden';
+ editing={scene,draft:scene==='house'?{...houseLayout}:{...gardenLayout},drag:null,off:null};const bar=document.createElement('div');bar.className='decorbar';
+ const tx=document.createElement('p');tx.textContent=scene==='house'?'Arraste os móveis para qualquer lugar da casa 🛋️':'Arraste as coisas do jardim para onde quiser 🌳';const row=document.createElement('div');
  const mk=(t,f,main)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;if(main)b.className='go';return b};
- const end=()=>{bar.remove();layer.remove();editing=null;applyLayout();const m=motion;if(m.onBed){const b=N.SCENES.house.bed;m.fx=b.x;m.fy=b.y}else{const q=N.nearestFree('house',m.fx,m.fy);m.fx=q.x;m.fy=q.y}};
- row.append(mk('Cancelar',end),mk('Arrumação original',()=>{editing.draft=N.cleanLayout(null)}),mk('Salvar',async()=>{const bad=N.layoutClashes(editing.draft,{box:hasDecor('caixa')});if(bad.length){toast('Os móveis não podem ficar um em cima do outro: '+bad.map(k=>DECOR_NAME[k]).join(', '),3500);return}
-  houseLayout=N.cleanLayout(editing.draft);p.layout=houseLayout;save();end();toast('Casa arrumada! 🏡');Sound.sfx.coin();if(social?.online())social.call('pet',{layout:houseLayout}).catch(e=>reportError(e,'layout'))},true));
+ const end=()=>{bar.remove();layer.remove();editing=null;applyLayout();const m=motion;if(scene==='house'&&m.onBed){const b=N.SCENES.house.bed;m.fx=b.x;m.fy=b.y}else{const q=N.nearestFree(scene,m.fx,m.fy);m.fx=q.x;m.fy=q.y}};
+ row.append(mk('Cancelar',end),mk('Arrumação original',()=>{editing.draft=cleanDraft(null)}),mk('Salvar',async()=>{const bad=clashes(editing.draft);if(bad.length){toast('Não dá para deixar um em cima do outro: '+bad.map(k=>DECOR_NAME[k]).join(', '),3500);return}
+  if(scene==='house')houseLayout=N.cleanLayout(editing.draft);else gardenLayout=N.cleanGarden(editing.draft);p.layout={...houseLayout,...gardenLayout};save();end();toast(scene==='house'?'Casa arrumada! 🏡':'Jardim arrumado! 🌳');Sound.sfx.coin();
+  if(social?.online())social.call('pet',{layout:p.layout}).catch(e=>reportError(e,'layout'))},true));
  bar.append(tx,row);document.body.append(bar);
  const layer=document.createElement('div');layer.className='decorlayer';document.body.append(layer);
  const pt=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*320,y:(e.clientY-r.top)/r.height*canvas.height}};
- layer.onpointerdown=e=>{const q=pt(e),L=editing.draft;let best=null,bd=1e9;for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],cy=L[k].y-up;if(Math.abs(q.x-L[k].x)<hw+6&&Math.abs(q.y-cy)<hh+10){const d=Math.hypot(q.x-L[k].x,q.y-cy)+(k==='rug'?60:k==='carpet'?120:0);if(d<bd){bd=d;best=k}}}
+ layer.onpointerdown=e=>{const q=pt(e),L=editing.draft;let best=null,bd=1e9;for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],cy=L[k].y-up;if(Math.abs(q.x-L[k].x)<hw+6&&Math.abs(q.y-cy)<hh+10){const d=Math.hypot(q.x-L[k].x,q.y-cy)+(k==='rug'?60:k==='carpet'?120:FLOOR.has(k)?30:0);if(d<bd){bd=d;best=k}}}
   if(best){editing.drag=best;editing.off={x:L[best].x-q.x,y:L[best].y-q.y};layer.setPointerCapture?.(e.pointerId);Sound.sfx.tap()}};
- layer.onpointermove=e=>{if(!editing?.drag)return;const q=pt(e),k=editing.drag;editing.draft={...editing.draft,[k]:{x:q.x+editing.off.x,y:q.y+editing.off.y}};editing.draft=N.cleanLayout(editing.draft)};
+ layer.onpointermove=e=>{if(!editing?.drag)return;const q=pt(e),k=editing.drag;editing.draft=cleanDraft({...editing.draft,[k]:{x:q.x+editing.off.x,y:q.y+editing.off.y}})};
  layer.onpointerup=layer.onpointercancel=()=>{if(editing)editing.drag=null}}
 $('decor').onclick=startDecor;
+// ---------- Minijogo: esconde-esconde ----------
+function openHide(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
+ return openHideSeek({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
+  onStart:async()=>online()?social.call('rewards',{action:'mg_start',game:'esconde'}):null,
+  loadRank:async()=>online()?(await social.call('rewards',{action:'mg_rank',game:'esconde'})).rank:[],
+  onFinish:async(playId,score)=>{if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Minijogo ----------
 function openMg(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  openMinigame({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:accFor(p.acc),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
   onStart:async()=>online()?social.call('rewards',{action:'mg_start'}):null,
+  loadRank:async()=>online()?(await social.call('rewards',{action:'mg_rank'})).rank:[],
   onFinish:async(playId,score)=>{if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Truques ----------
 const TRICKS={sentar:['🐾','Sentar','sit'],deitar:['💤','Deitar','lie'],rolar:['🙃','Rolar','roll'],girar:['🌀','Girar','spin'],pular:['⬆️','Pular','binky'],voar:['🪽','Dar uma volta voando','fly']};
@@ -707,7 +751,7 @@ function openItems(){
   const h2=document.createElement('h4');h2.className='sect';h2.textContent='🎒 Coisas de '+p.name;rows.push(h2)}
  for(const id of Object.keys(TOY_FOR))if(p.inv[id]&&toyOk(id)){const [icon,name]=CATALOG[id],on=toyKind()===id;rows.push(row(icon,name,on?'Brinquedo favorito: aparece quando você brinca':'Brinquedo',on?'':'Usar',async()=>{p.toy=id;save();openItems()}))}
  for(const id of ['petisco',...customIds('consumable')])if(p.inv[id]&&CATALOG[id])rows.push(row(CATALOG[id][0],CATALOG[id][1],'Você tem '+p.inv[id],'Dar',go(async()=>{await shop('use',id);Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou: '+CATALOG[id][1]+'!')})));
- for(const id of ['gorro','festa','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=accList().includes(id),where={head:'cabeça',neck:'pescoço',deco:'enfeite'}[accSlot(id)];rows.push(row(icon,name,on?'Usando agora · '+where:'Acessório · '+where,on?'Tirar':'Usar',async()=>{await shop('equip',id,on);checkAch();openItems()}))}
+ for(const id of ['gorro','festa','plumas','colar','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=accList().includes(id),where={head:'cabeça',neck:'pescoço',deco:'enfeite'}[accSlot(id)];rows.push(row(icon,name,on?'Usando agora · '+where:'Acessório · '+where,on?'Tirar':'Usar',async()=>{await shop('equip',id,on);checkAch();openItems()}))}
  for(const id of ['camaluxo','tapete','caixa','flores','comedouro','laguinho','lanterna'])if(p.inv[id]){const [icon,name,desc]=CATALOG[id];rows.push(row(icon,name,desc+' · já está no cenário','',null))}
  if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🎒','Mochila vazia','Compre acessórios, brinquedos e decoração com suas moedas','Ver loja',()=>{shopTab='shop';openItems()}));
  $('itemsBody').replaceChildren(...rows);$('items').hidden=true;$('items').hidden=false}

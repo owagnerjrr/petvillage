@@ -2,7 +2,7 @@
 // O fundo estático é desenhado em canvases fora da tela e só é refeito quando
 // o período do dia ou o clima mudam, para poupar CPU nos celulares.
 
-import { HOUSE_DEFAULT } from './nav.js';
+import { HOUSE_DEFAULT, GARDEN_DEFAULT } from './nav.js';
 const W = 320, H = 568, WX = 568 / 440;
 
 // ---------- Utilidades de cor ----------
@@ -170,6 +170,7 @@ function roomWindow(c, ts, cls, t) {
 
 // ---------- Objetos com profundidade (desenhados junto com o animal) ----------
 export function props(sceneName, env) {
+  const GL = () => env.glayout || GARDEN_DEFAULT, gat = (k, x0, y0, f) => c => { const P = GL()[k]; c.save(); c.translate(P.x - x0, P.y - y0); f(c); c.restore(); };   // enfeites do jardim no lugar escolhido
   if (sceneName === 'garden') return [
     { y: 303, draw: c => { const { rect, poly, oval } = tools(c), d = env.ts.dark, col = (a, b) => mix(a, b, d);
       c.save(); c.globalAlpha = .22; oval(54, 302, 26, 6, '#2e3a2a'); c.restore();
@@ -191,24 +192,24 @@ export function props(sceneName, env) {
       poly([[92, 249], [100, 240], [103, 242], [96, 250]], col('#8b5e3c', '#4f3a2c'));
       for (const [x, y] of [[108, 239], [114, 243], [101, 236]]) { rect(x, y, 7, 5, col('#6fae62', '#355a40')); rect(x + 1, y, 4, 2, col('#9fd27e', '#4b7553')); }
     } },
-    { y: 330, draw: c => { const { rect, oval } = tools(c), d = env.ts.dark, col = (a, b) => mix(a, b, d);
+    { id: 'bush', y: GL().bush.y, draw: gat('bush', 222, 330, c => { const { rect, oval } = tools(c), d = env.ts.dark, col = (a, b) => mix(a, b, d);
       c.save(); c.globalAlpha = .22; oval(222, 331, 24, 5, '#2e3a2a'); c.restore();
       oval(222, 318, 24, 15, col('#4f8a57', '#2c4a39')); oval(210, 314, 13, 11, col('#6aa964', '#3a5f45')); oval(232, 312, 14, 12, col('#79b96b', '#41694b')); oval(221, 306, 11, 9, col('#8fca78', '#4b7553'));
       for (const [x, y] of [[208, 316], [226, 309], [236, 320], [216, 324]]) rect(x, y, 3, 3, col('#f0a0b8', '#7c5868'));
-    } },
-    { y: 426, draw: c => { const { rect, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);
+    }) },
+    { id: 'rocks', y: GL().rocks.y, draw: gat('rocks', 102, 426, c => { const { rect, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);
       c.save(); c.globalAlpha = .22; oval(102, 428, 18, 5, '#2e3a2a'); c.restore();
       oval(96, 421, 11, 8, col('#9a9a92')); oval(110, 424, 8, 6, col('#b4b3a9')); rect(92, 416, 5, 2, col('#cfcdc3')); rect(107, 420, 4, 2, col('#d9d7cd'));
       rect(118, 424, 2, 5, col('#6ba264')); rect(85, 425, 2, 4, col('#6ba264'));
-    } },
+    }) },
     ...[[150, 318], [262, 352], [196, 440], [60, 395], [240, 410], [132, 372]].map(([x, y], k) => ({ y: y - 1, draw: c => {   // flores que balançam com o vento
       if (env.season === 'winter' || env.cls === 'snow') return; const { rect } = tools(c), s = Math.sin(env.t / 700 + k) * 1.5, col = (a) => mix(a, '#3a4050', env.ts.dark * .6), pet = col(['#ef9eac', '#ffe18a', '#c9a0ef', '#ffffff'][k % 4]);
       rect(x, y - 7, 2, 7, col('#6ba264')); rect(x + s - 3, y - 11, 8, 3, pet); rect(x + s, y - 14, 2, 9, pet); rect(x + s, y - 11, 2, 2, col('#fff4ce')); } })),
-    ...(env.flowers ? [{ y: 452, draw: c => { const { rect, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // canteiro da loja
+    ...(env.flowers ? [{ id: 'flowers', y: GL().flowers.y, draw: gat('flowers', 250, 452, c => { const { rect, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // canteiro da loja
       oval(250, 452, 30, 7, col('#8a5b3c')); oval(250, 450, 27, 5, col('#6b4630'));
       for (let k = 0; k < 9; k++) { const x = 228 + k * 5.5, s = Math.sin(env.t / 650 + k) * 1.2, pc = col(['#ef6b8a', '#ffd34d', '#b07ae8', '#ff9a4d'][k % 4]); rect(x, 438 + (k % 2) * 3, 2, 10, col('#4f8a57')); rect(x + s - 2, 434 + (k % 2) * 3, 6, 5, pc); rect(x + s, 435 + (k % 2) * 3, 2, 2, '#fff4ce'); }
-    } }] : []),
-    ...(env.feeder ? [{ y: 373, draw: c => { const { rect, poly, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // comedouro de pássaros (canto esquerdo)
+    }) }] : []),
+    ...(env.feeder ? [{ id: 'feeder', y: GL().feeder.y - 1, draw: gat('feeder', 24, 374, c => { const { rect, poly, oval } = tools(c), col = a => mix(a, '#3a4050', env.ts.dark * .6);   // comedouro de pássaros (canto esquerdo)
       c.save(); c.translate(-267, 50); c.save(); c.globalAlpha = .22; oval(291, 324, 12, 3, '#2e3a2a'); c.restore();
       rect(289, 280, 4, 44, col('#8b5e3c')); rect(290, 282, 1, 40, col('#a9784c'));
       poly([[274, 266], [308, 266], [304, 272], [278, 272]], col('#c9a26a'), '#7a5a3a'); rect(278, 272, 26, 4, col('#8b5e3c'));
@@ -216,19 +217,19 @@ export function props(sceneName, env) {
       poly([[272, 256], [291, 244], [310, 256], [306, 258], [291, 249], [276, 258]], col('#c0524a'), '#7d3530');
       rect(278, 257, 2, 10, col('#8b5e3c')); rect(302, 257, 2, 10, col('#8b5e3c'));
       c.restore();
-    } }] : []),
-    ...(env.pond ? [{ y: 384, draw: c => { const { rect, oval } = tools(c), dk = env.ts.dark, col = a => mix(a, '#2c3550', dk * .7), ice = env.season === 'winter' && env.cls === 'snow';   // laguinho
+    }) }] : []),
+    ...(env.pond ? [{ id: 'pond', y: GL().pond.y - 8, draw: gat('pond', 292, 392, c => { const { rect, oval } = tools(c), dk = env.ts.dark, col = a => mix(a, '#2c3550', dk * .7), ice = env.season === 'winter' && env.cls === 'snow';   // laguinho
       oval(292, 393, 27, 10, col('#8f8a7c')); oval(292, 392, 24, 8.5, col(ice ? '#cfe3ee' : '#4f8fb0')); oval(288, 390, 16, 5, col(ice ? '#e6f1f7' : '#6aa9c6'));
       if (!ice) { const s = Math.sin(env.t / 600); rect(282 + s * 3, 389, 6, 1, 'rgba(255,255,255,.5)'); rect(296 - s * 2, 394, 4, 1, 'rgba(255,255,255,.35)'); }
       oval(301, 395, 4, 2, col('#5f9e4a')); oval(280, 393, 3.5, 1.8, col('#6aae55')); rect(301, 393, 1, 1, col('#f6b5cc'));
       for (const [x, h] of [[268, 16], [271, 12], [314, 14], [317, 10]]) { rect(x, 392 - h, 2, h, col('#4f8a57')); rect(x, 392 - h, 2, 4, col('#7a5536')); }
-    } }] : []),
-    ...(env.lantern ? [{ y: 439, draw: c => { const { rect, poly, oval } = tools(c), on = env.ts.dark > .25, col = a => mix(a, '#3a4050', env.ts.dark * .6);   // lanterna do jardim
+    }) }] : []),
+    ...(env.lantern ? [{ id: 'lantern', y: GL().lantern.y, draw: gat('lantern', 302, 439, c => { const { rect, poly, oval } = tools(c), on = env.ts.dark > .25, col = a => mix(a, '#3a4050', env.ts.dark * .6);   // lanterna do jardim
       c.save(); c.globalAlpha = .22; oval(302, 440, 8, 2.5, '#2e3a2a'); c.restore();
       rect(300, 392, 4, 47, col('#4b4f58')); rect(296, 436, 12, 4, col('#3a3e47'));
       poly([[294, 380], [310, 380], [308, 394], [296, 394]], on ? '#ffe08a' : col('#d8dfe4'), '#3a3e47'); rect(301, 381, 2, 13, '#3a3e47');
       poly([[292, 380], [302, 372], [312, 380]], col('#3a3e47'));
-    } }] : []),
+    }) }] : []),
   ];
   // Casa
   const xmas = env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
@@ -295,6 +296,7 @@ export function drawBackdrop(c, sceneName, t, env) {
 
 // Partículas de clima e iluminação geral (por cima de tudo).
 export function drawAtmosphere(c, sceneName, t, env) {
+  if (env.carnival) drawCarnival(c, sceneName, t, c.canvas.height);
   const { ts, cls } = env;
   if (sceneName === 'garden') {
     if (isWet(cls)) {
@@ -413,4 +415,21 @@ export function drawFireworks(c, now) {
 export function drawWindowFireworks(c, now) {
   c.save(); c.beginPath(); c.rect(109, 73, 102, 109); c.clip(); c.translate(80, 62); c.scale(.42, .42); c.globalCompositeOperation = 'lighter'; drawFireworks(c, now); c.restore();
   c.fillStyle = '#79553d'; c.fillRect(156, 73, 7, 109); c.fillRect(109, 124, 102, 7);   // a moldura fica na frente
+}
+
+// ---------- Carnaval: datas pela Páscoa, bandeirinhas e confete caindo ----------
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
+export function carnivalTuesday(y) { const e = easter(y); return new Date(e.getFullYear(), e.getMonth(), e.getDate() - 47); }
+const dayDiff = (d, ref) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - ref) / 864e5);
+export const isCarnival = (d = new Date()) => { const k = dayDiff(d, carnivalTuesday(d.getFullYear())); return k >= -3 && k <= 1; };        // sábado até a quarta de cinzas
+export const isCarnivalSeason = (d = new Date()) => { const k = dayDiff(d, carnivalTuesday(d.getFullYear())); return k >= -14 && k <= 1; }; // loja: duas semanas antes
+const CONF = ['#ff6b8b', '#ffd75e', '#7fd6ff', '#9cf07a', '#c99bff', '#ff9a4a', '#ffffff'];
+export function drawCarnival(c, sceneName, t, H) {
+  // bandeirinhas atravessando o cenário
+  const y0 = sceneName === 'house' ? 46 : 138, sag = 16;
+  c.strokeStyle = 'rgba(90,60,40,.7)'; c.lineWidth = 1; c.beginPath(); for (let x = 0; x <= 320; x += 8) { const y = y0 + Math.sin(x / 320 * Math.PI) * sag; x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+  for (let i = 0; i < 14; i++) { const x = 10 + i * 23, y = y0 + Math.sin(x / 320 * Math.PI) * sag, sw = Math.sin(t / 500 + i) * 1.5; c.fillStyle = CONF[i % 6]; c.beginPath(); c.moveTo(x - 7, y); c.lineTo(x + 7, y); c.lineTo(x + sw, y + 13); c.closePath(); c.fill(); }
+  // confete caindo devagar (sem estado: sai do relógio)
+  for (let i = 0; i < 46; i++) { const sp = 18 + (i * 37 % 23), ph = (i * 0.137) % 1, u = ((t / 1000 / (H / sp)) + ph) % 1, x = (i * 71 % 320) + Math.sin(t / 700 + i) * 9, y = -10 + u * (H + 20);
+    c.save(); c.translate(x, y); c.rotate(t / 300 + i); c.fillStyle = CONF[i % 7]; c.globalAlpha = .9; c.fillRect(-2, -1, 4, 2.4); c.restore(); }
 }

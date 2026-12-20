@@ -89,6 +89,32 @@ export function setHouseLayout(L0) {
   return L;
 }
 
+// ---------- Jardim decorado: arbusto, pedras e os enfeites da loja podem mudar de lugar ----------
+export const GARDEN_DEFAULT = { bush: { x: 222, y: 330 }, rocks: { x: 102, y: 426 }, feeder: { x: 24, y: 374 }, pond: { x: 292, y: 392 }, lantern: { x: 302, y: 439 }, flowers: { x: 250, y: 452 } };
+export const GARDEN_LIMITS = { bush: [28, 292, 300, 450], rocks: [20, 300, 304, 456], feeder: [12, 308, 312, 456], pond: [30, 294, 306, 450], lantern: [12, 308, 320, 458], flowers: [32, 288, 304, 458] };
+const GHALF = { bush: [24, 8], rocks: [18, 7], feeder: [8, 4], pond: [28, 10], lantern: [8, 4], flowers: [30, 7] };
+const GOB = { bush: [20, 7], rocks: [14, 6], feeder: [5, 3], pond: [27, 10], lantern: [5, 3], flowers: [28, 6] };   // tamanho do obstáculo para andar
+const TREE_BASE = [52, 301, 14, 6];
+export function cleanGarden(L) {
+  const out = {};
+  for (const k of Object.keys(GARDEN_DEFAULT)) { const v = L?.[k], [x0, x1, y0, y1] = GARDEN_LIMITS[k];
+    out[k] = v && Number.isFinite(+v.x) && Number.isFinite(+v.y) ? { x: Math.round(Math.max(x0, Math.min(x1, +v.x))), y: Math.round(Math.max(y0, Math.min(y1, +v.y))) } : { ...GARDEN_DEFAULT[k] }; }
+  return out;
+}
+export function gardenClashes(L, owned = new Set()) {
+  const keys = Object.keys(GHALF).filter(k => k === 'bush' || k === 'rocks' || owned.has(k)), bad = new Set();
+  const boxes = keys.map(k => [k, L[k].x, L[k].y, ...GHALF[k]]), hit = (a, b) => Math.abs(a[1] - b[1]) < a[3] + b[3] && Math.abs(a[2] - b[2]) < a[4] + b[4];
+  for (let i = 0; i < boxes.length; i++) { for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) { bad.add(boxes[i][0]); bad.add(boxes[j][0]); } if (hit(boxes[i], [null, ...TREE_BASE])) bad.add(boxes[i][0]); }
+  return [...bad];
+}
+export function setGardenLayout(L0, owned = new Set()) {
+  const L = cleanGarden(L0), G = SCENES.garden;
+  G.obstacles = G.obstacles.filter(o => !(o.id in GOB));
+  for (const k of Object.keys(GOB)) if (k === 'bush' || k === 'rocks' || owned.has(k)) G.obstacles.push({ id: k, x: L[k].x, y: L[k].y, rx: GOB[k][0], ry: GOB[k][1] });
+  delete grids.garden;
+  return L;
+}
+
 // Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
 const BODY_RX = 22, BODY_RY = 7;
 const grids = {};

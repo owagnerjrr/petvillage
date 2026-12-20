@@ -2,7 +2,8 @@
 export const CATALOG = {
   laco: { price: 25, kind: 'accessory' }, gorro: { price: 20, kind: 'accessory' }, chapeu: { price: 30, kind: 'accessory' },
   cachecol: { price: 25, kind: 'accessory' }, coroa: { price: 60, kind: 'accessory' },
-  festa: { price: 25, kind: 'accessory', season: 'newyear' },   // chapéu de festa: só vende de 26/12 a 6/1
+  festa: { price: 25, kind: 'accessory', season: 'newyear' },
+  plumas: { price: 30, kind: 'accessory', season: 'carnival' }, colar: { price: 20, kind: 'accessory', season: 'carnival' },   // só nas 2 semanas antes do Carnaval   // chapéu de festa: só vende de 26/12 a 6/1
   bone: { price: 30, kind: 'accessory' }, flor: { price: 15, kind: 'accessory' }, gravata: { price: 20, kind: 'accessory' }, bandana: { price: 25, kind: 'accessory' },
   novelo: { price: 15, kind: 'toy' }, bolapraia: { price: 20, kind: 'toy' },
   ratinho: { price: 15, kind: 'toy' }, pena: { price: 12, kind: 'toy' }, osso: { price: 15, kind: 'toy' }, frisbee: { price: 25, kind: 'toy' },
@@ -14,21 +15,24 @@ export const CATALOG = {
 export const ACCESSORIES = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'accessory');
 // Presentes entre amigos: petisco e acessórios (o amigo recebe direto na mochila).
 export const TOYS = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'toy');
-export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => !['gorro', 'festa'].includes(k)), ...TOYS];
+export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => k !== 'gorro' && !CATALOG[k].season), ...TOYS];
 // Acessórios combinados: um por região (pescoço, cabeça, enfeite). Itens do painel herdam a região do modelo.
-export const SLOTS = { chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+export const SLOTS = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
 export const slotOf = (cat, id) => SLOTS[cat[id]?.template || id] || 'head';
 // Itens de época: o servidor confere a data (horário de Brasília) antes de vender.
+function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
 export function inSeason(item, now = new Date()) {
-  if (item?.season !== 'newyear') return true;
+  if (!item?.season) return true;
   const d = new Date(now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
-  return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
+  if (item.season === 'newyear') return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
+  if (item.season === 'carnival') { const e = easter(d.getFullYear()), tue = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 47), k = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - tue) / 864e5); return k >= -14 && k <= 1; }
+  return true;
 }
 
 // ---- Itens criados/ajustados pelo painel de administração ----
 // Tabela shop_items: itens novos (baseados num desenho existente, com cor própria) e ajustes de
 // preço/disponibilidade dos itens originais. O catálogo efetivo = original + ajustes + novos.
-export const TEMPLATES = { accessory: ['laco', 'gorro', 'festa', 'chapeu', 'cachecol', 'coroa', 'bone', 'flor', 'gravata', 'bandana'], toy: ['bolapraia', 'novelo', 'ratinho', 'pena', 'osso', 'frisbee', 'cenoura', 'semente', 'sininho', 'fruta'], consumable: ['petisco'] };
+export const TEMPLATES = { accessory: ['laco', 'gorro', 'festa', 'plumas', 'colar', 'chapeu', 'cachecol', 'coroa', 'bone', 'flor', 'gravata', 'bandana'], toy: ['bolapraia', 'novelo', 'ratinho', 'pena', 'osso', 'frisbee', 'cenoura', 'semente', 'sininho', 'fruta'], consumable: ['petisco'] };
 let cache = null, cacheAt = 0;
 export async function ensureShopItems(sql) {
   await sql`CREATE TABLE IF NOT EXISTS shop_items (id text PRIMARY KEY, builtin boolean NOT NULL DEFAULT false, name text, icon text, description text, price integer CHECK (price BETWEEN 0 AND 100000), kind text, template text, tint text, species text[], enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`;
@@ -46,7 +50,7 @@ export async function loadCatalog(sql) {
     info[r.id] = { name: r.name, icon: r.icon, description: r.description, kind: r.kind, template: r.template, tint: r.tint, species: r.species, price: r.price, enabled: r.enabled };
   }
   const accessories = Object.keys(cat).filter(k => cat[k].kind === 'accessory');
-  const giftable = Object.keys(cat).filter(k => !cat[k].disabled && !['gorro', 'festa'].includes(k) && ['accessory', 'toy', 'consumable'].includes(cat[k].kind));
+  const giftable = Object.keys(cat).filter(k => !cat[k].disabled && k !== 'gorro' && !cat[k].season && ['accessory', 'toy', 'consumable'].includes(cat[k].kind));
   const overrides = rows.filter(r => r.builtin).map(r => ({ id: r.id, price: r.price, enabled: r.enabled }));
   cache = { catalog: cat, accessories, giftable, custom: info, overrides }; cacheAt = Date.now();
   return cache;

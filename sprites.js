@@ -451,7 +451,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // espécie (acompanham todos os movimentos). top/bottom: topo e queixo; w: meia largura.
 // ---------------------------------------------------------------------------
 // Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
-export const ACC_SLOT = { chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
 const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
@@ -481,6 +481,13 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     c.restore(); K.stroke([[-b, 0], [b, 0], [0, -H], [-b, 0]], 2.5, INK);
     if (!back) for (const [x, y, col] of [[-b * .35, -6, '#fff'], [b * .2, -13, '#7fd6ff']]) K.rect(x, y, 2, 2, col);
     K.oval(0, -H - 2, 4, 4, '#f6c945', INK); K.rect(-b - 1, -2, b * 2 + 2, 3, D('#5a3fb0'));
+  } else if (acc === 'plumas') {                       // tiara de plumas de Carnaval
+    c.translate(cx, top + 4);
+    for (const [a, col] of [[-.7, '#ff6b8b'], [-.35, '#ffd75e'], [0, '#7fd6ff'], [.35, '#9cf07a'], [.7, '#c99bff']]) { c.save(); c.rotate(a); K.oval(0, -12, 3.6, 10, T(col), INK); K.rect(-.5, -19, 1, 12, 'rgba(255,255,255,.6)'); c.restore(); }
+    K.rect(-w * .42, -2, w * .84, 4, D('#f2c14e')); for (let k = -2; k <= 2; k++) K.oval(k * w * .17, 0, 1.6, 1.6, '#fff8d8');
+  } else if (acc === 'colar') {                        // colar havaiano de flores
+    c.translate(cx, bottom - 2);
+    const n = back ? 7 : 9; for (let k = 0; k < n; k++) { const u = k / (n - 1), x = (u - .5) * w * 1.6, y = back ? 0 : Math.sin(u * Math.PI) * 7; K.oval(x, y, 3.4, 3.4, T(['#ff6b8b', '#ffd75e', '#c99bff', '#ff9a4a'][k % 4]), INK); K.oval(x, y, 1.2, 1.2, '#fff8d8'); }
   } else if (acc === 'coroa') {
     c.translate(cx, top + 1);
     K.poly([[-w * .46, 0], [w * .46, 0], [w * .48, -15], [w * .24, -7], [0, -19], [-w * .24, -7], [-w * .48, -15]], T('#f6c945'), INK);

@@ -214,6 +214,7 @@ function drum(t, kind, vol) {
 }
 // Agenda as notas de um tempo (beat = colcheia). Usada ao vivo e para gravar amostras.
 export let festive = false; export const setFestive = v => { festive = !!v; };
+export let carnival = false; export const setCarnival = v => { carnival = !!v; };
 export function scheduleBeat(t, mood, b) {
   const song = SONGS[mood], bar = Math.floor(b / 8) % 4, pos = b % 8, chord = song.chords[bar], spb = 30 / song.bpm;
   if (b % 64 === 0 || !motif) motif = makeMotif(song);
@@ -227,6 +228,12 @@ export function scheduleBeat(t, mood, b) {
     if (song.lead === 'bell') bell(t, N2F(n + 12), .11); else keys(t, N2F(n), spb * 1.8, .09);
   }
   if (festive && mood === 'day' && pos % 2 === 0) { burst({ t, dur: .09, f: 9000, q: 3, vol: .06, type: 'bandpass', wet: .2, bus: musicBus }); if (pos % 4 === 0) bell(t, N2F(96 + [0, 4, 7][(b >> 2) % 3]), .025); }   // guizos de Natal
+  if (carnival && mood === 'day') {   // batucada de Carnaval: surdo, caixa, tamborim e apito de vez em quando
+    if (pos === 0) thump(t, 70, 40, .3, .38, musicBus); if (pos === 4) thump(t, 58, 34, .35, .45, musicBus);
+    burst({ t, dur: .05, f: 3800, q: 1.2, vol: pos % 2 ? .07 : .11, type: 'bandpass', wet: .15, bus: musicBus });
+    if (pos === 0 || pos === 3 || pos === 6) burst({ t, dur: .03, f: 6500, q: 4, vol: .12, type: 'bandpass', bus: musicBus });
+    if (b % 32 === 0) for (const k of [0, .12]) whistle({ t: t + k, dur: .09, f: [2600, 2500], vol: .02, harm: .05, wet: .2 });
+  }
   if (song.drums) { if (pos === 0 || pos === 5) drum(t, 'k', .35); if (pos === 4) drum(t, 's', .35); if (mood === 'day' || pos % 2 === 0) drum(t, 'h', .3); }
   return spb * (pos % 2 ? 1 - song.swing : 1 + song.swing);
 }
