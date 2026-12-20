@@ -49,7 +49,7 @@ let indoors=!!p?.indoors,rainDismissed=false;const sceneName=()=>indoors?'house'
 const motion=Brain.createPet(sceneName());
 let weather={temp:null,code:0,isDay:null,at:0},coords=null;
 const raining=()=>isWet(weatherClass(weather.code));
-function ctxFor(t){const d=ageDays(),ts=timeState();return{scene:sceneName(),kind:KIND[p?.species||$('species').value],age:ageStage(d),raining:raining(),night:ts.night,sick:!!p?.sickSince,cold:!!p?.coldSince,personality:personality(),mood:petMood()}}
+function ctxFor(t){const d=ageDays(),ts=timeState();return{feeder:sceneName()==='garden'&&hasDecor('comedouro'),scene:sceneName(),kind:KIND[p?.species||$('species').value],age:ageStage(d),raining:raining(),night:ts.night,sick:!!p?.sickSince,cold:!!p?.coldSince,personality:personality(),mood:petMood()}}
 
 // ---------- Cuidados ----------
 let lastLoveSync=0;
@@ -394,7 +394,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
   if(m.insect)items.push({y:m.insect.y,draw:()=>drawInsect(m.insect,t)});
   N.setObstacle('house','box',hasDecor('caixa')?{x:BOX.x,y:BOX.y-4,rx:26,ry:6}:null);   // a caixa é sólida: ninguém atravessa
   if(scene==='house'&&hasDecor('caixa')){items.push({y:BOX.y-9,draw:()=>drawBox(true)});items.push({y:BOX.y+.5,draw:()=>drawBox(false)})}
-  for(const cr of wild.list)items.push({y:cr.y+(cr.type==='ants'?-2:.1),draw:()=>Wild.drawCritter(c,cr,t)});
+  for(const cr of wild.list)items.push({y:cr.y+(cr.type==='ants'?-2:cr.perched?2:.1),draw:()=>Wild.drawCritter(c,cr,t)});
   const bowlFor=(m,d)=>{if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}};
   bowlFor(m,d);
   if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
