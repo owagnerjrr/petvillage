@@ -33,7 +33,8 @@ function options(el,a){el.replaceChildren(...a.map(v=>new Option(v,v)))}options(
 function show(){$('adopt').hidden=!authenticated||!!p;$('nav').hidden=!authenticated||!p;$('hud').hidden=$('side').hidden=!authenticated||!p||!!p.died}show();
 // Personalidade estável por animal (derivada do id ou do nome + nascimento).
 function personality(){if(!p)return null;let h=2166136261;for(const ch of String(p.id||p.name+p.born)){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0}const r=k=>((h>>>(k*8))&255)/255;const P={energy:r(0),curiosity:r(1),affection:r(2)};const opts=[[P.energy,'Brincalhão'],[1-P.energy,'Dorminhoco'],[P.curiosity,'Curioso'],[P.affection,'Carinhoso']].sort((a,b)=>b[0]-a[0]);P.label=opts[0][1];P.second=opts[1][1];return P}
-const ageDays=()=>p?Math.floor((Date.now()-p.born)/DAY):0,ageStage=d=>d<7?0:d<30?1:2,stageName=d=>['Filhote','Jovem','Adulto'][ageStage(d)];
+// Idade em dias do calendário (adotou ontem = 1 dia), não em blocos de 24 h.
+const ageDays=()=>{if(!p?.born)return 0;const b=new Date(p.born),n=new Date();return Math.max(0,Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(b.getFullYear(),b.getMonth(),b.getDate()))/DAY))},ageStage=d=>d<7?0:d<30?1:2,stageName=d=>['Filhote','Jovem','Adulto'][ageStage(d)];
 
 $('start').onclick=async()=>{if(!authenticated)return;let name=$('petname').value.trim();if(!name){$('petname').focus();return}let now=Date.now();p={name,species:$('species').value,color:$('color').value,born:now,food:now,water:now,clean:now,love:now,coins:100};try{await social.adopt({name,species:API_SPECIES[p.species],color:p.color});save();show();maybeTour()}catch(e){p=null;toast(e.message);show()}};
 
@@ -419,7 +420,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
 
 // Interface atualizada no máximo 2 vezes por segundo (evita reflow a cada quadro).
 function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Math.floor((n-p[k])/H);
- $('hudName').textContent=p.name;$('info').textContent=weather.temp===null?'Pet Village':weatherIcon(weather.code,weather.isDay)+' '+Math.round(weather.temp)+'°C';$('hudAge').textContent=stageName(age)+' · '+age+(age===1?' dia':' dias');
+ $('hudName').textContent=p.name;$('info').textContent=weather.temp===null?'Pet Village':weatherIcon(weather.code,weather.isDay)+' '+Math.round(weather.temp)+'°C';$('hudAge').textContent=stageName(age)+' · '+(age===0?'chegou hoje':age+(age===1?' dia':' dias'));
  const health=p.sickSince?Math.max(0,100-(n-p.sickSince)/(240*H)*100):p.coldSince?Math.max(60,100-(p.coldMs||0)/(6*H)*40):100;
  for(const [key,value] of [['health',health],['food',Math.max(0,100-(n-p.food)/H*100/7)],['water',Math.max(0,100-(n-p.water)/H*100/5)]]){let v=Math.round(value);$(key+'Bar').style.width=v+'%';$(key+'Bar').style.filter=v<30?'saturate(1.6) hue-rotate(-40deg)':'';$(key+'Num').textContent=v+'%'}
  $('coins').textContent='🪙 '+p.coins;$('name').textContent=p.name;
