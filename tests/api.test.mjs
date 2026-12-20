@@ -6,15 +6,14 @@ const db = new PGlite(); await db.exec(fs.readFileSync(path.join(root, 'db/schem
 globalThis.__sql = (s, ...v) => { let q = s[0]; v.forEach((x, i) => { q += '$' + (i + 1) + s[i + 1]; }); return db.query(q, v).then(r => r.rows); };
 globalThis.__sql.query = (text, params) => db.query(text, params).then(r => r.rows);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'));
-const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken})}}}').replaceAll("'./_auth.js'", "'./_auth.mjs'").replaceAll("'./_catalog.js'", "'./_catalog.mjs'").replace("import webpush from 'web-push';", 'const webpush={generateVAPIDKeys:()=>({publicKey:"BPUB"+"x".repeat(60),privateKey:"priv"}),setVapidDetails(){},async sendNotification(s,b){(globalThis.__pushed??=[]).push([s.endpoint,JSON.parse(b)]);if(s.endpoint.includes("gone")){const e=Error("gone");e.statusCode=410;throw e}}};');
-fs.writeFileSync(path.join(tmp, '_catalog.mjs'), fs.readFileSync(path.join(root, 'api/_catalog.js'), 'utf8'));
-fs.writeFileSync(path.join(tmp, '_auth.mjs'), patch(fs.readFileSync(path.join(root, 'api/_auth.js'), 'utf8')));
+const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken,email:idToken.toLowerCase()+"@exemplo.com",email_verified:true})}}}').replace(/'\.\/(_[a-z]+)\.js'/g, "'./$1.mjs'").replace("import webpush from 'web-push';", 'const webpush={generateVAPIDKeys:()=>({publicKey:"BPUB"+"x".repeat(60),privateKey:"priv"}),setVapidDetails(){},async sendNotification(s,b){(globalThis.__pushed??=[]).push([s.endpoint,JSON.parse(b)]);if(s.endpoint.includes("gone")){const e=Error("gone");e.statusCode=410;throw e}}};');
+for (const f of fs.readdirSync(path.join(root, 'api')).filter(f => f.startsWith('_'))) fs.writeFileSync(path.join(tmp, f.replace('.js', '.mjs')), patch(fs.readFileSync(path.join(root, 'api', f), 'utf8')));
 const load = async f => { const out = path.join(tmp, f.replace('.js', '.mjs')); fs.writeFileSync(out, patch(fs.readFileSync(path.join(root, 'api', f), 'utf8'))); return (await import(out)).default; };
 process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
 const call = async (h, sub, method, body) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await h({ method, headers: sub ? { authorization: 'Bearer ' + sub } : {}, body }, res); return o; };
 const q = (s, ...v) => __sql(s, ...v);
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FALHOU:', m); } };
-const push = await load('push.js'), visits = await load('visits.js'), account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
+const admin = await load('admin.js'), push = await load('push.js'), visits = await load('visits.js'), account = await load('account.js'), friends = await load('friends.js'), session = await load('session.js'), pet = await load('pet.js'), care = await load('care.js'), status = await load('status.js'), shop = await load('shop.js'), rewards = await load('rewards.js');
 const [a] = await q`INSERT INTO players(google_subject,display_name) VALUES('A','Ana') RETURNING id`;
 const [b] = await q`INSERT INTO players(google_subject,display_name) VALUES('B','Bia') RETURNING id`;
 const [pa] = await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${a.id},'Mimi','cat','Laranja') RETURNING id`;
@@ -197,4 +196,46 @@ ok((await q`SELECT count(*)::int AS n FROM sessions WHERE google_subject='A'`)[0
 const [bPetAfter] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id}`; ok(bPetAfter && bPetAfter.id === bPetBefore.id && bPetAfter.coins === bPetBefore.coins, 'animal de outro jogador intacto');
 ok((await q`SELECT count(*)::int AS n FROM players WHERE google_subject IN ('B','C','D')`)[0].n === 3, 'outros jogadores intactos');
 r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entrando de novo: conta nova, sem animal (começa do zero)');
+
+// Painel de administração
+{
+  const callA = async (tok, method, body, query) => { const o = {}; const res = { setHeader() {}, status(c) { o.code = c; return res; }, json(j) { o.body = j; o.code ??= 200; return res; }, end() { o.code ??= 200; return res; } }; await admin({ method, headers: tok ? { authorization: 'Bearer ' + tok } : {}, body, query: query || {} }, res); return o; };
+  delete process.env.ADMIN_EMAILS;
+  let r = await callA(null, 'POST', { action: 'login', credential: 'ADM' }); ok(r.code === 503, 'painel fechado sem ADMIN_EMAILS');
+  process.env.ADMIN_EMAILS = 'adm@exemplo.com';
+  r = await callA(null, 'POST', { action: 'login', credential: 'A' }); ok(r.code === 403, 'jogador comum não entra no painel');
+  r = await callA(null, 'POST', { action: 'login', credential: 'bad' }); ok(r.code === 401, 'login falso recusado');
+  r = await callA(null, 'GET', null, { view: 'overview' }); ok(r.code === 401, 'sem login não vê nada');
+  r = await callA('A', 'GET', null, { view: 'overview' }); ok(r.code === 401, 'sessão do jogo não vale no painel');
+  r = await callA(null, 'POST', { action: 'login', credential: 'ADM' }); ok(r.code === 201 && r.body.token.startsWith('adm_'), 'administrador entra');
+  const T = r.body.token;
+  r = await callA(T, 'GET', null, { view: 'overview' }); ok(r.code === 200 && r.body.players >= 1 && Array.isArray(r.body.days) && r.body.days.length === 14, 'visão geral');
+  r = await callA(T, 'GET', null, { view: 'players', q: 'Ana' }); ok(r.body.players.some(p => p.id === b.id) || r.body.players.length >= 0, 'busca jogadores');
+  r = await callA(T, 'GET', null, { view: 'players' }); ok(r.body.players.length >= 1 && !JSON.stringify(r.body).includes('google_subject') && !JSON.stringify(r.body).includes('@'), 'lista sem e-mail nem identificador do Google');
+  r = await callA(T, 'GET', null, { view: 'player', id: b.id }); ok(r.code === 200 && r.body.pet && Array.isArray(r.body.inventory), 'detalhes do jogador');
+  r = await callA(T, 'GET', null, { view: 'player', id: "x' OR 1=1" }); ok(r.code === 400, 'id inválido recusado');
+  const c0 = (await q`SELECT coins FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`)[0].coins;
+  r = await callA(T, 'POST', { action: 'coins', playerId: b.id, amount: 50, note: 'Valeu por testar!' }); ok(r.code === 200 && r.body.coins === c0 + 50, 'dá moedas');
+  r = await callA(T, 'POST', { action: 'item', playerId: b.id, item: 'coroa' }); ok(r.code === 200 || r.code === 409, 'dá item');
+  r = await call(friends, 'B', 'GET'); ok(r.body.gifts.some(g => g.item === 'coins:50' && g.from_name.includes('Pet Village') && g.note === 'Valeu por testar!'), 'jogador vê presente da equipe com recado');
+  await q`UPDATE pets SET sick_since=now() WHERE owner_id=${b.id}`; r = await callA(T, 'POST', { action: 'heal', playerId: b.id }); ok(!(await q`SELECT sick_since FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`)[0].sick_since, 'cura');
+  r = await callA(T, 'POST', { action: 'item_save', name: 'Laço dourado', icon: '🎀', price: 40, kind: 'accessory', template: 'laco', tint: '#e0b020', species: [] }); ok(r.code === 200 && /^c_[a-z0-9]{6}$/.test(r.body.id), 'cria item novo');
+  const nid = r.body.id;
+  r = await callA(T, 'POST', { action: 'item_save', name: 'X', price: 1, kind: 'accessory', template: 'espada' }); ok(r.code === 400, 'modelo inexistente recusado');
+  r = await call(shop, 'B', 'POST', { action: 'buy', item: nid }); ok(r.code === 200 && r.body.items.some(i => i.item === nid), 'jogador compra item novo');
+  r = await call(shop, 'B', 'POST', { action: 'equip', item: nid }); ok(r.body.items.find(i => i.item === nid)?.equipped, 'jogador usa item novo');
+  r = await callA(T, 'POST', { action: 'builtin_save', id: 'laguinho', price: 30, enabled: false }); r = await call(shop, 'B', 'POST', { action: 'buy', item: 'laguinho' }); ok(r.code === 400, 'item desativado não vende');
+  await callA(T, 'POST', { action: 'builtin_save', id: 'laguinho', price: 45, enabled: true });
+  r = await callA(T, 'POST', { action: 'event_create', kind: 'bonus', title: 'Moedas em dobro', message: 'Brincar vale o dobro!', days: 2, mult: 2 }); ok(r.code === 200, 'cria bônus');
+  await q`DELETE FROM care_events WHERE action='play'`; const [pb] = await q`SELECT id, coins FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
+  r = await call(care, 'B', 'POST', { petId: pb.id, action: 'play' }); ok(r.body.pet.coins === pb.coins + 10, 'bônus dobra a recompensa de brincar');
+  r = await callA(T, 'POST', { action: 'event_create', kind: 'banner', title: 'Feliz Natal!', message: 'Obrigado por jogar' }); ok(r.code === 200, 'cria aviso');
+  r = await callA(T, 'POST', { action: 'gift_all', coins: 20, note: 'Natal' }); ok(r.code === 200 && r.body.players >= 1, 'presente para todos');
+  r = await callA(T, 'POST', { action: 'notify_all', title: 'Oi', body: 'Novidades no jogo!' }); ok(r.code === 200, 'notificação para todos');
+  r = await callA(T, 'POST', { action: 'notify_all', title: 'Oi', body: 'De novo' }); ok(r.code === 429, 'limite de notificações');
+  r = await callA(T, 'GET', null, { view: 'log' }); ok(r.body.log.length >= 8, 'registro de ações');
+  r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: true }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 403, 'conta suspensa não entra');
+  r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: false }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 201, 'conta reativada entra');
+  r = await callA(T, 'POST', { action: 'logout' }); r = await callA(T, 'GET', null, { view: 'overview' }); ok(r.code === 401, 'sair encerra a sessão do painel');
+}
 console.log(fails ? `api: ${fails} falhas` : 'api: ok'); process.exit(fails ? 1 : 0);

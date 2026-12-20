@@ -8,8 +8,10 @@ export default async function handler(req,res){
  sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
  const sql=neon(process.env.DATABASE_URL);
  try{
- const [me]=await sql`SELECT id FROM players WHERE google_subject=${sub}`;
+ if(!globalThis.__pvSeen){await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen timestamptz`;globalThis.__pvSeen=true}
+ const [me]=await sql`SELECT id,last_seen<now()-interval '1 minute' OR last_seen IS NULL AS stale FROM players WHERE google_subject=${sub}`;
  if(!me)return res.status(409).json({error:'Inicialize sua conta'});
+ if(me.stale)await sql`UPDATE players SET last_seen=now() WHERE id=${me.id}`;   // quem está jogando agora (painel de administração)
  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
  if(req.method==='POST'){
  const {action,hostId}=req.body||{};
