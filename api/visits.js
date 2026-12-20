@@ -17,6 +17,14 @@ export default async function handler(req,res){
  if(req.method==='POST'){
  const {action,hostId}=req.body||{};
  if(action==='leave'){await sql`DELETE FROM visits WHERE visitor_id=${me.id}`;return res.json({ok:true})}
+ // Reações rápidas (só emojis prontos, sem texto): valem para quem está no mesmo jardim (anfitrião e visitantes).
+ if(action==='react'){const EMO=['👋','❤️','😂','🎉','😮','🐾'],emoji=req.body?.emoji;if(!EMO.includes(emoji))return res.status(400).json({error:'Reação inválida'});
+  const [v]=await sql`SELECT host_id FROM visits WHERE visitor_id=${me.id} AND expires_at>now()`;const host=v?.host_id||me.id;
+  if(host===me.id&&!(await sql`SELECT 1 FROM visits WHERE host_id=${me.id} AND expires_at>now() LIMIT 1`).length)return res.status(409).json({error:'Ninguém está visitando agora'});
+  await sql`CREATE TABLE IF NOT EXISTS reactions (player_id uuid PRIMARY KEY REFERENCES players(id),host_id uuid NOT NULL,emoji text NOT NULL,at timestamptz NOT NULL DEFAULT now())`;
+  const r=await sql`INSERT INTO reactions(player_id,host_id,emoji,at) VALUES(${me.id},${host},${emoji},now()) ON CONFLICT(player_id) DO UPDATE SET host_id=EXCLUDED.host_id,emoji=EXCLUDED.emoji,at=now() WHERE reactions.at<now()-interval '2 seconds' RETURNING at`;
+  if(!r.length)return res.status(429).json({error:'Calma! Espere um pouquinho'});
+  return res.json({ok:true})}
  if(action!=='join'||!uuid(hostId)||hostId===me.id)return res.status(400).json({error:'Visita inválida'});
  const [was]=await sql`SELECT 1 AS x FROM visits WHERE visitor_id=${me.id} AND host_id=${hostId}::uuid AND expires_at>now()`;
  const rows=await sql`INSERT INTO visits(visitor_id,host_id,expires_at) SELECT ${me.id},${hostId}::uuid,now()+interval '90 seconds' WHERE EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND ((requester=${me.id} AND recipient=${hostId}) OR (recipient=${me.id} AND requester=${hostId}))) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${me.id} AND died_at IS NULL) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${hostId} AND died_at IS NULL) ON CONFLICT(visitor_id) DO UPDATE SET host_id=EXCLUDED.host_id,expires_at=EXCLUDED.expires_at RETURNING host_id`;
@@ -29,6 +37,7 @@ export default async function handler(req,res){
  const pets=await sql`SELECT p.id,p.owner_id,p.name,p.species,p.color,p.born_at,p.fed_at,p.watered_at,p.sick_since,p.cold_since,p.blanket FROM pets p WHERE p.died_at IS NULL AND (p.owner_id=${host} OR EXISTS(SELECT 1 FROM visits v JOIN friendships f ON f.status='accepted' AND ((f.requester=v.visitor_id AND f.recipient=v.host_id) OR (f.recipient=v.visitor_id AND f.requester=v.host_id)) WHERE v.visitor_id=p.owner_id AND v.host_id=${host} AND v.expires_at>now()))`;
  // Visitando um amigo: mostra as decorações do jardim e da casa dele.
  let decor=[];if(host!==me.id){try{decor=(await sql`SELECT item FROM inventory WHERE owner_id=${host} AND qty>0 AND item IN ('camaluxo','flores','tapete','comedouro','laguinho','lanterna','caixa')`).map(r=>r.item)}catch{decor=[]}}
- return res.json({hostId:host,pets,decor});
+ let reactions=[];try{reactions=await sql`SELECT player_id AS owner_id,emoji,(extract(epoch FROM at)*1000)::bigint AS at FROM reactions WHERE host_id=${host} AND at>now()-interval '25 seconds'`}catch{reactions=[]}
+ return res.json({hostId:host,pets,decor,reactions});
  }catch{return res.status(500).json({error:'Falha ao acessar jardim'})}
 }

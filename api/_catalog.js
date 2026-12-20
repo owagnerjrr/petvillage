@@ -3,6 +3,8 @@ export const CATALOG = {
   laco: { price: 25, kind: 'accessory' }, gorro: { price: 20, kind: 'accessory' }, chapeu: { price: 30, kind: 'accessory' },
   cachecol: { price: 25, kind: 'accessory' }, coroa: { price: 60, kind: 'accessory' },
   festa: { price: 25, kind: 'accessory', season: 'newyear' },
+  parede_listras: { price: 40, kind: 'decor' }, parede_flores: { price: 45, kind: 'decor' }, parede_ceu: { price: 50, kind: 'decor' },
+  piso_escuro: { price: 40, kind: 'decor' }, piso_xadrez: { price: 45, kind: 'decor' }, piso_carpete: { price: 40, kind: 'decor' },
   plumas: { price: 30, kind: 'accessory', season: 'carnival' }, colar: { price: 20, kind: 'accessory', season: 'carnival' },   // só nas 2 semanas antes do Carnaval   // chapéu de festa: só vende de 26/12 a 6/1
   bone: { price: 30, kind: 'accessory' }, flor: { price: 15, kind: 'accessory' }, gravata: { price: 20, kind: 'accessory' }, bandana: { price: 25, kind: 'accessory' },
   novelo: { price: 15, kind: 'toy' }, bolapraia: { price: 20, kind: 'toy' },

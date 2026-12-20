@@ -127,6 +127,13 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   await q`DELETE FROM visits WHERE visitor_id=${a.id}`;
   r = await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); ok(r.code === 200, 'amigo entra na visita');
   ok(globalThis.__pushed.some(([e, m]) => e === subB.endpoint && m.title.includes('veio visitar') && m.tag === 'visita'), 'dono recebe aviso de visita');
+  // Reações rápidas: só emojis prontos, para quem está no mesmo jardim
+  await q`DELETE FROM visits WHERE visitor_id=${b.id}`;
+  r = await call(visits, 'A', 'POST', { action: 'react', emoji: 'oi <b>' }); ok(r.code === 400, 'reação com texto é recusada');
+  r = await call(visits, 'A', 'POST', { action: 'react', emoji: '❤️' }); ok(r.code === 200, 'visitante reage');
+  r = await call(visits, 'A', 'POST', { action: 'react', emoji: '😂' }); ok(r.code === 429, 'reação tem intervalo mínimo');
+  r = await call(visits, 'B', 'POST', { action: 'react', emoji: '👋' }); ok(r.code === 200, 'anfitrião reage com visita em casa');
+  r = await call(visits, 'B', 'GET'); ok(r.body.reactions?.length === 2 && r.body.reactions.some(x => x.owner_id === a.id && x.emoji === '❤️'), 'todos no jardim veem as reações');
   const n0 = globalThis.__pushed.length;
   await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); ok(globalThis.__pushed.length === n0, 'renovar a visita não avisa de novo');
   const [bp2] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
@@ -275,6 +282,10 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     r2 = await call(pet, 'B', 'GET'); ok(Object.keys(L).every(k => r2.body.player.house_layout?.[k]?.x === L[k].x && r2.body.player.house_layout?.[k]?.y === L[k].y), 'arrumação volta no login');
     r2 = await call(pet, 'B', 'POST', { layout: { ...L, bed: { x: 999, y: 349 } } }); ok(r2.code === 400, 'móvel fora da casa recusado');
     r2 = await call(pet, 'B', 'POST', { layout: { bed: 'x' } }); ok(r2.code === 400, 'arrumação malformada recusada');
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, wall: 'parede_ceu' } }); ok(r2.code === 403, 'papel de parede que não comprou é recusado');
+    await q`UPDATE pets SET coins=coins+100 WHERE owner_id=${b.id} AND died_at IS NULL`; await call(shop, 'B', 'POST', { action: 'buy', item: 'parede_ceu' });
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, wall: 'parede_ceu' } }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout.wall === 'parede_ceu', 'usa papel de parede comprado');
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, floor: 'piso_ouro' } }); ok(r2.code === 400, 'piso inventado é recusado');
     r2 = await call(pet, 'B', 'POST', { layout: null }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout === null, 'volta à arrumação original'); }
   // Aniversário: presente uma vez por mês, só no dia certo
   { const [bp3] = await q`SELECT id, born_at FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
@@ -294,6 +305,16 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     g = await call(rewards, 'B', 'POST', { action: 'mg_start', game: 'esconde' }); await q`UPDATE minigame_plays SET started_at=now()-interval '20 seconds' WHERE id=${Number(g.body.playId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 12 }); ok(f.code === 200 && f.body.reward === 9 && f.body.best === 12, 'esconde-esconde rende moedas e recorde próprio');
     const rk = await call(rewards, 'B', 'POST', { action: 'mg_rank', game: 'esconde' }); ok(rk.body.rank[0]?.best === 12, 'ranking do esconde-esconde separado'); }
+  // Passeio: coleção conferida no servidor, moedas no máximo a cada 3 horas
+  { let w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); ok(w.code === 200 && w.body.walkId, 'passeio começa');
+    let f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha'] }); ok(f.code === 400, 'passeio curto demais não vale');
+    w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha', 'folha'] }); ok(f.code === 400, 'item do parque não aparece na praia');
+    w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha', 'concha', 'perola'] }); ok(f.code === 200 && f.body.reward === 12 && f.body.fresh.sort().join() === 'concha,perola', 'passeio rende moedas e itens novos na coleção');
+    w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['estrela'] }); ok(f.code === 200 && f.body.reward === 0 && f.body.fresh[0] === 'estrela', 'moedas do passeio só a cada 3 horas, mas a coleção continua');
+    const st = await call(rewards, 'B', 'GET'); ok(st.body.album.includes('col_concha'), 'coleção volta no álbum'); }
   // Diário: momentos marcantes montados do que já existe
   { const dr = await call(rewards, 'B', 'POST', { action: 'diary' }); const D = dr.body.diary || [];
     ok(dr.code === 200 && D.some(e => e.k === 'born') && D.every((e, i) => i === 0 || new Date(D[i - 1].at) >= new Date(e.at)), 'diário em ordem, com a chegada do bichinho');

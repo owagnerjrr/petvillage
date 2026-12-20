@@ -41,7 +41,7 @@ export default async function handler(req,res){
  const ids=[me.id,...friends.filter(f=>f.status==='accepted').map(f=>f.id)];
  const stats=await sql`SELECT a.id,COALESCE(NULLIF(a.nickname,''),split_part(a.display_name,' ',1)) AS name,t.name AS pet_name,t.born_at,
    COALESCE((SELECT CASE WHEN d.last_day>=(now() AT TIME ZONE 'America/Sao_Paulo')::date-1 THEN d.streak ELSE 0 END FROM daily_rewards d WHERE d.owner_id=a.id),0)::int AS streak,
-   (SELECT count(*) FROM album x WHERE x.owner_id=a.id)::int AS album,(SELECT count(*) FROM tricks k WHERE k.owner_id=a.id AND k.level>=5)::int AS tricks
+   (SELECT count(*) FROM album x WHERE x.owner_id=a.id AND x.entry NOT LIKE 'col\_%')::int AS album,(SELECT count(*) FROM tricks k WHERE k.owner_id=a.id AND k.level>=5)::int AS tricks
    FROM players a LEFT JOIN pets t ON t.owner_id=a.id AND t.died_at IS NULL WHERE a.id=ANY(${ids})`;
  return res.json({friendCode:await shortCodeFor(sql,me),friends,gifts,board:stats.map(r=>({...r,me:r.id===me.id}))});
  }

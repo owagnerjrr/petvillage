@@ -92,7 +92,7 @@ export default async function handler(req, res) {
         const rows = await sql`SELECT a.id, a.nickname, a.display_name, a.created_at, GREATEST(a.last_seen, (SELECT max(s.last_seen) FROM sessions s WHERE s.google_subject=a.google_subject)) AS last_seen, a.banned, a.last_seen > now() - interval '2 minutes' AS online,
             t.id AS pet_id, t.name AS pet_name, t.species, t.color, t.born_at, t.coins, (t.sick_since IS NOT NULL OR t.cold_since IS NOT NULL) AS sick, t.died_at,
             (SELECT count(*) FROM friendships f WHERE f.status='accepted' AND (f.requester=a.id OR f.recipient=a.id))::int AS friends,
-            (SELECT count(*) FROM album x WHERE x.owner_id=a.id)::int AS album
+            (SELECT count(*) FROM album x WHERE x.owner_id=a.id AND x.entry NOT LIKE 'col\_%')::int AS album
           FROM players a LEFT JOIN LATERAL (SELECT * FROM pets WHERE owner_id=a.id ORDER BY died_at NULLS FIRST, born_at DESC LIMIT 1) t ON true
           WHERE (${q} = '' OR a.nickname ILIKE ${like} OR a.display_name ILIKE ${like} OR t.name ILIKE ${like})
             AND (${filter} = '' OR (${filter} = 'online' AND a.last_seen > now() - interval '2 minutes') OR (${filter} = 'sick' AND (t.sick_since IS NOT NULL OR t.cold_since IS NOT NULL)) OR (${filter} = 'banned' AND a.banned) OR (${filter} = 'new' AND a.created_at > now() - interval '7 days'))
