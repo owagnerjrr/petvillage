@@ -182,11 +182,13 @@ export default async function handler(req,res){
   if(!Number.isSafeInteger(id))return res.status(400).json({error:'Passeio inválido'});
   const [w]=await sql`SELECT id,place,extract(epoch FROM now()-started_at)::float AS secs FROM walks WHERE id=${id} AND owner_id=${me.id} AND finished_at IS NULL`;
   if(!w)return res.status(409).json({error:'Passeio já encerrado'});
-  if(w.secs<50||found.length>24||found.some(f=>!WALK[w.place].includes(f))){await sql`UPDATE walks SET finished_at=now() WHERE id=${id}`;return res.status(400).json({error:'Passeio inválido'})}
+  // Voltar mais cedo vale para a coleção (sem moedas), com no máximo 1 item a cada ~2,5 s de passeio.
+  const early=w.secs<50;
+  if((early&&found.length>Math.floor(w.secs/2.5)+1)||found.length>24||found.some(f=>!WALK[w.place].includes(f))){await sql`UPDATE walks SET finished_at=now() WHERE id=${id}`;return res.status(400).json({error:'Passeio inválido'})}
   await sql`CREATE TABLE IF NOT EXISTS album (owner_id uuid NOT NULL REFERENCES players(id),entry text NOT NULL,first_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,entry))`;
   const fresh=[];for(const f of [...new Set(found)])if((await sql`INSERT INTO album(owner_id,entry) VALUES(${me.id},${'col_'+f}) ON CONFLICT DO NOTHING RETURNING entry`).length)fresh.push(f);
   const [{recent}]=await sql`SELECT count(*)::int AS recent FROM walks WHERE owner_id=${me.id} AND reward>0 AND finished_at>now()-interval '3 hours'`;
-  const reward=recent?0:Math.min(15,5+2*fresh.length+Math.min(3,found.length));
+  const reward=recent||early?0:Math.min(15,5+2*fresh.length+Math.min(3,found.length));
   await sql`UPDATE walks SET finished_at=now(),reward=${reward} WHERE id=${id}`;
   const [{coins}]=reward?await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id} RETURNING coins`:await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
   return res.json({reward,coins,fresh});
