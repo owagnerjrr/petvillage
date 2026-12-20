@@ -23,7 +23,7 @@ export async function verifyGoogle(idToken) {
   const t = await new OAuth2Client(process.env.GOOGLE_CLIENT_ID).verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID });
   const p = t.getPayload();
   if (!p?.sub) throw Error('Invalid identity');
-  return { sub: p.sub, name: p.name || null };
+  return { sub: p.sub, name: p.name || null, email: p.email || null, emailVerified: !!p.email_verified };   // e-mail só é usado para conferir o administrador; não é guardado
 }
 
 export const bearer = req => req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1] || null;

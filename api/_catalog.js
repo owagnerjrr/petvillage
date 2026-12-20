@@ -14,3 +14,30 @@ export const ACCESSORIES = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 
 // Presentes entre amigos: petisco e acessórios (o amigo recebe direto na mochila).
 export const TOYS = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'toy');
 export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => k !== 'gorro'), ...TOYS];
+
+// ---- Itens criados/ajustados pelo painel de administração ----
+// Tabela shop_items: itens novos (baseados num desenho existente, com cor própria) e ajustes de
+// preço/disponibilidade dos itens originais. O catálogo efetivo = original + ajustes + novos.
+export const TEMPLATES = { accessory: ['laco', 'gorro', 'chapeu', 'cachecol', 'coroa', 'bone', 'flor', 'gravata', 'bandana'], toy: ['bolapraia', 'novelo', 'ratinho', 'pena', 'osso', 'frisbee', 'cenoura', 'semente', 'sininho', 'fruta'], consumable: ['petisco'] };
+let cache = null, cacheAt = 0;
+export async function ensureShopItems(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS shop_items (id text PRIMARY KEY, builtin boolean NOT NULL DEFAULT false, name text, icon text, description text, price integer CHECK (price BETWEEN 0 AND 100000), kind text, template text, tint text, species text[], enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`;
+}
+export function invalidateCatalog() { cache = null; }
+export async function loadCatalog(sql) {
+  if (cache && Date.now() - cacheAt < 60000) return cache;
+  let rows = [];
+  try { await ensureShopItems(sql); rows = await sql`SELECT * FROM shop_items`; } catch { rows = []; }
+  const cat = {}, info = {};
+  for (const [k, v] of Object.entries(CATALOG)) cat[k] = { ...v };
+  for (const r of rows) {
+    if (r.builtin) { if (cat[r.id]) { if (r.price != null) cat[r.id].price = r.price; if (!r.enabled) cat[r.id].disabled = true; } continue; }
+    cat[r.id] = { price: r.price, kind: r.kind, disabled: !r.enabled };
+    info[r.id] = { name: r.name, icon: r.icon, description: r.description, kind: r.kind, template: r.template, tint: r.tint, species: r.species, price: r.price, enabled: r.enabled };
+  }
+  const accessories = Object.keys(cat).filter(k => cat[k].kind === 'accessory');
+  const giftable = Object.keys(cat).filter(k => !cat[k].disabled && k !== 'gorro' && ['accessory', 'toy', 'consumable'].includes(cat[k].kind));
+  const overrides = rows.filter(r => r.builtin).map(r => ({ id: r.id, price: r.price, enabled: r.enabled }));
+  cache = { catalog: cat, accessories, giftable, custom: info, overrides }; cacheAt = Date.now();
+  return cache;
+}

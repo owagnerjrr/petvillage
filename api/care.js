@@ -11,9 +11,11 @@ export default async function handler(req,res){
  // Brincar com o próprio animal rende 5 moedas a cada 4 horas.
  // Ração e remédio custam moedas. O dono paga com o saldo do próprio animal; um amigo
  // visitante paga com o saldo do animal dele (nunca gasta moedas alheias).
- let cost=action==='food'?3:action==='medicine'?10:0,help=null;
+ let cost=action==='food'?3:action==='medicine'?10:0,help=null,bonus=1;
  try{
  const sql=neon(process.env.DATABASE_URL);
+ // Evento de bônus criado no painel (ex.: moedas em dobro ao brincar).
+ if(action==='play'){try{const [ev]=await sql`SELECT max(LEAST(5,GREATEST(1,(data->>'mult')::int))) AS m FROM game_events WHERE kind='bonus' AND starts_at<=now() AND (ends_at IS NULL OR ends_at>now())`;bonus=ev?.m||1}catch{bonus=1}}
  // Rede de proteção para o dono: a 1ª ração do dia é grátis, e o remédio sai de graça uma vez por semana
  // quando o bichinho está doente e o dono tem menos de 10 moedas (ninguém fica sem poder cuidar).
  if(cost>0){
@@ -34,7 +36,7 @@ export default async function handler(req,res){
  RETURNING q.coins
  ), changed AS (
  UPDATE pets p SET
- coins=CASE WHEN e.own THEN p.coins-${cost}+CASE WHEN ${action}='play' AND NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=e.actor_id AND ce.action='play' AND ce.created_at>now()-interval '4 hours') THEN 5 ELSE 0 END ELSE p.coins END,
+ coins=CASE WHEN e.own THEN p.coins-${cost}+CASE WHEN ${action}='play' AND NOT EXISTS(SELECT 1 FROM care_events ce WHERE ce.pet_id=p.id AND ce.actor_id=e.actor_id AND ce.action='play' AND ce.created_at>now()-interval '4 hours') THEN ${5*bonus} ELSE 0 END ELSE p.coins END,
  fed_at=CASE WHEN ${action}='food' THEN now() ELSE p.fed_at END,
  watered_at=CASE WHEN ${action}='water' THEN now() ELSE p.watered_at END,
  loved_at=CASE WHEN ${action} IN ('love','play') THEN now() ELSE p.loved_at END,

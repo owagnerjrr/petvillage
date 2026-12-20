@@ -10,6 +10,7 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       let who;
       try { who = await verifyGoogle(String(req.body?.credential || '')); } catch { return res.status(401).json({ error: 'Login do Google inválido' }); }
+      try { await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS banned boolean NOT NULL DEFAULT false`; if ((await sql`SELECT banned FROM players WHERE google_subject=${who.sub}`)[0]?.banned) return res.status(403).json({ error: 'Esta conta foi suspensa. Fale com owagnerjr@gmail.com' }); } catch {}
       const token = await createSession(sql, who);
       return res.status(201).json({ token });
     }

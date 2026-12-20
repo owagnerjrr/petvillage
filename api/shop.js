@@ -2,7 +2,7 @@ import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 // Loja: itens comprados com as moedas do próprio animal. A tabela de inventário é criada
 // automaticamente na primeira chamada (CREATE TABLE IF NOT EXISTS), sem alterar dados existentes.
-import { CATALOG, ACCESSORIES } from './_catalog.js';
+import { CATALOG, loadCatalog } from './_catalog.js';
 export { CATALOG };
 let ready=false;
 async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;ready=true}
@@ -18,9 +18,9 @@ export default async function handler(req,res){
  if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
  const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped FROM inventory WHERE owner_id=${me.id} AND qty>0`});
  if(req.method==='GET')return res.json(await list());
- const {action,item}=req.body||{},c=typeof item==='string'&&Object.hasOwn(CATALOG,item)?CATALOG[item]:null;   // hasOwn: impede nomes como 'constructor'
+ const C=await loadCatalog(sql),{action,item}=req.body||{},c=typeof item==='string'&&Object.hasOwn(C.catalog,item)?C.catalog[item]:null;   // hasOwn: impede nomes como 'constructor'
  if(action==='buy'){
-  if(!c)return res.status(400).json({error:'Item inválido'});
+  if(!c||c.disabled)return res.status(400).json({error:'Item inválido'});
   const owned=(await sql`SELECT qty FROM inventory WHERE owner_id=${me.id} AND item=${item}`)[0]?.qty||0;
   if(c.kind!=='consumable'&&owned>0)return res.status(409).json({error:'Você já tem esse item'});
   const rows=await sql`WITH paid AS (UPDATE pets SET coins=coins-${c.price} WHERE id=${me.pet_id} AND coins>=${c.price} RETURNING id)
@@ -30,7 +30,7 @@ export default async function handler(req,res){
  }
  if(action==='equip'){
   if(item!=null&&(!c||c.kind!=='accessory'))return res.status(400).json({error:'Item inválido'});
-  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item = ANY(${ACCESSORIES})`;
+  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item = ANY(${C.accessories})`;
   return res.json(await list());
  }
  if(action==='use'){

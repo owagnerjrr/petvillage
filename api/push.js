@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import webpush from 'web-push';
+import { migrate, vapid, message, okUrl, b64 } from './_push.js';
 import { identify } from './_auth.js';
 // Notificações de verdade (chegam com o app fechado), sem serviço pago:
 // - as chaves do Web Push são geradas pelo próprio servidor na primeira vez e guardadas no banco
@@ -7,34 +8,6 @@ import { identify } from './_auth.js';
 // - de hora em hora, das 9h às 20h de Brasília (agendamento da Vercel), cada aparelho recebe um aviso
 //   só quando o bichinho precisa de algo: no máximo 2 por dia e com pelo menos 6 h entre eles.
 //   O "sente sua falta" só vai no fim da tarde, para quem não aparece há mais de um dia.
-let ready = false, keys = null;
-async function migrate(sql) {
-  if (ready) return;
-  await sql`CREATE TABLE IF NOT EXISTS push_keys (id integer PRIMARY KEY CHECK (id = 1), public_key text NOT NULL, private_key text NOT NULL)`;
-  await sql`CREATE TABLE IF NOT EXISTS push_subs (endpoint text PRIMARY KEY, owner_id uuid NOT NULL REFERENCES players(id), p256dh text NOT NULL, auth text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_sent timestamptz)`;
-  await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS sent_day date`;
-  await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS sent_n integer NOT NULL DEFAULT 0`;
-  ready = true;
-}
-async function vapid(sql) {
-  if (keys) return keys;
-  let [k] = await sql`SELECT public_key, private_key FROM push_keys WHERE id = 1`;
-  if (!k) { const g = webpush.generateVAPIDKeys(); await sql`INSERT INTO push_keys(id, public_key, private_key) VALUES(1, ${g.publicKey}, ${g.privateKey}) ON CONFLICT DO NOTHING`; [k] = await sql`SELECT public_key, private_key FROM push_keys WHERE id = 1`; }
-  return (keys = k);
-}
-const okUrl = v => { try { const u = new URL(v); return u.protocol === 'https:' && v.length < 1000; } catch { return false; } };
-const b64 = v => typeof v === 'string' && /^[A-Za-z0-9_\-=]{8,200}$/.test(v);
-
-function message(r, evening) {
-  const n = r.name;
-  if (r.sick) return [n + ' está doente 🤒', 'Dê remédio para ele melhorar. Se faltar moeda, o remédio de emergência sai de graça.'];
-  if (r.hungry) return [n + ' está com fome 🍗', 'A primeira ração do dia é grátis!'];
-  if (r.thirsty) return [n + ' está com sede 💧', 'Venha dar água para ele.'];
-  if (r.dirty) return ['Hora de limpar o jardim 🧹', n + ' fez sujeira e está esperando você.'];
-  if (r.away && evening) return [n + ' sente sua falta 💛', 'Venha fazer um carinho e ver as missões de hoje.'];
-  return null;
-}
-
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'Servidor não configurado' });
