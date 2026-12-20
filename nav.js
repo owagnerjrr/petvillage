@@ -51,6 +51,43 @@ export function setObstacle(sceneName, id, o) {
   if (o) list.push({ id, ...o });
   delete grids[sceneName];
 }
+// ---------- Casa decorada pelo jogador: caminha, potes, caixa e tapete podem mudar de lugar ----------
+export const HOUSE_DEFAULT = { bed: { x: 58, y: 334 }, bowls: { x: 197, y: 334 }, box: { x: 220, y: 428 }, rug: { x: 150, y: 400 } };
+// Limites de cada móvel (o centro), para o bichinho sempre conseguir chegar perto.
+export const HOUSE_LIMITS = { bed: [52, 228, 326, 420], bowls: [57, 223, 326, 424], box: [50, 230, 340, 444], rug: [86, 214, 340, 430] };
+// Tamanho aproximado de cada coisa no chão (meia largura, meia altura) para não deixar um em cima do outro.
+const HALF = { bed: [44, 16], bowls: [32, 8], box: [18, 10] };
+const FIXED = () => [[34, 432, 36, 14], ...(isXmas() ? [[232, 312, 18, 8]] : [])];   // vaso/rodinha e árvore de Natal
+export function cleanLayout(L) {
+  const out = {};
+  for (const k of Object.keys(HOUSE_DEFAULT)) {
+    const v = L?.[k], [x0, x1, y0, y1] = HOUSE_LIMITS[k];
+    out[k] = v && Number.isFinite(+v.x) && Number.isFinite(+v.y) ? { x: Math.round(Math.max(x0, Math.min(x1, +v.x))), y: Math.round(Math.max(y0, Math.min(y1, +v.y))) } : { ...HOUSE_DEFAULT[k] };
+  }
+  return out;
+}
+// Lista de móveis que se sobrepõem (vazia = arrumação válida).
+export function layoutClashes(L) {
+  const boxes = Object.keys(HALF).map(k => [k, L[k].x, L[k].y, ...HALF[k]]), bad = new Set();
+  const hit = (a, b) => Math.abs(a[1] - b[1]) < a[3] + b[3] && Math.abs(a[2] - b[2]) < a[4] + b[4];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) { bad.add(boxes[i][0]); bad.add(boxes[j][0]); }
+    for (const f of FIXED()) if (hit(boxes[i], [null, ...f])) bad.add(boxes[i][0]);
+  }
+  return [...bad];
+}
+export function setHouseLayout(L0) {
+  const L = cleanLayout(L0), H = SCENES.house, B = L.bed, W = L.bowls;
+  const ob = id => H.obstacles.find(o => o.id === id);
+  Object.assign(ob('bed'), { x: B.x, y: B.y }); Object.assign(ob('bowls'), { x: W.x, y: W.y });
+  const side = B.x < 140 ? 1 : -1;
+  H.bed.x = B.x; H.bed.y = B.y; H.bed.approach = { x: B.x + side * 54, y: Math.min(H.bounds.y1 - 2, B.y + 18) };
+  H.food.x = W.x - 17; H.food.y = W.y; H.food.stand = { x: W.x - 17, y: Math.min(H.bounds.y1 - 2, W.y + 21) };
+  H.water.x = W.x + 18; H.water.y = W.y; H.water.stand = { x: W.x + 18, y: Math.min(H.bounds.y1 - 2, W.y + 21) };
+  delete grids.house;
+  return L;
+}
+
 // Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
 const BODY_RX = 22, BODY_RY = 7;
 const grids = {};

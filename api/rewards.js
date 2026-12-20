@@ -7,6 +7,7 @@ export const ACHIEVEMENTS={
  sequencia_3:10,sequencia_7:25,sequencia_30:80,curou:10,dormiu_cama:5,adulto:30,natal:20
 };
 const DAILY=[5,7,9,11,13,15,30];
+const MG_SECONDS=30,MG_MAX=90,MG_DAILY=3;
 // Missões: o progresso vem só do que o servidor registrou (cuidados e presentes), então não dá para trapacear.
 export const MISSIONS={
  d_food:{a:'food',n:2,r:10},d_water:{a:'water',n:2,r:10},d_love:{a:'love',n:5,r:10},d_play:{a:'play',n:3,r:10},d_clean:{a:'clean',n:1,r:10},
@@ -65,7 +66,7 @@ export default async function handler(req,res){
   const ach=await sql`SELECT id,unlocked_at FROM achievements WHERE owner_id=${me.id}`;const [c]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
   return {coins:c.coins,tricks:await sql`SELECT id,level,last_at FROM tricks WHERE owner_id=${me.id}`,missions:await missions(),album:(await sql`SELECT entry FROM album WHERE owner_id=${me.id} ORDER BY first_at`).map(r=>r.entry),daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
  if(req.method==='GET')return res.json(await state());
- const {action,id}=req.body||{};
+ const b=req.body||{},{action,id}=b;
  if(action==='daily'){
   // Um resgate por dia (horário de Brasília). Dia seguido aumenta a sequência; falhou um dia, recomeça.
   const rows=await sql`INSERT INTO daily_rewards(owner_id,last_day,streak,best) VALUES(${me.id},(now() AT TIME ZONE 'America/Sao_Paulo')::date,1,1)
@@ -125,6 +126,28 @@ export default async function handler(req,res){
    if(n>=ALBUM.length&&(await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},'album_completo') ON CONFLICT DO NOTHING RETURNING id`).length)reward+=50;
    await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id}`}
   return res.json(await state({reward,isNew:!!rows.length}));
+ }
+ // Minijogo "Chuva de petiscos": o servidor marca o início e confere tempo e pontos no fim.
+ // Até 3 partidas premiadas por dia (horário de Brasília); cada uma vale no máximo 12 moedas.
+ if(action==='mg_start'){
+  await sql`CREATE TABLE IF NOT EXISTS minigame_plays (id bigserial PRIMARY KEY,owner_id uuid NOT NULL REFERENCES players(id),day date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,score integer,reward integer NOT NULL DEFAULT 0)`;
+  await sql`DELETE FROM minigame_plays WHERE owner_id=${me.id} AND finished_at IS NULL AND started_at<now()-interval '10 minutes'`;
+  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0`;
+  const [row]=await sql`INSERT INTO minigame_plays(owner_id,day) VALUES(${me.id},${per.day}::date) RETURNING id`;
+  return res.json({playId:String(row.id),rewardsLeft:Math.max(0,MG_DAILY-n)});
+ }
+ if(action==='mg_finish'){
+  const id=Number(b.playId),score=Math.round(Number(b.score));
+  if(!Number.isSafeInteger(id)||!Number.isFinite(score)||score<0)return res.status(400).json({error:'Partida inválida'});
+  const [play]=await sql`SELECT id,extract(epoch FROM now()-started_at)::float AS secs FROM minigame_plays WHERE id=${id} AND owner_id=${me.id} AND finished_at IS NULL`;
+  if(!play)return res.status(409).json({error:'Partida já encerrada'});
+  if(play.secs<MG_SECONDS-3||score>MG_MAX){await sql`UPDATE minigame_plays SET finished_at=now(),score=NULL,reward=0 WHERE id=${id}`;return res.status(400).json({error:'Partida inválida'})}
+  const [{n}]=await sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND day=${per.day}::date AND reward>0`;
+  const reward=n<MG_DAILY?Math.min(12,Math.floor(score/3)):0;
+  await sql`UPDATE minigame_plays SET finished_at=now(),score=${score},reward=${reward} WHERE id=${id}`;
+  let coins;if(reward)[{coins}]=await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id} RETURNING coins`;else[{coins}]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
+  const [{best}]=await sql`SELECT coalesce(max(score),0)::int AS best FROM minigame_plays WHERE owner_id=${me.id}`;
+  return res.json({reward,coins,best,rewardsLeft:Math.max(0,MG_DAILY-n-(reward?1:0))});
  }
  if(action==='gift'){
   // Presente de Natal: de 24/12 a 6/1, uma vez por ano: 50 moedas + gorro de Natal.

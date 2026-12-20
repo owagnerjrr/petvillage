@@ -4,7 +4,10 @@ const colors={cat:['Laranja','Cinza','Preto','Creme'],dog:['Caramelo','Marrom','
 // Apelido: é o que os amigos veem (o nome completo da conta Google fica só com o próprio jogador).
 const clean=v=>typeof v==='string'?v.normalize('NFC').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu,'').replace(/\s+/g,' ').trim():null;
 let ready=false;
-async function ensureNick(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;ready=true}
+async function ensureNick(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS house_layout jsonb`;ready=true}
+// Casa decorada: posição (centro) de cada móvel, dentro dos limites do chão.
+const LIMITS={bed:[52,228,326,420],bowls:[57,223,326,424],box:[50,230,340,444],rug:[86,214,340,430]};
+const cleanLayout=L=>{if(!L||typeof L!=='object'||Array.isArray(L))return null;const out={};for(const [k,[x0,x1,y0,y1]] of Object.entries(LIMITS)){const v=L[k];if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.x<x0||v.x>x1||v.y<y0||v.y>y1)return null;out[k]={x:Math.round(v.x),y:Math.round(v.y)}}return out};
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return res.status(405).json({error:'Método inválido'});
@@ -14,7 +17,13 @@ export default async function handler(req,res){
  if(!identity)return res.status(401).json({error:'Sessão inválida'});
  try{
  const sql=neon(process.env.DATABASE_URL);await ensureNick(sql);
- const [player]=await sql`INSERT INTO players(google_subject,display_name) VALUES(${identity.sub},${identity.name||'Jogador'}) ON CONFLICT(google_subject) DO UPDATE SET display_name=COALESCE(${identity.name},players.display_name) RETURNING id,display_name,friend_code,nickname`;
+ const [player]=await sql`INSERT INTO players(google_subject,display_name) VALUES(${identity.sub},${identity.name||'Jogador'}) ON CONFLICT(google_subject) DO UPDATE SET display_name=COALESCE(${identity.name},players.display_name) RETURNING id,display_name,friend_code,nickname,house_layout`;
+ if(req.method==='POST'&&req.body&&'layout' in req.body&&!('species' in req.body)){
+  const L=req.body.layout===null?null:cleanLayout(req.body.layout);
+  if(req.body.layout!==null&&!L)return res.status(400).json({error:'Arrumação inválida'});
+  await sql`UPDATE players SET house_layout=${L?JSON.stringify(L):null}::jsonb WHERE id=${player.id}`;
+  return res.json({ok:true,layout:L});
+ }
  if(req.method==='POST'&&req.body&&'nickname' in req.body&&!('species' in req.body)){
   const nick=clean(req.body.nickname);
   if(!nick||[...nick].length<2||[...nick].length>16)return res.status(400).json({error:'O apelido precisa ter de 2 a 16 caracteres'});
