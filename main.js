@@ -71,7 +71,7 @@ async function care(a){if(!authenticated||!p||p.died)return;
  ({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine,clean:Sound.sfx.clean,blanket:Sound.sfx.pop})[a]?.();
  if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()),petMood());
  Brain.trigger(motion,a,performance.now(),ctxFor());save();$('items').hidden=true}
-document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>care(b.dataset.care));
+document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>b.dataset.care==='play'&&!(careTarget&&careTarget.id!==p?.id)?playPicker():care(b.dataset.care));
 $('info').onclick=()=>{if(p&&!p.died){shopTab='care';openItems()}};
 
 // Toque: resíduos são limpos; carinho só quando o toque acerta o próprio animal.
@@ -208,7 +208,7 @@ function drawWaste(w,t){const age=Date.now()-(w.at||0);
 const TOY_FOR={novelo:['cat','fox','dog','rabbit','hamster'],bolapraia:['cat','dog','fox','rabbit','hamster','bird','bat'],ratinho:['cat','fox'],pena:['cat','bird','fox'],osso:['dog','fox'],frisbee:['dog'],cenoura:['rabbit','hamster'],semente:['hamster','bird'],sininho:['bird','bat','cat'],fruta:['bat','rabbit','bird']};
 const TOY_PHYS={novelo:{bounce:.2,fric:600},bolapraia:{grav:.7,bounce:.6},ratinho:{bounce:.15,fric:1100},pena:{grav:.25,bounce:0,fric:300},osso:{grav:1.1,bounce:.2,fric:450},frisbee:{grav:.45,bounce:.12,fric:380},cenoura:{bounce:.25,fric:600},semente:{bounce:.3},sininho:{bounce:.4},fruta:{bounce:.28}};
 const toyOk=(id,kind=KIND[p?.species])=>!TOY_FOR[id]||TOY_FOR[id].includes(kind);
-function toyKind(){if(!p?.inv)return null;if(p.toy&&p.inv[p.toy]&&toyOk(p.toy))return p.toy;return Object.keys(TOY_FOR).find(k=>p.inv[k]&&toyOk(k)&&k!=='bolapraia')||(p.inv.bolapraia?'bolapraia':null)}
+function toyKind(){if(!p?.inv||p.toy==='bola')return null;if(p.toy&&p.inv[p.toy]&&toyOk(p.toy))return p.toy;return Object.keys(TOY_FOR).find(k=>p.inv[k]&&toyOk(k)&&k!=='bolapraia')||(p.inv.bolapraia?'bolapraia':null)}
 function toyPhysics(b,kind){if(!b)return;const fl=KIND[p?.species]==='bird'||KIND[p?.species]==='bat',P=TOY_PHYS[kind]||{};b.grav=fl?1:P.grav;b.bounce=P.bounce;b.fric=P.fric;if(kind==='sininho'&&b.rang!==b.rangSeen){b.rangSeen=b.rang;if(b.rang)Sound.sfx.bell?.()}}
 function drawToy(b,t,alpha,kind){const d=N.depthAt(sceneName(),b.y),s=d*1.5,K=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)};c.save();c.globalAlpha=.25*alpha;oval(b.x,b.y,8*d,3*d,'#3b2f24');c.globalAlpha=alpha;
  const lift=kind==='pena'&&b.z>0?Math.sin(t/180)*3:0;c.translate(b.x+lift,b.y-b.z*d-4*d);c.scale(s,s);const sp=b.spin||0;
@@ -473,6 +473,18 @@ async function showGifts(list){await loadShop();Sound.sfx.coin();Sound.voice(KIN
 {const q=new URLSearchParams(location.search),code=(q.get('amigo')||'').toUpperCase().replace(/[^0-9A-Z]/g,'');if(/^[0-9A-Z]{6}$/.test(code)){localStorage.setItem('pv-invite',code);q.delete('amigo');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:''))}}
 let inviteBusy=false;async function acceptInviteLink(){const code=localStorage.getItem('pv-invite');if(!code||inviteBusy||!social?.online()||!p?.id)return;inviteBusy=true;setTimeout(()=>inviteBusy=false,8000);
  try{await social.call('friends',{action:'invite',code});localStorage.removeItem('pv-invite');toast('👥 Pedido de amizade enviado pelo link! Quando seu amigo aceitar, vocês já podem se visitar',6000)}catch(e){if(/Inicialize/i.test(e.message||''))return;localStorage.removeItem('pv-invite');if(!/próprio|já/i.test(e.message||''))toast(e.message,4000)}}
+// ---------- Brincar: escolher com o que brincar ----------
+function playPicker(){if(!p||p.died)return;const box=document.createElement('div');box.className='nickbox giftbox';const d=document.createElement('div');
+ const h=document.createElement('h2');h.textContent='🎾 Brincar com '+p.name;const sub=document.createElement('p');sub.textContent='Escolha o brinquedo:';d.append(h,sub);
+ const list=document.createElement('div');list.className='giftlist';
+ const opts=[['bola','⚽','Bolinha','A bolinha de sempre'],...Object.keys(TOY_FOR).filter(k=>p.inv?.[k]&&toyOk(k)).map(k=>[k,CATALOG[k][0],CATALOG[k][1],CATALOG[k][2]])];
+ const cur=toyKind()||'bola';
+ for(const [id,icon,name,desc] of opts){const b=document.createElement('button');const ic=document.createElement('b');ic.textContent=icon;const sp=document.createElement('span');const st=document.createElement('strong');st.textContent=name;const sm=document.createElement('small');sm.textContent=(id===cur?'Último usado · ':'')+desc;sp.append(st,sm);b.append(ic,sp);b.className='pick';if(id===cur)b.classList.add('cur');
+  b.onclick=()=>{p.toy=id;save();box.remove();$('items').hidden=true;care('play')};list.append(b)}
+ d.append(list);
+ const more=Object.keys(TOY_FOR).filter(k=>toyOk(k)&&!p.inv?.[k]).length;
+ if(more){const shopB=document.createElement('button');shopB.textContent='🛍️ Ver '+(more>1?'mais '+more+' brinquedos':'mais 1 brinquedo')+' na loja';shopB.onclick=()=>{box.remove();shopTab='shop';openItems()};d.append(shopB)}
+ const x=document.createElement('button');x.textContent='Cancelar';x.onclick=()=>box.remove();d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 // ---------- Truques ----------
 const TRICKS={sentar:['🐾','Sentar','sit'],deitar:['💤','Deitar','lie'],rolar:['🙃','Rolar','roll'],girar:['🌀','Girar','spin'],pular:['⬆️','Pular','binky'],voar:['🪽','Dar uma volta voando','fly']};
 const trickList=()=>KIND[p.species]==='bird'||KIND[p.species]==='bat'?['sentar','girar','pular','voar']:['sentar','deitar','rolar','girar','pular'];
