@@ -127,6 +127,10 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   let m = (await call(rewards, 'A', 'GET')).body.missions;
   ok(m.daily.length === 4 && m.weekly.length === 4 && m.daily.at(-1).id === 'd_all', 'missões do dia e da semana');
   r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'w_love' }); ok(r.code === 403, 'missão não cumprida é recusada');
+  ok(m.first.length === 7 && m.first.find(k => k.id === 'fs_comer').progress === 1 && m.first.find(k => k.id === 'fs_amigo').progress === 1, 'primeiros passos com progresso real');
+  r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'fs_comer' }); ok(r.code === 200 && r.body.reward === 10, 'primeiro passo paga');
+  r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'fs_comer' }); ok(r.code === 409, 'primeiro passo paga uma vez só');
+  r = await call(rewards, 'A', 'POST', { action: 'mission', id: 'fs_truque' }); ok(r.code === 403, 'primeiro passo não cumprido é recusado');
   for (const id of ['constructor', 'xyz', 7]) { r = await call(rewards, 'A', 'POST', { action: 'mission', id }); ok(r.code === 400, 'missão inventada é recusada: ' + id); }
   for (const k of m.daily.slice(0, 3)) {
     const M = { d_food: 'food', d_water: 'water', d_love: 'love', d_play: 'play', d_clean: 'clean' }[k.id];
