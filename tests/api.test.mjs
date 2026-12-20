@@ -236,6 +236,27 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
   r = await callA(T, 'GET', null, { view: 'log' }); ok(r.body.log.length >= 8, 'registro de ações');
   r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: true }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 403, 'conta suspensa não entra');
   r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: false }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 201, 'conta reativada entra');
+  // Casa decorada: posições salvas no servidor e devolvidas no login
+  { let L = { bed: { x: 175, y: 349 }, bowls: { x: 95, y: 350 }, box: { x: 220, y: 428 }, rug: { x: 150, y: 400 } };
+    let r2 = await call(pet, 'B', 'POST', { layout: L }); ok(r2.code === 200, 'salva arrumação da casa');
+    r2 = await call(pet, 'B', 'GET'); ok(Object.keys(L).every(k => r2.body.player.house_layout?.[k]?.x === L[k].x && r2.body.player.house_layout?.[k]?.y === L[k].y), 'arrumação volta no login');
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, bed: { x: 999, y: 349 } } }); ok(r2.code === 400, 'móvel fora da casa recusado');
+    r2 = await call(pet, 'B', 'POST', { layout: { bed: 'x' } }); ok(r2.code === 400, 'arrumação malformada recusada');
+    r2 = await call(pet, 'B', 'POST', { layout: null }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout === null, 'volta à arrumação original'); }
+  // Minijogo: servidor confere tempo e pontos; no máximo 3 partidas premiadas por dia
+  { let g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); ok(g.code === 200 && g.body.playId && g.body.rewardsLeft === 3, 'minijogo começa');
+    let f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 20 }); ok(f.code === 400, 'partida rápida demais não vale');
+    f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 20 }); ok(f.code === 409, 'partida não fecha duas vezes');
+    const c0 = (await q`SELECT coins FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`)[0].coins;
+    for (let i = 0; i < 4; i++) {
+      g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
+      f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: i === 0 ? 500 : 30 });
+      if (i === 0) ok(f.code === 400, 'pontos impossíveis recusados');
+      if (i === 1) ok(f.code === 200 && f.body.reward === 10 && f.body.coins === c0 + 10 && f.body.best === 30, 'partida válida rende moedas');
+    }
+    g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 30 }); ok(f.code === 200 && f.body.reward === 0 && f.body.rewardsLeft === 0, 'limite de 3 partidas premiadas por dia');
+    g = await call(rewards, 'A', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 30 }); ok(g.code !== 200, 'não fecha partida de outro jogador'); }
   // Chapéu de festa: só vende no fim de ano (26/12 a 6/1, horário de Brasília)
   { const { inSeason, CATALOG: CC } = await import(new URL('../api/_catalog.js', import.meta.url));
     ok(!inSeason(CC.festa, new Date('2026-12-20T15:00:00Z')) && inSeason(CC.festa, new Date('2026-12-31T23:00:00Z')) && inSeason(CC.festa, new Date('2027-01-06T12:00:00Z')) && !inSeason(CC.festa, new Date('2027-01-07T12:00:00Z')) && inSeason(CC.laco), 'época do chapéu de festa');

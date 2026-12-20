@@ -2,6 +2,7 @@
 // O fundo estático é desenhado em canvases fora da tela e só é refeito quando
 // o período do dia ou o clima mudam, para poupar CPU nos celulares.
 
+import { HOUSE_DEFAULT } from './nav.js';
 const W = 320, H = 568, WX = 568 / 440;
 
 // ---------- Utilidades de cor ----------
@@ -239,30 +240,31 @@ export function props(sceneName, env) {
   // Casa
   const xmas = env.xmas ? [{ y: 312, draw: c => xmasTree(c, env) }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
+  const L = env.layout || HOUSE_DEFAULT, at = (k, x0, y0, f) => c => { c.save(); c.translate(L[k].x - x0, L[k].y - y0); f(c); c.restore(); };   // móveis no lugar escolhido pelo jogador
   return [
-    ...(env.rug ? [{ y: 300, draw: c => { const { oval, rect } = tools(c);   // tapete da loja (sempre por baixo de tudo)
+    ...(env.rug ? [{ y: 300, draw: at('rug', 150, 400, c => { const { oval, rect } = tools(c);   // tapete da loja (sempre por baixo de tudo)
       oval(150, 400, 66, 20, col('#b85a4e')); oval(150, 400, 60, 17, col('#e6b35a')); oval(150, 400, 48, 13, col('#c96a56')); oval(150, 400, 34, 9, col('#f1d18a'));
       for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(150 + Math.cos(a) * 54 - 1, 400 + Math.sin(a) * 15 - 1, 3, 2, col('#fbf1d8')); }
-    } }] : []),
+    }) }] : []),
     { id: 'wallbranch', y: 299, draw: c => { const { rect, poly } = tools(c);   // galho preso na parede (poleiro de aves e morcego)
       rect(36, 206, 8, 16, col('#82583e')); rect(38, 208, 4, 12, col('#a4754c'));
       poly([[40, 211], [118, 205], [120, 210], [41, 218]], col('#8b5e3c'), '#5a3d28');
       poly([[96, 207], [104, 198], [107, 200], [100, 208]], col('#8b5e3c'));
       for (const [x, y] of [[112, 199], [118, 203], [105, 195]]) { rect(x, y, 7, 5, col('#6fae62')); rect(x + 1, y, 4, 2, col('#9fd27e')); }
     } },
-    { y: 334, draw: c => { const { rect, oval } = tools(c);
+    { id: 'bed', y: L.bed.y, draw: at('bed', 58, 334, c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(58, 340, 48, 9, '#3b2a20'); c.restore();
       const lux = env.luxBed;
       oval(58, 334, 44, 16, col(lux ? '#3e5f8f' : '#8f5f5a')); oval(58, 330, 42, 14, col(lux ? '#5b84c4' : '#c8807a')); oval(58, 331, 32, 9, col(lux ? '#dce8f7' : '#f1d6c0'));
       oval(40, 327, 10, 4, col(lux ? '#f2c14e' : '#ffffff')); rect(66, 326, 18, 3, col(lux ? '#f2c14e' : '#a8c2d6')); rect(70, 329, 14, 2, col(lux ? '#f2c14e' : '#a8c2d6'));
       if (lux) for (let k = 0; k < 6; k++) rect(22 + k * 12, 344, 4, 2, '#f2c14e');
-    } },
-    { y: 334, draw: c => { const { oval, rect } = tools(c);
+    }) },
+    { id: 'bowls', y: L.bowls.y, draw: at('bowls', 197, 334, c => { const { oval, rect } = tools(c);
       for (const [x, fill] of [[180, fed ? '#b4733e' : '#7a5a44'], [215, '#9bcddd']]) {
         oval(x, 336, 15, 5, '#5c4436'); oval(x, 333, 13, 5, x < 200 ? '#d06a5a' : '#5b8fb8'); oval(x, 331, 10, 3, fill);
         if (x < 200 && fed) for (let i = 0; i < 4; i++) rect(x - 6 + i * 3, 329, 2, 2, '#e0a466');
       }
-    } },
+    }) },
     ...xmas,
     { id: 'plant', y: 438, draw: c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
