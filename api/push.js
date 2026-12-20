@@ -49,6 +49,7 @@ export default async function handler(req, res) {
       await sql`INSERT INTO push_subs(endpoint, owner_id, p256dh, auth) VALUES(${s.endpoint}, ${me.id}, ${s.keys.p256dh}, ${s.keys.auth}) ON CONFLICT(endpoint) DO UPDATE SET owner_id = ${me.id}, p256dh = ${s.keys.p256dh}, auth = ${s.keys.auth}`;
       return res.json({ ok: true });
     }
+    if (action === 'social') { if (typeof endpoint === 'string') await sql`UPDATE push_subs SET social = ${req.body.on !== false} WHERE endpoint = ${endpoint} AND owner_id = ${me.id}`; return res.json({ ok: true }); }
     if (action === 'unsubscribe') { if (typeof endpoint === 'string') await sql`DELETE FROM push_subs WHERE endpoint = ${endpoint} AND owner_id = ${me.id}`; return res.json({ ok: true }); }
     return res.status(400).json({ error: 'Ação inválida' });
   } catch (e) { console.error('push', e); return res.status(500).json({ error: 'Não foi possível acessar os lembretes' }); }

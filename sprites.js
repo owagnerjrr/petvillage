@@ -450,8 +450,12 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // Acessórios da loja, desenhados no sistema de coordenadas da cabeça de cada
 // espécie (acompanham todos os movimentos). top/bottom: topo e queixo; w: meia largura.
 // ---------------------------------------------------------------------------
+// Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
+export const ACC_SLOT = { chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
+  if (acc.includes(',')) { for (const a of acc.split(',').filter(Boolean).sort((x, y) => (SLOT_ORDER[ACC_SLOT[x.split('|')[0]]] ?? 1) - (SLOT_ORDER[ACC_SLOT[y.split('|')[0]]] ?? 1))) ACC(c, a, cx, top, bottom, w, back); return; }
   // Itens criados no painel: "modelo|#cor" reaproveita o desenho com outra cor.
   let tint = null; if (acc.includes('|')) [acc, tint] = acc.split('|');
   const T = d => tint || d, D = d => tint ? shade(tint, -.22) : d;

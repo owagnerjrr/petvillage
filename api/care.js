@@ -1,3 +1,4 @@
+import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 export default async function handler(req,res){
@@ -57,6 +58,9 @@ export default async function handler(req,res){
  }
  const {payer_coins,...pet}=rows[0];
  if(pet.died_at)return res.status(410).json({error:'O bichinho já partiu',pet});
+ try{const [a]=await sql`SELECT id,coalesce(to_jsonb(players)->>'nickname','Um amigo') AS nick FROM players WHERE google_subject=${sub}`;
+  if(a&&a.id!==pet.owner_id){const what={food:'deu comida para',water:'deu água para',love:'fez carinho em',clean:'limpou o jardim de',medicine:'deu remédio para',blanket:'cuidou do cobertor de',play:'brincou com'}[action];
+   await notifyFriend(sql,pet.owner_id,`💛 ${a.nick} ${what} ${pet.name}`,'Seus amigos estão cuidando do seu bichinho. Venha agradecer!','cuidado')}}catch{}
  return res.json({ok:true,pet,payerCoins:payer_coins,help});
  }catch{return res.status(500).json({error:'Não foi possível realizar o cuidado'})}
 }

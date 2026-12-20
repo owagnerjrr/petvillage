@@ -7,6 +7,8 @@ export async function migrate(sql) {
   await sql`CREATE TABLE IF NOT EXISTS push_subs (endpoint text PRIMARY KEY, owner_id uuid NOT NULL REFERENCES players(id), p256dh text NOT NULL, auth text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), last_sent timestamptz)`;
   await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS sent_day date`;
   await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS sent_n integer NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS social boolean NOT NULL DEFAULT true`;
+  await sql`ALTER TABLE push_subs ADD COLUMN IF NOT EXISTS social_at timestamptz`;
   ready = true;
 }
 export async function vapid(sql) {
@@ -37,4 +39,16 @@ export async function sendAll(sql, subs, payload) {
     catch (e) { if (e?.statusCode === 404 || e?.statusCode === 410) { gone++; await sql`DELETE FROM push_subs WHERE endpoint = ${r.endpoint}`; } }
   }
   return { sent, gone };
+}
+
+// Avisos dos amigos ("O Pedro veio visitar o Bat!"). Só para quem ligou os lembretes e não desligou os avisos dos amigos;
+// no máximo 1 a cada 15 minutos por aparelho e nunca entre 22h e 8h (horário de Brasília). Erros nunca atrapalham a ação.
+export async function notifyFriend(sql, ownerId, title, body, tag) {
+  try {
+    const h = globalThis.__pvHour ?? Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
+    if (h >= 22 || h < 8) return;
+    await migrate(sql);
+    const subs = await sql`UPDATE push_subs SET social_at = now() WHERE owner_id = ${ownerId} AND social AND (social_at IS NULL OR social_at < now() - interval '15 minutes') RETURNING endpoint, p256dh, auth`;
+    if (subs.length) await sendAll(sql, subs, { title, body, tag: tag || 'amigos', url: '/' });
+  } catch (e) { console.error('[push-amigos]', e?.message); }
 }

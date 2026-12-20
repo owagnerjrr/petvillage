@@ -119,6 +119,30 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   r = await runReq('vercel-cron/1.0'); ok(r.body.sent === 0 || r.body.quiet, 'pelo menos 6 h entre lembretes');
   await q`UPDATE pets SET fed_at=now() WHERE owner_id IN (${a.id},${b.id})`;
 }
+// Avisos dos amigos: visita, presente e cuidado viram notificação para o dono (com limite e horário de silêncio)
+{
+  globalThis.__pvHour = 15; globalThis.__pushed = [];
+  const subB = { endpoint: 'https://push.example/bfriend', keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(12) } };
+  await call(push, 'B', 'POST', { action: 'subscribe', subscription: subB });
+  await q`DELETE FROM visits WHERE visitor_id=${a.id}`;
+  r = await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); ok(r.code === 200, 'amigo entra na visita');
+  ok(globalThis.__pushed.some(([e, m]) => e === subB.endpoint && m.title.includes('veio visitar') && m.tag === 'visita'), 'dono recebe aviso de visita');
+  const n0 = globalThis.__pushed.length;
+  await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); ok(globalThis.__pushed.length === n0, 'renovar a visita não avisa de novo');
+  const [bp2] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
+  await call(care, 'A', 'POST', { petId: bp2.id, action: 'love' }); ok(globalThis.__pushed.length === n0, 'no máximo 1 aviso a cada 15 minutos');
+  await q`UPDATE push_subs SET social_at=now()-interval '20 minutes' WHERE endpoint=${subB.endpoint}`;
+  await call(care, 'A', 'POST', { petId: bp2.id, action: 'love' }); ok(globalThis.__pushed.some(([e, m]) => e === subB.endpoint && m.title.includes('fez carinho')), 'dono recebe aviso de cuidado');
+  await q`UPDATE push_subs SET social_at=NULL WHERE endpoint=${subB.endpoint}`;
+  r = await call(push, 'B', 'POST', { action: 'social', endpoint: subB.endpoint, on: false }); ok(r.code === 200, 'desliga avisos dos amigos');
+  const n1 = globalThis.__pushed.length; await call(care, 'A', 'POST', { petId: bp2.id, action: 'love' }); ok(globalThis.__pushed.length === n1, 'avisos desligados não chegam');
+  await call(push, 'B', 'POST', { action: 'social', endpoint: subB.endpoint, on: true });
+  globalThis.__pvHour = 23; await call(care, 'A', 'POST', { petId: bp2.id, action: 'love' }); ok(globalThis.__pushed.length === n1, 'nada de aviso à noite');
+  globalThis.__pvHour = 15; const [pa2] = await q`SELECT id FROM pets WHERE owner_id=${a.id} AND died_at IS NULL`;
+  const n2 = globalThis.__pushed.length; await call(care, 'A', 'POST', { petId: pa2.id, action: 'love' }); ok(globalThis.__pushed.length === n2, 'cuidar do próprio bichinho não avisa ninguém');
+  await q`DELETE FROM visits WHERE visitor_id=${a.id}`; await q`DELETE FROM push_subs WHERE endpoint=${subB.endpoint}`;
+  delete globalThis.__pvHour;
+}
 // Missões, álbum e presentes
 {
   const [bp] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
@@ -170,7 +194,16 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   r = await call(shop, 'A', 'POST', { action: 'buy', item: 'laguinho' }); ok(r.code === 200 && r.body.items.some(i => i.item === 'laguinho'), 'compra decoração nova');
   await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');
   await call(visits, 'B', 'POST', { action: 'leave' });
-  r = await call(shop, 'A', 'POST', { action: 'buy', item: 'flor' }); r = await call(shop, 'A', 'POST', { action: 'equip', item: 'flor' }); ok(r.body.items.find(i => i.item === 'flor')?.equipped && !r.body.items.find(i => i.item === 'chapeu')?.equipped, 'acessório novo troca o anterior');
+  // Acessórios combinados: um por região (cabeça, pescoço, enfeite)
+  const eq = r => r.body.items.filter(i => i.equipped).map(i => i.item).sort().join(',');
+  for (const it of ['flor', 'gravata', 'coroa']) await call(shop, 'A', 'POST', { action: 'buy', item: it });
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: 'chapeu' });
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: 'flor' }); r = await call(shop, 'A', 'POST', { action: 'equip', item: 'gravata' });
+  ok(eq(r) === 'chapeu,flor,gravata', 'usa chapéu, flor e gravata ao mesmo tempo');
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: 'coroa' }); ok(eq(r) === 'coroa,flor,gravata', 'coroa troca o chapéu (mesma região)');
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: 'flor', off: true }); ok(eq(r) === 'coroa,gravata', 'tira só um acessório');
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: 'bandana' }); ok(r.code === 409, 'não veste acessório que não tem');
+  r = await call(shop, 'A', 'POST', { action: 'equip', item: null }); ok(eq(r) === '', 'tira todos');
 }
 r = await call(pet, 'Y', 'POST', { name: '\u202E<img src=x>\u0000', species: 'cat', color: 'Preto' }); ok(r.code === 201 && r.body.pet.name === '<img src=x>', 'nome sem caracteres invisíveis (e guardado como texto, nunca executado)');
 r = await call(pet, 'Y2', 'POST', { name: '\u200B\u0000\u202E', species: 'cat', color: 'Preto' }); ok(r.code === 400, 'nome só com caracteres invisíveis é recusado');
@@ -243,6 +276,17 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     r2 = await call(pet, 'B', 'POST', { layout: { ...L, bed: { x: 999, y: 349 } } }); ok(r2.code === 400, 'móvel fora da casa recusado');
     r2 = await call(pet, 'B', 'POST', { layout: { bed: 'x' } }); ok(r2.code === 400, 'arrumação malformada recusada');
     r2 = await call(pet, 'B', 'POST', { layout: null }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout === null, 'volta à arrumação original'); }
+  // Aniversário: presente uma vez por mês, só no dia certo
+  { const [bp3] = await q`SELECT id, born_at FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;
+    await q`UPDATE pets SET born_at=now()-interval '2 days' WHERE id=${bp3.id}`;
+    let r3 = await call(rewards, 'B', 'POST', { action: 'bday' }); ok(r3.code === 403, 'sem aniversário, sem presente');
+    await q`UPDATE pets SET born_at=((now() AT TIME ZONE 'America/Sao_Paulo') - interval '3 months') AT TIME ZONE 'America/Sao_Paulo' WHERE id=${bp3.id}`;
+    const c3 = (await q`SELECT coins FROM pets WHERE id=${bp3.id}`)[0].coins;
+    r3 = await call(rewards, 'B', 'POST', { action: 'bday' }); ok(r3.code === 200 && r3.body.months === 3 && r3.body.reward === 16 && r3.body.coins === c3 + 16, 'aniversário de 3 meses dá 16 moedas');
+    r3 = await call(rewards, 'B', 'POST', { action: 'bday' }); ok(r3.code === 409, 'presente de aniversário só uma vez');
+    await q`UPDATE pets SET born_at=((now() AT TIME ZONE 'America/Sao_Paulo') - interval '12 months') AT TIME ZONE 'America/Sao_Paulo' WHERE id=${bp3.id}`;
+    r3 = await call(rewards, 'B', 'POST', { action: 'bday' }); ok(r3.code === 200 && r3.body.reward === 100, '1 ano vale 100 moedas');
+    await q`UPDATE pets SET born_at=${bp3.born_at} WHERE id=${bp3.id}`; }
   // Minijogo: servidor confere tempo e pontos; no máximo 3 partidas premiadas por dia
   { let g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); ok(g.code === 200 && g.body.playId && g.body.rewardsLeft === 3, 'minijogo começa');
     let f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 20 }); ok(f.code === 400, 'partida rápida demais não vale');

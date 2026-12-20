@@ -4,7 +4,7 @@
 const VERSION='2026-12-18';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
-import {drawPet} from './sprites.js';
+import {ACC_SLOT,drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
@@ -85,6 +85,7 @@ canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}l
  let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,(w.y-y)*1.3)<28);
  if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
  if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
+ if(cakeSpot&&Math.hypot(x-cakeSpot.x,(y-(cakeSpot.y-20))*1.2)<32&&!bdayInfo()?.done){blowCandles();return}
  if(sceneName()==='garden'){const now=performance.now(),cr=wild.list.find(k=>{if(k.state==='out')return false;const q=k.type==='ants'?Wild.antHead(k):k,d=N.depthAt('garden',q.y);return Math.hypot(q.x-x,q.y-(k.z||0)*d-6-y)<20});
   if(cr){cr.spooked=now+1500;if(cr.type==='bird')Sound.sfx.tweet();else if(cr.type==='frog')Sound.sfx.croak();else Sound.sfx.tap();discover(Wild.entryOf(cr),cr.type==='ants'?{...Wild.antHead(cr),z:0}:cr);return}}
  if(petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx&&y>=petTouch.top&&y<=petTouch.bottom)care('love')};
@@ -173,7 +174,7 @@ function remind(){if(!p||p.died||!('Notification' in window)||Notification.permi
 const b64u=v=>{const p='='.repeat((4-v.length%4)%4),r=atob((v+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,ch=>ch.charCodeAt(0))};
 async function pushSubscribe(report){try{const why=!social?.online()?'offline':!('serviceWorker' in navigator)?'no-sw':!('PushManager' in window)?'no-push':'';if(why){if(report)reportError(Error('notif: '+why),'notif');return false}const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
  if(!sub){const {publicKey}=await (await fetch('/api/push')).json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)})}
- await social.call('push',{action:'subscribe',subscription:sub.toJSON()});return true}catch(e){if(report)reportError(Error('notif: push '+(e?.message||e)),'notif');return false}}
+ await social.call('push',{action:'subscribe',subscription:sub.toJSON()});if(localStorage.getItem('pv-social-off'))social.call('push',{action:'social',endpoint:sub.endpoint,on:false}).catch(()=>{});return true}catch(e){if(report)reportError(Error('notif: push '+(e?.message||e)),'notif');return false}}
 async function pushUnsubscribe(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){if(social?.online())await social.call('push',{action:'unsubscribe',endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 const within=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(Error('tempo esgotado')),ms))]);
 // ---------- sugestões e erros: o jogador escreve e a mensagem chega no painel ----------
@@ -202,10 +203,12 @@ $('notif').onclick=async()=>{
   let ok=false;try{ok=await within(pushSubscribe(true),12000)}catch(e){reportError(Error('notif: subscribe '+e.message),'notif')}
   toast(ok?'🔔 Lembretes ativados: até 2 avisos por dia, das 9h às 21h, quando '+(p?.name||'seu bichinho')+' precisar de você':'🔔 Lembretes ativados com o jogo aberto. Os avisos com o app fechado ainda não funcionaram neste aparelho.',6000)
  }catch(e){reportError(e,'notif');toast('Não foi possível ativar os lembretes: '+e.message,6000)}};
-function notifLabel(){$('notif').textContent=localStorage.getItem('pv-notif')?'🔔 Lembretes: ligados':'🔕 Lembretes: desligados'}notifLabel();
+function notifLabel(){const on=!!localStorage.getItem('pv-notif');$('notif').textContent=on?'🔔 Lembretes: ligados':'🔕 Lembretes: desligados';$('notifsocial').hidden=!on;$('notifsocial').textContent=localStorage.getItem('pv-social-off')?'👥 Avisos dos amigos: desligados':'👥 Avisos dos amigos: ligados'}notifLabel();
+// Avisos dos amigos (visita, presente, cuidado): ligados junto com os lembretes; dá para desligar só eles.
+$('notifsocial').onclick=async()=>{const off=!localStorage.getItem('pv-social-off');try{const reg=await navigator.serviceWorker?.ready,sub=await reg?.pushManager?.getSubscription();if(sub&&social?.online())await social.call('push',{action:'social',endpoint:sub.endpoint,on:!off});if(off)localStorage.setItem('pv-social-off','1');else localStorage.removeItem('pv-social-off');notifLabel();toast(off?'Avisos dos amigos desligados':'👥 Você vai saber quando um amigo visitar, mandar presente ou cuidar de '+(p?.name||'seu bichinho'),4500)}catch(e){reportError(e,'notifsocial');toast('Não foi possível mudar agora')}};
 $('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
 function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
-needs();setInterval(needs,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);
+needs();setInterval(needs,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);setTimeout(bdayCard,5000);setInterval(bdayCard,60000);
 
 // ---------- Desenho auxiliar ----------
 function poly(a,f,s='#674939'){c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=2.5;c.stroke()}}function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}function oval(x,y,a,b,f){c.fillStyle=f;c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.fill()}
@@ -353,6 +356,31 @@ async function petPhoto(){if(!p||p.died)return;
  share.onclick=async()=>{try{if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],text});else{const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();toast('Foto salva! 📷')}checkAch?.()}catch(e){if(e?.name!=='AbortError')toast('Não foi possível compartilhar')}};
  close.onclick=()=>{box.remove();URL.revokeObjectURL(url)};row.append(close,share);d.append(img,row);box.append(d);box.onclick=e=>{if(e.target===box)close.onclick()};document.body.append(box)}
 $('photo').onclick=()=>petPhoto().catch(e=>{reportError(e,'photo');toast('Não foi possível tirar a foto')});
+// ---------- Aniversário do bichinho (todo mês, no dia em que nasceu) ----------
+let cakeSpot=null,confetti=[];
+function bdayInfo(){if(!p?.born||p.died)return null;const b=new Date(p.born),n=new Date(),last=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();
+ const months=(n.getFullYear()-b.getFullYear())*12+n.getMonth()-b.getMonth();if(months<1||n.getDate()!==Math.min(b.getDate(),last))return null;
+ return {months,key:'bday_'+months,done:!!p.ach?.['bday_'+months],label:months%12===0?(months/12===1?'1 ano':months/12+' anos'):months===1?'1 mês':months+' meses'}}
+function drawCake(t,B){const {x,y}=cakeSpot;c.save();c.translate(x,y);c.scale(1.3,1.3);
+ c.globalAlpha=.25;oval(0,2,20,4,'#3b2a20');c.globalAlpha=1;
+ rect(-18,-14,36,14,'#f3b6c8');rect(-18,-14,36,3,'#fbe3ea');rect(-18,-4,36,4,'#e391ab');rect(-15,-22,30,9,'#fff3e6');rect(-15,-22,30,2,'#ffffff');
+ for(let i=-15;i<15;i+=5)rect(i,-14,3,2+(i&2),'#fff3e6');for(const [dx,col] of [[-10,'#e0484d'],[0,'#5aa55a'],[10,'#3f7fc9']])rect(dx-1,-10,3,2,col);
+ if(B.done){c.fillStyle='#f3b6c8';c.beginPath();c.moveTo(4,-22);c.lineTo(15,-22);c.lineTo(15,0);c.lineTo(4,0);c.closePath();c.fillStyle='rgba(120,70,60,.35)';c.fill()}   // já cortado
+ const n=B.months%12===0?1:Math.min(5,B.months);for(let i=0;i<n;i++){const cx=(i-(n-1)/2)*6;rect(cx-1,-31,3,9,['#7fd6ff','#ffd75e','#ff6b8b','#9cf07a','#c99bff'][i%5]);
+  if(!B.done){const f=Math.sin(t/90+i*2)*1;c.fillStyle='#ffd75e';c.beginPath();c.ellipse(cx+.5+f*.4,-35,2,3.4,0,0,7);c.fill();c.fillStyle='#fff6c8';c.fillRect(cx,-35,1.5,2)}
+  else{c.globalAlpha=.5;rect(cx,-36-((t/40+i*7)%10),1.5,2,'#d8d2c8');c.globalAlpha=1}}
+ if(B.months%12===0){c.fillStyle='#fff';c.font='800 9px system-ui,sans-serif';c.textAlign='center';c.fillText('🎉',0,-40)}
+ c.restore()}
+function drawConfetti(t){confetti=confetti.filter(q=>t-q.t0<3200);for(const q of confetti){const u=(t-q.t0)/1000;c.save();c.globalAlpha=Math.max(0,1-u/3.2);c.translate(q.x+q.vx*u*60+Math.sin(u*4+q.w)*6,q.y+q.vy*u*60+u*u*38);c.rotate(u*q.r);c.fillStyle=q.col;c.fillRect(-2,-1,4,2.5);c.restore()}}
+async function blowCandles(){const B=bdayInfo();if(!B||B.done)return;p.ach??={};p.ach[B.key]=Date.now();save();
+ const t=performance.now();for(let i=0;i<70;i++)confetti.push({x:cakeSpot.x+(Math.random()-.5)*30,y:cakeSpot.y-40,vx:(Math.random()-.5)*2.4,vy:-1.6-Math.random()*1.8,r:(Math.random()-.5)*12,w:Math.random()*6,col:['#ff6b8b','#ffd75e','#7fd6ff','#9cf07a','#c99bff','#ff9a4a'][i%6],t0:t});
+ Sound.sfx.snap();setTimeout(()=>Sound.sfx.coin(),180);setTimeout(()=>Sound.sfx.bell(),380);setTimeout(()=>Sound.voice(KIND[p.species],ageStage(ageDays()),'happy'),600);
+ Brain.trigger(motion,'love',t,ctxFor());sparks.push({x:motion.fx,y:motion.fy-70,t0:t,k:'heart'});
+ let reward=B.months%12===0?100:Math.min(40,10+2*B.months);
+ if(social?.online()&&p.id){try{const r=await social.call('rewards',{action:'bday'});p.coins=r.coins;reward=r.reward;save()}catch(e){if(!/já foi aberto/.test(e.message)){delete p.ach[B.key];save();toast('Não foi possível abrir o presente agora');return}reward=0}}else{p.coins+=reward;save()}
+ eventCard({kind:'banner',title:'🎂 Feliz aniversário, '+p.name+'!',message:p.name+' está fazendo '+B.label+' com você! '+(reward?'Ganhou '+reward+' 🪙 de presente. ':'')+'Obrigado por cuidar tão bem 💛'})}
+function bdayCard(){const B=bdayInfo();if(!B||B.done)return;const k='pv-bday-'+B.key;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch{}
+ eventCard({kind:'banner',title:'🎂 Hoje é aniversário de '+p.name+'!',message:p.name+' faz '+B.label+' hoje. Tem um bolo com velinhas esperando: toque nele para soprar e abrir o presente!'})}
 // Boas-vindas: ao voltar depois de 3 h ou mais, o bichinho corre até você e pula de alegria.
 function welcomeBack(away){if(!p||p.died||away<3*H||Brain.isAsleep(motion)||p.sickSince||p.coldSince||motion.onBed)return;const t=performance.now();Brain.start(motion,'welcome',t,ctxFor());setTimeout(()=>{Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');for(let i=0;i<4;i++)sparks.push({x:motion.fx+(i-1.5)*14,y:motion.fy-70-i*6,t0:performance.now()+i*180,k:'heart'});toast(p.name+' sentiu sua falta! 💛',3000)},1200)}
 function wildTick(m,t,dt,ctx,scene,ts){if(!welcomeDone&&p&&!p.died&&bootSeen!==null){welcomeDone=true;welcomeBack(Date.now()-bootSeen)}if(!m.tricks&&p?.species)syncTricks();
@@ -432,11 +460,11 @@ function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUS
 function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
  const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),layout:(applyLayout(),appliedLayout)};
- giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
+ giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
  $('shelter').hidden=!(p&&authenticated&&!p.died&&!indoors&&raining()&&!rainDismissed);
- const items=props(scene,env);
+ const items=props(scene,env);if(cakeSpot){const B=bdayInfo();if(B)items.push({y:cakeSpot.y,draw:()=>drawCake(t,B)})}
  if(p?.died){grave()}
  else if(!p){{c.save();c.translate(160,294);c.scale(1.25,1.25);c.translate(-160,-294);drawPet(c,{species:KIND[$('species').value],fur:colors[$('color').value],...look($('species').value),age:0,x:160,y:250,pose:'sit',facing:'front',mood:'happy',elapsed:t});c.restore()}}
  else{
@@ -464,7 +492,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
   const bowlFor=(m,d)=>{if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}};
   bowlFor(m,d);
   if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
-   drawPet(c,{species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:petMood(),stuffed:r.stuffed,ease:r.ease,acc:accFor(p.acc),pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered});c.restore()}});
+   drawPet(c,{species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:petMood(),stuffed:r.stuffed,ease:r.ease,acc:petAcc(),pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered});c.restore()}});
   if(Brain.isAsleep(m))items.push({y:9999,draw:()=>{for(let i=0;i<3;i++){let u=(t/2600+i/3)%1;c.save();c.globalAlpha=Math.min(1,(1-u)*1.6);c.fillStyle=indoors?'#79553d':'#476c65';c.font=`bold ${8+u*5}px monospace`;c.fillText('z',m.hidden?30+u*12:m.fx+m.dir*14*scale+u*12+Math.sin(u*6)*3,(m.hidden?212:pose==='hang'?ground+70*scale:pose==='nap'&&r.jump>3?ground-60*scale:m.fy-48*scale)-u*26);c.restore()}}});
   const icon=needIcon(),sickNow=icon==='🤒';if(icon&&!m.hidden&&(sickNow||(!Brain.isAsleep(m)&&(t%9000)<2600)))items.push({y:9999,draw:()=>bubble(m.fx+m.dir*10*scale,(pose==='hang'?ground+20*scale:m.fy-r.jump*d-92*scale)+(sickNow?Math.sin(t/400)*1.5:0),icon,t)});
   // Animais não se sobrepõem: empurra suavemente quem estiver ocupando o mesmo espaço.
@@ -475,7 +503,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
     c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
  }
  items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
- drawAtmosphere(c,scene,t,env);if(editing&&scene==='house')drawDecorHandles(t);
+ drawAtmosphere(c,scene,t,env);if(confetti.length)drawConfetti(t);if(editing&&scene==='house')drawDecorHandles(t);
  if(scene==='garden')Wild.drawGlow(c,wild,t);   // vaga-lumes acendem por cima da noite
  if(scene==='garden'&&env.lantern&&ts.dark>.25){const L=Wild.LAMP,a=Math.min(1,(ts.dark-.25)*2)*(.85+Math.sin(t/700)*.05),g=c.createRadialGradient(L.x,L.y-51,2,L.x,L.y-51,60);g.addColorStop(0,`rgba(255,220,130,${.55*a})`);g.addColorStop(1,'rgba(255,220,130,0)');c.fillStyle=g;c.fillRect(L.x-60,L.y-111,120,120);c.fillStyle=`rgba(255,236,170,${a})`;c.fillRect(L.x-5,L.y-56,10,11)}
  for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
@@ -508,7 +536,7 @@ function stat(k,n=1){if(!p)return 0;p.stats??={};p.stats[k]=(p.stats[k]||0)+n;sa
 async function unlock(id){if(!p||!ACH[id])return;p.ach??={};if(p.ach[id])return;p.ach[id]=Date.now();save();let reward=ACH[id][3];
  if(social?.online()&&p.id){try{const r=await social.call('rewards',{action:'achievement',id});p.coins=r.coins;reward=r.reward}catch{delete p.ach[id];save();return}}else p.coins+=reward;   // servidor recusou ou sem rede: tenta de novo depois
  save();if(reward){Sound.sfx.coin();toast('🏆 '+ACH[id][1]+'  +'+reward+' 🪙',4000)}}
-function checkAch(){if(!p)return;const s=p.stats||{};if(s.love>=10)unlock('carinho_10');if(s.love>=100)unlock('carinho_100');if(s.clean>=5)unlock('limpeza_5');if(ageDays()>=30)unlock('adulto');const st=p.daily?.streak||0;if(st>=3)unlock('sequencia_3');if(st>=7)unlock('sequencia_7');if(st>=30)unlock('sequencia_30');if(p.acc)unlock('acessorio');if(p.acc==='gorro')unlock('natal')}
+function checkAch(){if(!p)return;const s=p.stats||{};if(s.love>=10)unlock('carinho_10');if(s.love>=100)unlock('carinho_100');if(s.clean>=5)unlock('limpeza_5');if(ageDays()>=30)unlock('adulto');const st=p.daily?.streak||0;if(st>=3)unlock('sequencia_3');if(st>=7)unlock('sequencia_7');if(st>=30)unlock('sequencia_30');if(accList().length)unlock('acessorio');if(p.acc==='gorro')unlock('natal')}
 async function loadRewards(){if(!social?.online()||!p?.id)return;try{acceptInviteLink();const r=await social.call('rewards');p.coins=r.coins;p.daily=r.daily;p.missions=r.missions;syncTricks(r.tricks);mergeAlbum(r.album);badge();p.ach??={};for(const a of r.achievements)p.ach[a]??=1;save();checkAch();if(!r.daily.claimedToday)showDaily()}catch{}}
 function localDaily(){p.daily??={streak:0,best:0,last:''};const today=new Date().toDateString(),y=new Date(Date.now()-DAY).toDateString();return{today,y}}
 function showDaily(){if(!p||p.died)return;const d=p.daily||{streak:0};const next=(d.streak%7);$('dailyDays').replaceChildren(...DAILY.map((v,k)=>{const s=document.createElement('span');s.textContent='Dia '+(k+1)+'\n'+v+'🪙';s.style.whiteSpace='pre-line';if(k<next)s.className='done';if(k===next)s.className='today';return s}));
@@ -544,7 +572,11 @@ let inviteBusy=false;async function acceptInviteLink(){const code=localStorage.g
 // ---------- Itens criados no painel e eventos/avisos ----------
 const customIds=kind=>Object.keys(CATALOG).filter(k=>CATALOG[k][5]&&CATALOG[k][4]===kind);
 const hiddenItems=new Set(isNewYearSeason()?[]:['festa']);   // chapéu de festa só aparece na loja no fim de ano
-const accFor=id=>{const C=id&&CATALOG[id];return C?.[5]?C[5]+(C[6]?'|'+C[6]:''):id};
+const accFor=id=>{if(Array.isArray(id))return id.map(accFor).filter(Boolean).join(',')||null;const C=id&&CATALOG[id];return C?.[5]?C[5]+(C[6]?'|'+C[6]:''):id};
+// Região de cada acessório (um por região). Itens do painel usam a região do modelo.
+// No dia do aniversário o bichinho usa chapéu de festa (se não estiver com nada na cabeça).
+const petAcc=()=>{const a=accFor(accList());return bdayInfo()&&!accList().some(k=>accSlot(k)==='head')?(a?a+',festa':'festa'):a};
+const accSlot=id=>ACC_SLOT[CATALOG[id]?.[5]||id]||'head',accList=()=>Array.isArray(p?.acc)?p.acc:p?.acc?[p.acc]:[];
 let activeEvents=[];
 async function loadGameConfig(){try{const j=await (await fetch('/api/config')).json();
  for(const [id,v] of Object.entries(j.items||{})){if(!/^c_[a-z0-9]{6}$/.test(id))continue;CATALOG[id]=[v.icon||'🎁',v.name,v.description||'',v.price,v.kind,v.template,v.tint,v.species||[]];if(!v.enabled)hiddenItems.add(id)}
@@ -629,14 +661,14 @@ function albumRows(){p.album??=[];const all=Object.keys(Wild.ALBUM_INFO),head=do
  for(const e of all){const got=p.album.includes(e),[name,hint]=Wild.ALBUM_INFO[e],card=document.createElement('div');card.className='acard'+(got?'':' unk');const cv=document.createElement('canvas');cv.width=60;cv.height=44;const cx=cv.getContext('2d');cx.imageSmoothingEnabled=false;const cr=Wild.sample(e);cx.translate(30,cr.type==='ants'?32:36);cx.scale(1.25,1.25);cx.translate(0,-446);if(!got)cx.filter='brightness(0) opacity(.35)';Wild.drawCritter(cx,cr,800);
   const b=document.createElement('b');b.textContent=got?name:'???';const sm=document.createElement('small');sm.textContent=got?'Descoberto ✓':hint;card.append(cv,b,sm);grid.append(card)}
  return [head,grid]}
-function invSet(j){if(!p)return;p.coins=j.coins;p.inv={};p.acc=null;for(const it of j.items){p.inv[it.item]=it.qty;if(it.equipped)p.acc=it.item}save()}
+function invSet(j){if(!p)return;p.coins=j.coins;p.inv={};p.acc=[];for(const it of j.items){p.inv[it.item]=it.qty;if(it.equipped)p.acc.push(it.item)}save()}
 async function loadShop(){if(!social?.online()||!p?.id)return;try{invSet(await social.call('shop'))}catch{}}
-async function shop(action,item){
- if(social?.online()&&p.id){invSet(await social.call('shop',{action,item}));return}
+async function shop(action,item,off){
+ if(social?.online()&&p.id){invSet(await social.call('shop',{action,item,...(off?{off:true}:{})}));return}
  // Sem servidor (modo local): aplica no aparelho.
  p.inv??={};const c=CATALOG[item];
  if(action==='buy'){if(p.coins<c[3])throw Error('Moedas insuficientes');if(c[4]!=='consumable'&&p.inv[item])throw Error('Você já tem esse item');p.coins-=c[3];p.inv[item]=(p.inv[item]||0)+1}
- if(action==='equip')p.acc=item;
+ if(action==='equip'){const l=accList();p.acc=item==null?[]:off?l.filter(k=>k!==item):[...l.filter(k=>accSlot(k)!==accSlot(item)),item]}
  if(action==='use'){if(!p.inv[item])throw Error('Você não tem esse item');p.inv[item]--}
  save()}
 // Destaca na aba Cuidar o que o bichinho precisa agora.
@@ -675,7 +707,7 @@ function openItems(){
   const h2=document.createElement('h4');h2.className='sect';h2.textContent='🎒 Coisas de '+p.name;rows.push(h2)}
  for(const id of Object.keys(TOY_FOR))if(p.inv[id]&&toyOk(id)){const [icon,name]=CATALOG[id],on=toyKind()===id;rows.push(row(icon,name,on?'Brinquedo favorito: aparece quando você brinca':'Brinquedo',on?'':'Usar',async()=>{p.toy=id;save();openItems()}))}
  for(const id of ['petisco',...customIds('consumable')])if(p.inv[id]&&CATALOG[id])rows.push(row(CATALOG[id][0],CATALOG[id][1],'Você tem '+p.inv[id],'Dar',go(async()=>{await shop('use',id);Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou: '+CATALOG[id][1]+'!')})));
- for(const id of ['gorro','festa','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=p.acc===id;rows.push(row(icon,name,on?'Usando agora':'Acessório',on?'Tirar':'Usar',async()=>{await shop('equip',on?null:id);checkAch();openItems()}))}
+ for(const id of ['gorro','festa','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=accList().includes(id),where={head:'cabeça',neck:'pescoço',deco:'enfeite'}[accSlot(id)];rows.push(row(icon,name,on?'Usando agora · '+where:'Acessório · '+where,on?'Tirar':'Usar',async()=>{await shop('equip',id,on);checkAch();openItems()}))}
  for(const id of ['camaluxo','tapete','caixa','flores','comedouro','laguinho','lanterna'])if(p.inv[id]){const [icon,name,desc]=CATALOG[id];rows.push(row(icon,name,desc+' · já está no cenário','',null))}
  if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🎒','Mochila vazia','Compre acessórios, brinquedos e decoração com suas moedas','Ver loja',()=>{shopTab='shop';openItems()}));
  $('itemsBody').replaceChildren(...rows);$('items').hidden=true;$('items').hidden=false}
