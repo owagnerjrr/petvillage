@@ -25,11 +25,12 @@ export const SCENES = {
     napSpots: [{ x: 84, y: 318 }, { x: 160, y: 360 }, { x: 190, y: 404 }],
   },
   house: {
-    bounds: { x0: 40, x1: 240, y0: 302, y1: 446 },
+    bounds: { x0: 26, x1: 294, y0: 300, y1: 450 },
     obstacles: [
       { id: 'bed', x: 58, y: 334, rx: 42, ry: 15 },
       { id: 'bowls', x: 197, y: 334, rx: 30, ry: 5 },
       { id: 'plant', x: 34, y: 438, rx: 12, ry: 5 },
+      { id: 'drawer', x: 275, y: 290, rx: 30, ry: 6 },
     ],
     bed: { x: 58, y: 334, approach: { x: 112, y: 352 } },
     wheel: { x: 40, y: 438, r: 33, stand: { x: 86, y: 440 } },     // rodinha do hamster (no lugar do vaso)
@@ -52,12 +53,13 @@ export function setObstacle(sceneName, id, o) {
   delete grids[sceneName];
 }
 // ---------- Casa decorada pelo jogador: caminha, potes, caixa e tapete podem mudar de lugar ----------
-export const HOUSE_DEFAULT = { bed: { x: 58, y: 334 }, bowls: { x: 197, y: 334 }, box: { x: 220, y: 428 }, rug: { x: 150, y: 400 } };
-// Limites de cada móvel (o centro), para o bichinho sempre conseguir chegar perto.
-export const HOUSE_LIMITS = { bed: [52, 228, 326, 420], bowls: [57, 223, 326, 424], box: [50, 230, 340, 444], rug: [86, 214, 340, 430] };
+export const HOUSE_DEFAULT = { bed: { x: 58, y: 334 }, bowls: { x: 197, y: 334 }, box: { x: 220, y: 428 }, rug: { x: 150, y: 400 },
+  carpet: { x: 150, y: 400 }, plant: { x: 34, y: 438 }, drawer: { x: 275, y: 294 }, tree: { x: 232, y: 312 } };
+// Limites de cada móvel (o centro da base): o chão inteiro da casa, da parede até a frente.
+export const HOUSE_LIMITS = { bed: [46, 274, 298, 448], bowls: [36, 284, 294, 448], box: [24, 296, 312, 456], rug: [66, 254, 300, 452],
+  carpet: [100, 220, 320, 446], plant: [18, 302, 296, 456], drawer: [32, 288, 290, 456], tree: [20, 300, 296, 456] };
 // Tamanho aproximado de cada coisa no chão (meia largura, meia altura) para não deixar um em cima do outro.
-const HALF = { bed: [44, 16], bowls: [32, 8], box: [18, 10] };
-const FIXED = () => [[34, 432, 36, 14], ...(isXmas() ? [[232, 312, 18, 8]] : [])];   // vaso/rodinha e árvore de Natal
+const HALF = { bed: [44, 16], bowls: [32, 8], box: [18, 10], plant: [14, 7], drawer: [30, 7], tree: [16, 7] };
 export function cleanLayout(L) {
   const out = {};
   for (const k of Object.keys(HOUSE_DEFAULT)) {
@@ -66,22 +68,21 @@ export function cleanLayout(L) {
   }
   return out;
 }
-// Lista de móveis que se sobrepõem (vazia = arrumação válida).
-export function layoutClashes(L) {
-  const boxes = Object.keys(HALF).map(k => [k, L[k].x, L[k].y, ...HALF[k]]), bad = new Set();
+// Lista de móveis que se sobrepõem (vazia = arrumação válida). Tapetes ficam no chão e podem ficar por baixo de tudo.
+export function layoutClashes(L, opt = {}) {
+  const keys = Object.keys(HALF).filter(k => (k !== 'tree' || isXmas()) && (k !== 'box' || opt.box !== false));
+  const boxes = keys.map(k => [k, L[k].x, L[k].y, ...HALF[k]]), bad = new Set();
   const hit = (a, b) => Math.abs(a[1] - b[1]) < a[3] + b[3] && Math.abs(a[2] - b[2]) < a[4] + b[4];
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) { bad.add(boxes[i][0]); bad.add(boxes[j][0]); }
-    for (const f of FIXED()) if (hit(boxes[i], [null, ...f])) bad.add(boxes[i][0]);
-  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (hit(boxes[i], boxes[j])) { bad.add(boxes[i][0]); bad.add(boxes[j][0]); }
   return [...bad];
 }
 export function setHouseLayout(L0) {
-  const L = cleanLayout(L0), H = SCENES.house, B = L.bed, W = L.bowls;
-  const ob = id => H.obstacles.find(o => o.id === id);
-  Object.assign(ob('bed'), { x: B.x, y: B.y }); Object.assign(ob('bowls'), { x: W.x, y: W.y });
-  const side = B.x < 140 ? 1 : -1;
-  H.bed.x = B.x; H.bed.y = B.y; H.bed.approach = { x: B.x + side * 54, y: Math.min(H.bounds.y1 - 2, B.y + 18) };
+  const L = cleanLayout(L0), H = SCENES.house, B = L.bed, W = L.bowls, P = L.plant, D = L.drawer, T = L.tree, bx = H.bounds;
+  const ob = (id, o) => { const i = H.obstacles.findIndex(k => k.id === id); if (i >= 0) Object.assign(H.obstacles[i], o); else if (id !== 'xtree') H.obstacles.push({ id, ...o }); };
+  ob('bed', { x: B.x, y: B.y }); ob('bowls', { x: W.x, y: W.y }); ob('plant', { x: P.x, y: P.y }); ob('drawer', { x: D.x, y: D.y - 4, rx: 30, ry: 6 }); ob('xtree', { x: T.x, y: T.y });
+  const cx = x => Math.max(bx.x0 + 2, Math.min(bx.x1 - 2, x)), side = B.x < 160 ? 1 : -1;
+  H.bed.x = B.x; H.bed.y = B.y; H.bed.approach = { x: cx(B.x + side * 54), y: Math.min(bx.y1 - 2, B.y + 18) };
+  H.wheel.x = P.x + 6; H.wheel.y = P.y; H.wheel.stand = { x: cx(P.x + (P.x < 160 ? 52 : -40)), y: Math.min(bx.y1 - 2, P.y + 2) };
   H.food.x = W.x - 17; H.food.y = W.y; H.food.stand = { x: W.x - 17, y: Math.min(H.bounds.y1 - 2, W.y + 21) };
   H.water.x = W.x + 18; H.water.y = W.y; H.water.stand = { x: W.x + 18, y: Math.min(H.bounds.y1 - 2, W.y + 21) };
   delete grids.house;

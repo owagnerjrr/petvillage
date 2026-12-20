@@ -154,14 +154,7 @@ function roomLayer(c, ts) {
   rect(0, 264, 320, 304, col('#b78356'));
   for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); }
   rect(0, 252, 320, 12, col('#82583e'));
-  // tapete
-  oval(150, 404, 104, 52, col('#875d54')); oval(150, 400, 100, 48, col('#d9a49a')); oval(150, 400, 82, 36, col('#e9c1a7'));
-  for (let i = 0; i < 8; i++) rect(70 + i * 22, 398, 8, 4, col('#d9a49a'));
-  // gaveteiro e quadro
-  rect(246, 228, 58, 66, col('#82583e')); rect(250, 233, 50, 22, col('#d7ac76')); rect(250, 260, 50, 28, col('#d7ac76'));
-  rect(272, 242, 6, 3, '#674939'); rect(272, 272, 6, 3, '#674939');
-  rect(256, 214, 10, 14, col('#c8764f')); rect(254, 204, 14, 10, col('#9bbb7d'));
-  rect(286, 216, 6, 12, col('#8a6a4c')); rect(279, 204, 20, 12, ts.dark > .3 ? '#ffe3a0' : col('#f4dcae')); rect(281, 202, 16, 2, col('#e7c68f'));
+  // o tapete grande e o gaveteiro agora são móveis (props): o jogador pode mudar de lugar
 }
 function roomWindow(c, ts, cls, t) {
   const { rect } = tools(c), [top, bottom] = skyColors(ts, cls), g = c.createLinearGradient(0, 73, 0, 182);
@@ -238,10 +231,21 @@ export function props(sceneName, env) {
     } }] : []),
   ];
   // Casa
-  const xmas = env.xmas ? [{ y: 312, draw: c => xmasTree(c, env) }] : [];
+  const xmas = env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   const L = env.layout || HOUSE_DEFAULT, at = (k, x0, y0, f) => c => { c.save(); c.translate(L[k].x - x0, L[k].y - y0); f(c); c.restore(); };   // móveis no lugar escolhido pelo jogador
   return [
+    { id: 'carpet', y: 290, draw: at('carpet', 150, 400, c => { const { oval, rect } = tools(c), cl = a => mix(a, '#3a3550', env.ts.dark * .35);   // tapete grande da sala
+      oval(150, 404, 104, 52, cl('#875d54')); oval(150, 400, 100, 48, cl('#d9a49a')); oval(150, 400, 82, 36, cl('#e9c1a7'));
+      for (let i = 0; i < 8; i++) rect(70 + i * 22, 398, 8, 4, cl('#d9a49a'));
+    }) },
+    { id: 'drawer', y: L.drawer.y, draw: at('drawer', 275, 294, c => { const { rect, oval } = tools(c), cl = a => mix(a, '#3a3550', env.ts.dark * .35);   // gaveteiro com vasinho e abajur
+      c.save(); c.globalAlpha = .22; oval(275, 295, 32, 4, '#3b2a20'); c.restore();
+      rect(246, 228, 58, 66, cl('#82583e')); rect(250, 233, 50, 22, cl('#d7ac76')); rect(250, 260, 50, 28, cl('#d7ac76'));
+      rect(272, 242, 6, 3, '#674939'); rect(272, 272, 6, 3, '#674939');
+      rect(256, 214, 10, 14, cl('#c8764f')); rect(254, 204, 14, 10, cl('#9bbb7d'));
+      rect(286, 216, 6, 12, cl('#8a6a4c')); rect(279, 204, 20, 12, env.ts.dark > .3 ? '#ffe3a0' : cl('#f4dcae')); rect(281, 202, 16, 2, cl('#e7c68f'));
+    }) },
     ...(env.rug ? [{ y: 300, draw: at('rug', 150, 400, c => { const { oval, rect } = tools(c);   // tapete da loja (sempre por baixo de tudo)
       oval(150, 400, 66, 20, col('#b85a4e')); oval(150, 400, 60, 17, col('#e6b35a')); oval(150, 400, 48, 13, col('#c96a56')); oval(150, 400, 34, 9, col('#f1d18a'));
       for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; rect(150 + Math.cos(a) * 54 - 1, 400 + Math.sin(a) * 15 - 1, 3, 2, col('#fbf1d8')); }
@@ -266,11 +270,11 @@ export function props(sceneName, env) {
       }
     }) },
     ...xmas,
-    { id: 'plant', y: 438, draw: c => { const { rect, oval } = tools(c);
+    { id: 'plant', y: L.plant.y, draw: at('plant', 34, 438, c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
       rect(25, 420, 18, 20, col('#c8764f')); rect(23, 418, 22, 5, col('#a85f3e'));
       for (const [x, y, w, h] of [[30, 398, 4, 22], [24, 404, 8, 4], [36, 402, 9, 4], [20, 410, 8, 3], [38, 410, 9, 3], [32, 392, 3, 8]]) rect(x, y, w, h, col('#5f9a5a'));
-    } },
+    }) },
   ];
 }
 
@@ -317,7 +321,8 @@ export function drawAtmosphere(c, sceneName, t, env) {
   if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, H); }
   if (ts.warm > 0) { c.fillStyle = `rgba(255,150,90,${.12 * ts.warm})`; c.fillRect(0, 0, W, H); }
   if (inside && ts.dark > .3) {
-    const g = c.createRadialGradient(289, 210, 4, 289, 210, 200);
+    const D = (env.layout || HOUSE_DEFAULT).drawer, lx = D.x + 14, ly = D.y - 84;   // o abajur acompanha o gaveteiro
+    const g = c.createRadialGradient(lx, ly, 4, lx, ly, 200);
     g.addColorStop(0, `rgba(255,214,140,${.35 * ts.dark})`); g.addColorStop(1, 'rgba(255,214,140,0)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
   }
