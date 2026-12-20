@@ -8,7 +8,9 @@ import { createHash, randomBytes } from 'node:crypto';
 export const SESSION_DAYS = 365;
 const hash = t => createHash('sha256').update(t).digest('hex');
 
+let sessionsReady = false;   // a tabela só é conferida uma vez por instância (menos consultas ao banco)
 export async function ensureSessions(sql) {
+  if (sessionsReady) return;
   await sql`CREATE TABLE IF NOT EXISTS sessions (
     token_hash text PRIMARY KEY,
     google_subject text NOT NULL,
@@ -17,6 +19,7 @@ export async function ensureSessions(sql) {
     last_seen timestamptz NOT NULL DEFAULT now(),
     expires_at timestamptz NOT NULL
   )`;
+  sessionsReady = true;
 }
 
 export async function verifyGoogle(idToken) {
@@ -36,9 +39,13 @@ export async function identify(req, sql) {
     try {
       await ensureSessions(sql);
       // A validade é renovada a cada uso: quem joga não precisa entrar de novo.
-      const [s] = await sql`UPDATE sessions SET last_seen=now(), expires_at=now()+make_interval(days=>${SESSION_DAYS})
-        WHERE token_hash=${hash(token)} AND expires_at>now() RETURNING google_subject, display_name`;
-      return s ? { sub: s.google_subject, name: s.display_name } : null;
+      // Só escreve no banco quando a última renovação tem mais de 10 minutos (economiza escrita a cada consulta).
+      const h = hash(token);
+      const [s] = await sql`SELECT google_subject, display_name, last_seen<now()-interval '10 minutes' AS stale
+        FROM sessions WHERE token_hash=${h} AND expires_at>now()`;
+      if (!s) return null;
+      if (s.stale) await sql`UPDATE sessions SET last_seen=now(), expires_at=now()+make_interval(days=>${SESSION_DAYS}) WHERE token_hash=${h}`;
+      return { sub: s.google_subject, name: s.display_name };
     } catch { return null; }
   }
   try { return await verifyGoogle(token); } catch { return null; }

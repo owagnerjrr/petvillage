@@ -8,7 +8,7 @@ import {drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
-import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season} from './scene.js';
+import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
@@ -175,6 +175,19 @@ async function pushSubscribe(report){try{const why=!social?.online()?'offline':!
  await social.call('push',{action:'subscribe',subscription:sub.toJSON()});return true}catch(e){if(report)reportError(Error('notif: push '+(e?.message||e)),'notif');return false}}
 async function pushUnsubscribe(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){if(social?.online())await social.call('push',{action:'unsubscribe',endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 const within=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(Error('tempo esgotado')),ms))]);
+// ---------- sugestões e erros: o jogador escreve e a mensagem chega no painel ----------
+$('feedback').onclick=()=>{if(!social?.online()){toast('Entre com sua conta Google para enviar 💛');return}
+ const box=document.createElement('div');box.className='nickbox';const d=document.createElement('div');
+ const h=document.createElement('h2');h.textContent='💬 Fale com a gente';const m=document.createElement('p');m.textContent='Achou um erro ou teve uma ideia? Conte aqui. Se for um erro, diga o que você estava fazendo quando aconteceu.';
+ let cat='erro';const cats=document.createElement('div');cats.className='fbcats';
+ for(const [id,label] of [['erro','🐞 Erro'],['ideia','💡 Ideia'],['outro','💬 Outro']]){const b=document.createElement('button');b.textContent=label;b.className=id===cat?'on':'';b.onclick=()=>{cat=id;for(const x of cats.children)x.className='';b.className='on'};cats.append(b)}
+ const ta=document.createElement('textarea');ta.maxLength=1000;ta.placeholder='Escreva aqui…';const err=document.createElement('small');
+ const row=document.createElement('div');row.style.cssText='display:flex;gap:8px';
+ const cancel=document.createElement('button');cancel.textContent='Cancelar';cancel.onclick=()=>box.remove();
+ const send=document.createElement('button');send.className='primary';send.textContent='Enviar';send.style.cssText='flex:1;background:#5aa55a;color:#fff;font-weight:700';
+ send.onclick=async()=>{const message=ta.value.trim();if(message.length<3){err.textContent='Escreva um pouquinho mais';return}send.disabled=true;err.textContent='';
+  try{await social.call('log',{kind:'feedback',category:cat,message,v:VERSION});box.remove();Sound.sfx.coin?.();toast('Obrigado! Sua mensagem foi enviada 💛',4000)}catch(e){err.textContent=e.message||'Não foi possível enviar agora';send.disabled=false}};
+ row.append(cancel,send);d.append(h,m,cats,ta,err,row);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box);ta.focus()};
 $('notif').onclick=async()=>{
  try{
   if(!('Notification' in window)){toast('Este aparelho não suporta lembretes');return}
@@ -191,7 +204,7 @@ $('notif').onclick=async()=>{
 function notifLabel(){$('notif').textContent=localStorage.getItem('pv-notif')?'🔔 Lembretes: ligados':'🔕 Lembretes: desligados'}notifLabel();
 $('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
 function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
-needs();setInterval(needs,30000);
+needs();setInterval(needs,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);
 
 // ---------- Desenho auxiliar ----------
 function poly(a,f,s='#674939'){c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=2.5;c.stroke()}}function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}function oval(x,y,a,b,f){c.fillStyle=f;c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.fill()}
@@ -292,6 +305,18 @@ function drawBox(back){const d=N.depthAt('house',BOX.y),w=30*d,h=26*d,x=BOX.x,y=
 const mixc=(hex,k)=>{const n=parseInt(hex.slice(1),16),r=n>>16&255,g=n>>8&255,b=n&255,t=[58,53,80];return'rgb('+[r,g,b].map((v,i)=>Math.round(v+(t[i]-v)*k)).join(',')+')'};
 const WILD_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','seek','groom','lie','stretch','yawn']);
 const wildSfx=k=>{if(k==='buzz'||Math.random()<.7)Sound.sfx[k]?.()};
+// ---------- Réveillon: fogos no céu, som e o bichinho olhando ----------
+let fwShift=0,fwLast=-1,fwReactAt=0;
+const fwNow=()=>{const n=Date.now()+fwShift;return fireworkRate(new Date(n))||fireworkRate(new Date(n-3000))?n:0};
+function fireworkTick(now,scene){if(!now||(scene!=='garden'&&scene!=='house'))return;const s=fireworkSlot(now);if(s===fwLast)return;const first=fwLast<0;fwLast=s;const b=fireworkAt(s);if(!b||first)return;
+ Sound.sfx.firework();const t=performance.now(),m=motion;if(!p||p.died||t<fwReactAt||Brain.isAsleep(m)||m.hidden||m.onBed||m.jump||m.chain?.length||!WILD_OK.has(m.beh))return;
+ fwReactAt=t+14000+Math.random()*12000;const ctx=ctxFor();
+ if(scene==='house')Brain.start(m,'watch',t,{...ctx,to:N.nearestFree('house',140+Math.random()*40,312),back:true,hold:5000+Math.random()*3000});
+ else Brain.start(m,'watch',t,{...ctx,faceRef:{x:b.x,y:m.fy-120,z:0},hold:3200+Math.random()*2500});
+ if(Math.random()<.4)setTimeout(()=>Sound.voice(KIND[p.species],ageStage(ageDays()),'happy'),900)}
+function newYearCard(){const d=new Date(Date.now()+fwShift),k='pv-ny-'+d.getFullYear()+'-'+d.getMonth();if(!p||p.died)return;
+ const eve=d.getMonth()===11&&d.getDate()===31,day=d.getMonth()===0&&d.getDate()===1;if(!eve&&!day)return;try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch{}
+ eventCard({kind:'banner',title:eve?'Hoje tem fogos! 🎆':'Feliz '+d.getFullYear()+'! 🥳',message:eve?'À noite o céu da vila se enche de fogos, e à meia-noite tem a grande virada. Venha ver com '+p.name+'! O chapéu de festa está na loja até 6/1.':p.name+' viu os fogos da virada com você. Que o novo ano seja cheio de carinho, petiscos e brincadeiras!'})}
 // Boas-vindas: ao voltar depois de 3 h ou mais, o bichinho corre até você e pula de alegria.
 function welcomeBack(away){if(!p||p.died||away<3*H||Brain.isAsleep(motion)||p.sickSince||p.coldSince||motion.onBed)return;const t=performance.now();Brain.start(motion,'welcome',t,ctxFor());setTimeout(()=>{Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');for(let i=0;i<4;i++)sparks.push({x:motion.fx+(i-1.5)*14,y:motion.fy-70-i*6,t0:performance.now()+i*180,k:'heart'});toast(p.name+' sentiu sua falta! 💛',3000)},1200)}
 function wildTick(m,t,dt,ctx,scene,ts){if(!welcomeDone&&p&&!p.died&&bootSeen!==null){welcomeDone=true;welcomeBack(Date.now()-bootSeen)}if(!m.tricks&&p?.species)syncTricks();
@@ -370,8 +395,8 @@ let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','c
 function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
 function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
- const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()]};
- giftSpot=env.gift&&scene==='house'?{x:210,y:310}:null;Sound.setFestive(env.xmas);
+ const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow()};
+ giftSpot=env.gift&&scene==='house'?{x:210,y:310}:null;Sound.setFestive(env.xmas);fireworkTick(env.fw,scene);
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
  $('shelter').hidden=!(p&&authenticated&&!p.died&&!indoors&&raining()&&!rainDismissed);
@@ -457,7 +482,7 @@ $('dailyBtn').onclick=async()=>{try{if(social?.online()&&p.id){const r=await soc
  Sound.sfx.coin();save();checkAch()}catch(e){toast(e.message)}$('daily').hidden=true};
 
 // ---------- Mochila e loja ----------
-const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
+const CATALOG={...(isXmas()?{gorro:['🎅','Gorro de Natal','Edição especial de fim de ano',20,'accessory']}:{}),festa:['🥳','Chapéu de festa','Edição de Ano Novo (só até 6/1)',25,'accessory'],laco:['🎀','Laço','Acessório fofo para a cabeça',25,'accessory'],chapeu:['🎩','Chapéu','Cartola elegante',30,'accessory'],cachecol:['🧣','Cachecol','Quentinho para os dias frios',25,'accessory'],coroa:['👑','Coroa','Para um bichinho da realeza',60,'accessory'],
  bone:['🧢','Boné','Estiloso e esportivo',30,'accessory'],flor:['🌸','Flor','Uma flor delicada na orelha',15,'accessory'],gravata:['👔','Gravatinha','Gravata borboleta para ocasiões especiais',20,'accessory'],bandana:['🧡','Bandana','Lenço vermelho de bolinhas no pescoço',25,'accessory'],
  novelo:['🧶','Novelo','Troca a bolinha por um novelo de lã',15,'toy'],bolapraia:['🏐','Bola de praia','Bola colorida e leve para brincar',20,'toy'],
  ratinho:['🐭','Ratinho de brinquedo','Corre e escorrega pelo chão: irresistível',15,'toy'],pena:['🪶','Pena colorida','Cai flutuando devagarinho',12,'toy'],
@@ -482,7 +507,7 @@ let inviteBusy=false;async function acceptInviteLink(){const code=localStorage.g
  try{await social.call('friends',{action:'invite',code});localStorage.removeItem('pv-invite');toast('👥 Pedido de amizade enviado pelo link! Quando seu amigo aceitar, vocês já podem se visitar',6000)}catch(e){if(/Inicialize/i.test(e.message||''))return;localStorage.removeItem('pv-invite');if(!/próprio|já/i.test(e.message||''))toast(e.message,4000)}}
 // ---------- Itens criados no painel e eventos/avisos ----------
 const customIds=kind=>Object.keys(CATALOG).filter(k=>CATALOG[k][5]&&CATALOG[k][4]===kind);
-const hiddenItems=new Set();
+const hiddenItems=new Set(isNewYearSeason()?[]:['festa']);   // chapéu de festa só aparece na loja no fim de ano
 const accFor=id=>{const C=id&&CATALOG[id];return C?.[5]?C[5]+(C[6]?'|'+C[6]:''):id};
 let activeEvents=[];
 async function loadGameConfig(){try{const j=await (await fetch('/api/config')).json();
@@ -584,7 +609,7 @@ function openItems(){
   const h2=document.createElement('h4');h2.className='sect';h2.textContent='🎒 Coisas de '+p.name;rows.push(h2)}
  for(const id of Object.keys(TOY_FOR))if(p.inv[id]&&toyOk(id)){const [icon,name]=CATALOG[id],on=toyKind()===id;rows.push(row(icon,name,on?'Brinquedo favorito: aparece quando você brinca':'Brinquedo',on?'':'Usar',async()=>{p.toy=id;save();openItems()}))}
  for(const id of ['petisco',...customIds('consumable')])if(p.inv[id]&&CATALOG[id])rows.push(row(CATALOG[id][0],CATALOG[id][1],'Você tem '+p.inv[id],'Dar',go(async()=>{await shop('use',id);Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou: '+CATALOG[id][1]+'!')})));
- for(const id of ['gorro','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=p.acc===id;rows.push(row(icon,name,on?'Usando agora':'Acessório',on?'Tirar':'Usar',async()=>{await shop('equip',on?null:id);checkAch();openItems()}))}
+ for(const id of ['gorro','festa','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory')])if(p.inv[id]&&CATALOG[id]){const [icon,name]=CATALOG[id]||['🎅','Gorro de Natal'],on=p.acc===id;rows.push(row(icon,name,on?'Usando agora':'Acessório',on?'Tirar':'Usar',async()=>{await shop('equip',on?null:id);checkAch();openItems()}))}
  for(const id of ['camaluxo','tapete','caixa','flores','comedouro','laguinho','lanterna'])if(p.inv[id]){const [icon,name,desc]=CATALOG[id];rows.push(row(icon,name,desc+' · já está no cenário','',null))}
  if(!Object.keys(p.inv).some(k=>p.inv[k]))rows.push(row('🎒','Mochila vazia','Compre acessórios, brinquedos e decoração com suas moedas','Ver loja',()=>{shopTab='shop';openItems()}));
  $('itemsBody').replaceChildren(...rows);$('items').hidden=true;$('items').hidden=false}

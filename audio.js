@@ -143,6 +143,10 @@ const sfxRaw = {
   bell: () => { const t = now(); for (const [f, d] of [[2637, .5], [3520, .35]]) whistle({ t, dur: d, f: [f, f * .995], vol: .035, harm: .15, wet: .4 }); },
   snap: () => { const t = now(); burst({ t, dur: .03, f: 3200, q: 2, vol: .12 }); thump(t, 260, 120, .05, .12); },
   pop: () => { const t = now(); thump(t, 300, 90, .06, .2); burst({ t, dur: .04, f: 2500, q: 2, vol: .1 }); },
+  // Fogos: assobio subindo, estouro grave abafado (longe) e estalinhos caindo.
+  firework: () => { const t = now(), far = rnd(.5, 1); whistle({ t, dur: .55, f: [rnd(700, 900), rnd(1900, 2400)], vol: .025 * far, harm: .1, wet: .4 });
+    thump(t + .6, 110, 38, .45, .45 * far); burst({ t: t + .6, dur: .5, f: 500, q: .7, vol: .28 * far, type: 'lowpass', wet: .5 });
+    for (let i = 0; i < 9; i++) burst({ t: t + .8 + i * rnd(.05, .11), dur: .025, f: rnd(3500, 6000), q: 2, vol: .05 * far, wet: .3 }); },
 };
 // Efeitos nunca quebram o jogo: sem áudio liberado (ou com o som desligado), simplesmente não tocam.
 export const sfx = Object.fromEntries(Object.entries(sfxRaw).map(([k, f]) => [k, () => { if (!ctx) return; try { f(); } catch {} }]));

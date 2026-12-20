@@ -468,6 +468,15 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     c.translate(cx + w * .08, top + 4); c.rotate(-.18);
     K.poly([[-w * .5, 0], [w * .45, 0], [w * .2, -12], [w * .62, -18], [w * .58, -14], [w * .05, -16]], T('#d23b3b'));
     K.rect(-w * .55, -3, w * 1.05, 6, '#fbf7f0'); K.oval(w * .64, -17, 4, 4, '#fbf7f0', INK);
+  } else if (acc === 'festa') {                         // chapéu de festa de Ano Novo: cone listrado com pompom
+    c.translate(cx + w * .1, top + 3); c.rotate(-.14);
+    const b = w * .3, H = 24;
+    K.poly([[-b, 0], [b, 0], [0, -H]], T('#7b5cd6'));
+    c.save(); c.beginPath(); c.moveTo(-b, 0); c.lineTo(b, 0); c.lineTo(0, -H); c.closePath(); c.clip();
+    for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#f6c945' : '#ff6b8b'; c.beginPath(); const y = -4 - i * 6; c.moveTo(-b, y + 2); c.lineTo(b, y - 3); c.lineTo(b, y - 6); c.lineTo(-b, y - 1); c.closePath(); c.fill(); }
+    c.restore(); K.stroke([[-b, 0], [b, 0], [0, -H], [-b, 0]], 2.5, INK);
+    if (!back) for (const [x, y, col] of [[-b * .35, -6, '#fff'], [b * .2, -13, '#7fd6ff']]) K.rect(x, y, 2, 2, col);
+    K.oval(0, -H - 2, 4, 4, '#f6c945', INK); K.rect(-b - 1, -2, b * 2 + 2, 3, D('#5a3fb0'));
   } else if (acc === 'coroa') {
     c.translate(cx, top + 1);
     K.poly([[-w * .46, 0], [w * .46, 0], [w * .48, -15], [w * .24, -7], [0, -19], [-w * .24, -7], [-w * .48, -15]], T('#f6c945'), INK);

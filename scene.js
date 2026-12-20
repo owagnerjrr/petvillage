@@ -278,6 +278,7 @@ export function drawBackdrop(c, sceneName, t, env) {
   if (sceneName === 'house') {
     c.drawImage(layer(`room|${bucket}`, cc => roomLayer(cc, ts)), 0, 0);
     roomWindow(c, ts, cls, t);
+    if (env.fw) drawWindowFireworks(c, env.fw);
     return;
   }
   c.drawImage(layer(`sky|${bucket}|${cls}`, cc => skyLayer(cc, ts, cls)), 0, 0);
@@ -318,6 +319,8 @@ export function drawAtmosphere(c, sceneName, t, env) {
     g.addColorStop(0, `rgba(255,214,140,${.35 * ts.dark})`); g.addColorStop(1, 'rgba(255,214,140,0)');
     c.fillStyle = g; c.fillRect(0, 0, W, H);
   }
+  // Fogos por cima do escurecer da noite (brilham de verdade), só no céu, acima das montanhas.
+  if (env.fw && !inside) { c.save(); c.beginPath(); c.rect(0, 0, W, 168); c.clip(); c.globalCompositeOperation = 'lighter'; drawFireworks(c, env.fw); c.restore(); }
 }
 
 // Ícone do clima para a interface (inclui variações noturnas).
@@ -353,4 +356,54 @@ function xmasTree(c, env) {
     rect(gx - 9, gy - 14 + b, 18, 14, '#d23b3b'); rect(gx - 2, gy - 14 + b, 4, 14, '#ffd34d'); rect(gx - 9, gy - 9 + b, 18, 3, '#ffd34d');
     poly([[gx, gy - 14 + b], [gx - 7, gy - 20 + b], [gx - 2, gy - 14 + b]], '#ffd34d'); poly([[gx, gy - 14 + b], [gx + 7, gy - 20 + b], [gx + 2, gy - 14 + b]], '#ffd34d');
   }
+}
+
+// ---------- Réveillon: fogos de artifício ----------
+// Tudo sai do relógio (sem estado): cada fatia de 450 ms pode ter um fogo, com chance que depende da hora.
+// 31/12: alguns a partir das 20h, mais a partir das 23h30 e uma chuva deles na virada; no dia 1º vão diminuindo até as 2h.
+export const isNewYearSeason = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
+export function fireworkRate(d) {
+  const m = d.getMonth(), D = d.getDate(), h = d.getHours() + d.getMinutes() / 60;
+  if (m === 11 && D === 31) return h >= 23 + 59 / 60 ? 450 : h >= 23.5 ? 1800 : h >= 20 ? 6000 : 0;
+  if (m === 0 && D === 1) return h < 10 / 60 ? 450 : h < .5 ? 1200 : h < 2 ? 4000 : 0;
+  return 0;
+}
+const FW_SLOT = 450, FW_LIFE = 2700, FW_RISE = 560;
+const FW_COLORS = [['#ffd75e', '#fff3b8'], ['#ff6b8b', '#ffd0dc'], ['#7fd6ff', '#e0f6ff'], ['#9cf07a', '#e4ffd6'], ['#c99bff', '#efe2ff'], ['#ff9a4a', '#ffe0c4']];
+const fh = (n, k) => { let x = Math.imul(n ^ (k * 0x9e3779b9), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+export function fireworkAt(slot) {
+  const rate = fireworkRate(new Date(slot * FW_SLOT));
+  if (!rate || fh(slot, 1) >= FW_SLOT / rate) return null;
+  return { slot, x: 95 + fh(slot, 2) * 195, y: 44 + fh(slot, 3) * 72, size: 32 + fh(slot, 4) * 22, col: FW_COLORS[Math.floor(fh(slot, 5) * FW_COLORS.length)], ring: fh(slot, 6) < .3, at: slot * FW_SLOT };
+}
+export const fireworkSlot = now => Math.floor(now / FW_SLOT);
+// Desenha os fogos (coordenadas do céu do jardim). `now` é a hora real em ms.
+export function drawFireworks(c, now) {
+  const s1 = fireworkSlot(now);
+  for (let s = fireworkSlot(now - FW_LIFE); s <= s1; s++) {
+    const b = fireworkAt(s); if (!b) continue;
+    const age = now - b.at;
+    if (age < FW_RISE) {                                     // subindo: um pontinho com rastro
+      const u = age / FW_RISE, e = 1 - (1 - u) * (1 - u), y = 175 + (b.y - 175) * e;
+      for (let k = 0; k < 6; k++) { c.globalAlpha = (1 - k / 6) * .8; c.fillStyle = b.col[1]; c.fillRect(b.x - 1 + Math.sin(k + s) * .6, y + k * 5, 2, 3); }
+      c.globalAlpha = 1; continue;
+    }
+    const u = (age - FW_RISE) / (FW_LIFE - FW_RISE), r = b.size * (1 - Math.pow(1 - Math.min(1, u * 1.6), 3)), fall = u * u * 18, fade = Math.max(0, 1 - u);
+    if (u < .1) { const g = c.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.size * 1.6); g.addColorStop(0, `rgba(255,250,230,${.35 * (1 - u / .1)})`); g.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = g; c.fillRect(b.x - b.size * 1.6, b.y - b.size * 1.6, b.size * 3.2, b.size * 3.2); }
+    const n = b.ring ? 22 : 30;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + fh(s, 7), rr = r * (b.ring ? 1 : .55 + fh(s * 31 + i, 8) * .45);
+      const x = b.x + Math.cos(a) * rr, y = b.y + Math.sin(a) * rr + fall, tw = u > .55 && fh(s * 7 + i, Math.floor(age / 90)) < .35;
+      if (tw) continue;                                       // pisca no fim
+      c.globalAlpha = fade; c.fillStyle = b.col[0]; c.fillRect(x - 2, y - 2, 4, 4);
+      c.globalAlpha = fade * .6; c.fillRect(b.x + Math.cos(a) * rr * .78 - 1.5, b.y + Math.sin(a) * rr * .78 + fall * .8 - 1.5, 3, 3); c.globalAlpha = fade * .3; c.fillRect(b.x + Math.cos(a) * rr * .58 - 1, b.y + Math.sin(a) * rr * .58 + fall * .6 - 1, 2, 2);
+      if (u < .5) { c.globalAlpha = fade; c.fillStyle = b.col[1]; c.fillRect(x - 1, y - 1, 2, 2); }
+    }
+    c.globalAlpha = 1;
+  }
+}
+// Pela janela da sala: os mesmos fogos, pequenininhos.
+export function drawWindowFireworks(c, now) {
+  c.save(); c.beginPath(); c.rect(109, 73, 102, 109); c.clip(); c.translate(80, 62); c.scale(.42, .42); c.globalCompositeOperation = 'lighter'; drawFireworks(c, now); c.restore();
+  c.fillStyle = '#79553d'; c.fillRect(156, 73, 7, 109); c.fillRect(109, 124, 102, 7);   // a moldura fica na frente
 }
