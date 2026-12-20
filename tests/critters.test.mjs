@@ -23,3 +23,14 @@ for (const kind of ['cat', 'dog', 'fox', 'bat']) {
   assert.notEqual(m.beh, 'watch', kind + ' parou de observar');
 }
 console.log('critters ok');
+// Boas-vindas, caixa e girar terminam sozinhos em todas as espécies
+for (const kind of ['cat', 'dog', 'fox', 'rabbit', 'hamster', 'bird', 'bat']) {
+  for (const [beh, extra, scene] of [['welcome', {}, 'garden'], ['spin', {}, 'garden'], ['box', { box: { x: 220, y: 428 } }, 'house']]) {
+    if (beh === 'box' && (kind === 'bird' || kind === 'bat')) continue;
+    const m = B.createPet(scene); B.enterScene(m, scene, 0); let t = 0;
+    B.start(m, beh, t, { scene, kind, age: 2, ...extra });
+    for (let i = 0; i < 900 && m.beh === beh; i++) { t += 33; B.update(m, t, 33, { scene, kind, age: 2 }); }
+    assert.notEqual(m.beh, beh, kind + ' terminou ' + beh);
+  }
+}
+console.log('comportamentos novos ok');

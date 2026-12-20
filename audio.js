@@ -5,7 +5,7 @@
 let ctx = null, master = null, sfxBus = null, musicBus = null, ambBus = null, verb = null, verbSend = null, noiseBuf = null;
 const pref = (() => { try { return JSON.parse(localStorage.getItem('pv-audio')) || {}; } catch { return {}; } })();
 // A música de fundo foi retirada a pedido do dono do jogo; os sons dos animais e efeitos continuam.
-export const settings = { sound: pref.sound ?? true, music: false };
+export const settings = { sound: pref.sound ?? true, music: false, ambient: pref.ambient ?? true };
 function savePref() { try { localStorage.setItem('pv-audio', JSON.stringify(settings)); } catch {} }
 
 // Inicializa num contexto (o do navegador ou um OfflineAudioContext para gravar amostras).
@@ -29,7 +29,7 @@ export function unlock() {
 }
 function applySettings() {
   if (!ctx) return;
-  sfxBus.gain.value = settings.sound ? .55 : 0; ambBus.gain.value = settings.sound ? .3 : 0; musicBus.gain.value = settings.music ? .2 : 0;
+  sfxBus.gain.value = settings.sound ? .55 : 0; ambBus.gain.value = settings.sound && settings.ambient ? .3 : 0; musicBus.gain.value = settings.music ? .2 : 0;
 }
 export function toggle(kind) { settings[kind] = !settings[kind]; savePref(); applySettings(); return settings[kind]; }
 const now = () => ctx.currentTime;
@@ -140,6 +140,7 @@ const sfxRaw = {
   tweet: () => { const t = now(), n = 2 + Math.floor(Math.random() * 3), f0 = rnd(2900, 3800); for (let i = 0; i < n; i++) whistle({ t: t + i * rnd(.09, .14), dur: rnd(.05, .09), f: [f0 * rnd(.95, 1.1), f0 * rnd(1.15, 1.35)], vol: .05, harm: .05, wet: .3 }); },
   buzz: () => { const t = now(); whistle({ t, dur: rnd(.5, .9), f: [rnd(560, 640), rnd(600, 700)], fm: 23, fmDepth: 25, vol: .018, harm: .9, wet: .05 }); },
   croak: () => { const t = now(); for (let i = 0; i < 2; i++) { burst({ t: t + i * .2, dur: .13, f: 420, q: 4, vol: .12 }); thump(t + i * .2, 170, 110, .12, .08); } },
+  bell: () => { const t = now(); for (const [f, d] of [[2637, .5], [3520, .35]]) whistle({ t, dur: d, f: [f, f * .995], vol: .035, harm: .15, wet: .4 }); },
   snap: () => { const t = now(); burst({ t, dur: .03, f: 3200, q: 2, vol: .12 }); thump(t, 260, 120, .05, .12); },
   pop: () => { const t = now(); thump(t, 300, 90, .06, .2); burst({ t, dur: .04, f: 2500, q: 2, vol: .1 }); },
 };
@@ -147,7 +148,7 @@ const sfxRaw = {
 export const sfx = Object.fromEntries(Object.entries(sfxRaw).map(([k, f]) => [k, () => { if (!ctx) return; try { f(); } catch {} }]));
 
 // ---------- ambiente ----------
-let rainNode = null, nextAmb = 0, nightAmb = false;
+let rainNode = null, windNode = null, nextAmb = 0, nextFrog = 0, nightAmb = false;
 export function ambience(nowMs, { raining, night, inside, scene }) {
   if (!ctx) return;
   musicMood = raining ? 'rain' : night ? 'night' : 'day';
@@ -161,6 +162,13 @@ export function ambience(nowMs, { raining, night, inside, scene }) {
     rainNode.lp.frequency.setTargetAtTime(inside ? 700 : 2600, now(), .5); rainNode.g.gain.setTargetAtTime(inside ? .35 : .5, now(), .5);
     if (Math.random() < .3) burst({ t: now() + rnd(0, .2), dur: .02, f: rnd(2500, 5000), q: 4, vol: inside ? .02 : .06, bus: ambBus });
   }
+  // Vento leve lá fora (bem baixinho), que sobe e desce devagar.
+  const wantWind = settings.sound && settings.ambient && !inside && scene === 'garden';
+  if (wantWind && !windNode) { const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true; lp.type = 'lowpass'; lp.frequency.value = 380; g.gain.value = 0; s.connect(lp); lp.connect(g); out(g, ambBus, 0); s.start(); windNode = { s, g, lp, next: 0 }; }
+  else if (!wantWind && windNode) { const n = windNode; windNode = null; n.g.gain.setTargetAtTime(0, now(), .6); setTimeout(() => n.s.stop(), 3000); }
+  if (windNode && nowMs > windNode.next) { windNode.next = nowMs + rnd(2500, 6000); windNode.g.gain.setTargetAtTime(rnd(.05, .16) * (raining ? .6 : 1), now(), 1.6); windNode.lp.frequency.setTargetAtTime(rnd(260, 520), now(), 2); }
+  // Sapinhos coaxando ao longe nas noites e na chuva.
+  if ((raining || night) && scene === 'garden' && nowMs > nextFrog && settings.ambient) { nextFrog = nowMs + rnd(9000, 22000); const t = now() + rnd(0, .5); for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) burst({ t: t + i * .22, dur: .1, f: rnd(380, 460), q: 5, vol: .035, bus: ambBus }); }
   if (nowMs > nextAmb && !raining && scene === 'garden') {
     nextAmb = nowMs + rnd(3500, 9000); const t = now();
     if (night) for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) for (let i = 0; i < 3; i++) whistle({ t: t + k * .45 + i * .045, dur: .03, f: [4600, 4500], vol: .05, harm: 0, wet: .2, bus: ambBus });   // grilos

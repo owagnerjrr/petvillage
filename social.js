@@ -35,6 +35,8 @@ async function list(){
  sheet.className='friends';sheet.replaceChildren(el('h2','Amigos'));
  let j=await api('friends');if(j.gifts?.length)onEvent('gifts',j.gifts);
  const shown=/^[0-9A-Z]{6}$/.test(j.friendCode)?j.friendCode.slice(0,3)+'-'+j.friendCode.slice(3):j.friendCode;const code=el('div','');code.className='fcode';const lbl=el('small','Seu código de amizade');const val=el('code',shown);code.append(lbl,val,button('Copiar',async()=>{await navigator.clipboard.writeText(shown);val.textContent='Copiado!';setTimeout(()=>val.textContent=shown,1500)}));
+ // Convite por link: o amigo toca, entra com o Google e o pedido de amizade já vai sozinho.
+ const link=location.origin+'/?amigo='+j.friendCode,shareBtn=button('📤 Convidar amigos',async()=>{const text='Vem cuidar de um bichinho comigo no Pet Village! 🐾 Toque no link para me adicionar:';try{if(navigator.share){await navigator.share({title:'Pet Village',text,url:link});return}}catch(e){if(e?.name==='AbortError')return}try{await navigator.clipboard.writeText(text+' '+link);shareBtn.textContent='Link copiado! Cole no WhatsApp';setTimeout(()=>shareBtn.textContent='📤 Convidar amigos',2500)}catch{onEvent('error','Não consegui copiar. Seu link: '+link)}});shareBtn.className='fshare';code.append(shareBtn);
  const inv=el('div','');inv.className='finv';let input=el('input','');input.placeholder='Código do amigo';input.autocapitalize='characters';inv.append(input,button('Convidar',async()=>{if(!input.value.trim())return;await api('friends',{action:'invite',code:input.value.trim()});await list()}));
  const nick=el('div','');nick.className='fnick';nick.append(el('small','Você aparece como'),el('strong',me?.nickname||(me?.display_name||'').split(' ')[0]),button('✏️ Trocar',async()=>{await askNickname(true);await list()}));
  sheet.append(nick,code,inv);
@@ -57,7 +59,7 @@ async function list(){
 // Presente para um amigo: escolhe o item (pago com as suas moedas) e ele chega na mochila do amigo.
 function giftPicker(f){const box=el('div','');box.className='nickbox';const d=el('div','');const list=el('div','');list.className='giftlist';
  d.append(el('h2','Presente para '+(f.pet_name||f.display_name)),el('p','Você paga com as suas moedas e o presente vai direto para a mochila de '+f.display_name+'. Até 3 presentes por dia.'),list);
- for(const [id,icon,name,price] of giftOptions()){const b=el('button','');b.append(el('b',icon),el('span',name),el('small',price+' 🪙'));b.onclick=async()=>{b.disabled=true;try{const r=await api('friends',{action:'gift',playerId:f.id,item:id});box.remove();onEvent('gift',{coins:r.coins,name,to:f.display_name})}catch(e){b.disabled=false;onEvent('error',e.message)}};list.append(b)}
+ for(const [id,icon,name,price] of giftOptions(f.species)){const b=el('button','');b.append(el('b',icon),el('span',name),el('small',price+' 🪙'));b.onclick=async()=>{b.disabled=true;try{const r=await api('friends',{action:'gift',playerId:f.id,item:id});box.remove();onEvent('gift',{coins:r.coins,name,to:f.display_name})}catch(e){b.disabled=false;onEvent('error',e.message)}};list.append(b)}
  const x=button('Cancelar',()=>box.remove());d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 async function open(initial=false){
  // Já tem sessão salva: entra direto, sem mostrar o botão do Google.

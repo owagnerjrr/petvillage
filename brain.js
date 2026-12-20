@@ -135,6 +135,8 @@ export function start(m, beh, t, ctx = {}) {
   // Caixa de papelão: entra, fica escondido só com a cabeça para fora e depois pula para fora.
   if (beh === 'box') { m.box = ctx.box; goTo(m, { x: ctx.box.x, y: ctx.box.y + 14 }); m.hold = rnd(6000, 11000); }
   if (beh !== 'box') m.inBox = false;
+  // Boas-vindas: corre até a frente da tela e pula de alegria quando o dono volta.
+  if (beh === 'welcome') { const B = N.SCENES[m.scene].bounds; goTo(m, N.nearestFree(m.scene, (B.x0 + B.x1) / 2, B.y1 - 12)); m.hold = 1900; }
   // Truque girar: dá duas voltinhas no lugar com pulinhos.
   if (beh === 'spin') { m.facing = 'side'; m.hold = 1500; }
   if (beh === 'ball') {
@@ -388,6 +390,12 @@ export function update(m, t, dt, ctx) {
       else if (m.stage === 1) { const u = Math.min(1, e / 450); m.fx = m.from.x + (B.x - m.from.x) * u; m.fy = m.from.y + (B.y - 1 - m.from.y) * u; jump = Math.sin(Math.PI * u) * 26; pose = 'jump'; if (u >= 1) { m.stage = 2; m.start = t; m.inBox = true; } }
       else if (m.stage === 2) { m.inBox = true; pose = (e / 1800 | 0) % 3 === 2 ? 'sniff' : 'sit'; m.facing = (e / 2600 | 0) % 2 ? 'front' : 'side'; if (e > m.hold) { m.stage = 3; m.start = t; m.inBox = false; m.from = { x: m.fx, y: m.fy }; m.to = N.nearestFree(m.scene, B.x + (Math.random() < .5 ? -50 : 50), B.y + 10); m.facing = 'side'; m.dir = m.to.x > m.fx ? 1 : -1; } }
       else { const u = Math.min(1, e / 500); m.fx = m.from.x + (m.to.x - m.from.x) * u; m.fy = m.from.y + (m.to.y - m.from.y) * u; jump = Math.sin(Math.PI * u) * 30; pose = 'jump'; if (u >= 1) next(m, t, ctx); }
+      break;
+    }
+    case 'welcome': {
+      if (m.stage === 0) { pose = moving(m) ? gaitPose(m) : 'stand'; if (move(m, dt, .13, ctx) || e > 4500) { m.stage = 1; m.start = t; } break; }
+      m.facing = 'front'; jump = Math.abs(Math.sin(e / 300 * Math.PI)) * 16; pose = jump > 3 ? 'jump' : 'sit';
+      if (e > m.hold) { m.facing = 'side'; next(m, t, ctx); }
       break;
     }
     case 'spin': {

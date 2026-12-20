@@ -11,11 +11,13 @@ const DAILY=[5,7,9,11,13,15,30];
 export const MISSIONS={
  d_food:{a:'food',n:2,r:10},d_water:{a:'water',n:2,r:10},d_love:{a:'love',n:5,r:10},d_play:{a:'play',n:3,r:10},d_clean:{a:'clean',n:1,r:10},
  d_friend:{a:'friend',n:1,r:15},d_gift:{a:'gift',n:1,r:15},d_all:{a:'all',n:3,r:20},
+ fs_comer:{a:'fs',n:1,r:10,first:true},fs_carinho:{a:'fs',n:1,r:10,first:true},fs_loja:{a:'fs',n:1,r:10,first:true},fs_album:{a:'fs',n:1,r:10,first:true},fs_truque:{a:'fs',n:1,r:10,first:true},fs_amigo:{a:'fs',n:1,r:10,first:true},fs_all:{a:'fs',n:6,r:30,first:true},
  w_love:{a:'love',n:25,r:40,week:true},w_play:{a:'play',n:12,r:40,week:true},w_days:{a:'days',n:5,r:50,week:true},w_friend:{a:'friend',n:3,r:40,week:true},w_clean:{a:'clean',n:5,r:40,week:true}
 };
 // Álbum de descobertas: bichos que o seu animal já viu no jardim.
 export const ALBUM=['borboleta_amarela','borboleta_branca','borboleta_azul','borboleta_laranja','borboleta_rosa','passarinho_marrom','passarinho_cinza','passarinho_ruivo','passarinho_azul','formigas','mosquito','vagalume','mariposa','mariposa_lua','sapo','libelula','mosca'];
 // Truques: cada um precisa de 5 treinos, com pelo menos 2 h entre um treino e outro do mesmo truque.
+const FIRST=['fs_comer','fs_carinho','fs_loja','fs_album','fs_truque','fs_amigo'];
 export const TRICKS=['sentar','deitar','rolar','girar','pular','voar'];
 const pickDaily=(owner,day,social)=>{const pool=['d_food','d_water','d_love','d_play','d_clean'];let h=0;for(const ch of owner+day)h=(h*31+ch.charCodeAt(0))>>>0;
  const out=[];while(out.length<(social?2:3)){const k=pool.splice(h%pool.length,1)[0];out.push(k);h=(h*1103515245+12345)>>>0}
@@ -47,11 +49,18 @@ export default async function handler(req,res){
    FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND (ce.created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date GROUP BY 1,2`;
   const [x]=await sql`SELECT (SELECT count(DISTINCT (created_at AT TIME ZONE 'America/Sao_Paulo')::date) FROM care_events WHERE actor_id=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date)::int AS days,
    (SELECT count(*) FROM gifts WHERE sender=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date)::int AS gd`;
-  const claims=new Set((await sql`SELECT id,to_char(period,'YYYY-MM-DD') AS period FROM mission_claims WHERE owner_id=${me.id} AND period>=${per.week}::date`).map(r=>r.id+'@'+r.period));
+  const claims=new Set((await sql`SELECT id,to_char(period,'YYYY-MM-DD') AS period FROM mission_claims WHERE owner_id=${me.id} AND (period>=${per.week}::date OR period='2000-01-01')`).map(r=>r.id+'@'+r.period));
   const count=(a,week)=>a==='days'?x.days:a==='gift'?x.gd:a==='friend'?ev.filter(e=>e.friend).reduce((s,e)=>s+(week?e.w:e.d),0):ev.filter(e=>e.action===a&&!e.friend).reduce((s,e)=>s+(week?e.w:e.d),0);
+  // Primeiros passos (uma vez só na vida da conta): ensinam o básico do jogo.
+  let fs={};try{[fs]=await sql`SELECT EXISTS(SELECT 1 FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND p.owner_id=${me.id} AND ce.action='food') AS comer,
+   EXISTS(SELECT 1 FROM care_events ce WHERE ce.actor_id=${me.id} AND ce.action='love') AS carinho,
+   EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item<>'gorro') AS loja,EXISTS(SELECT 1 FROM album WHERE owner_id=${me.id}) AS album,
+   EXISTS(SELECT 1 FROM tricks WHERE owner_id=${me.id} AND level>=1) AS truque`;}catch{fs={}}
+  fs.amigo=social;
+  const FIRSTP='2000-01-01',fsDone=k=>claims.has(k+'@'+FIRSTP);
   const daily=pickDaily(me.id,per.day,social),weekly=['w_love','w_play','w_days',social?'w_friend':'w_clean'];
-  const item=id=>{const M=MISSIONS[id],period=M.week?per.week:per.day;const done=id==='d_all'?daily.filter(k=>claims.has(k+'@'+per.day)).length:count(M.a,M.week);return {id,n:M.n,reward:M.r,progress:Math.min(M.n,done),claimed:claims.has(id+'@'+period)}};
-  return {day:per.day,week:per.week,daily:[...daily,'d_all'].map(item),weekly:weekly.map(item)}};
+  const item=id=>{const M=MISSIONS[id],period=M.first?FIRSTP:M.week?per.week:per.day;const done=M.first?(id==='fs_all'?FIRST.filter(fsDone).length:fs[id.slice(3)]?1:0):id==='d_all'?daily.filter(k=>claims.has(k+'@'+per.day)).length:count(M.a,M.week);return {id,n:M.n,reward:M.r,progress:Math.min(M.n,done),claimed:claims.has(id+'@'+period)}};
+  return {day:per.day,week:per.week,first:fsDone('fs_all')?[]:[...FIRST,'fs_all'].map(item),daily:[...daily,'d_all'].map(item),weekly:weekly.map(item)}};
  const state=async(extra={})=>{const [d]=await sql`SELECT last_day,streak,best,(last_day=(now() AT TIME ZONE 'America/Sao_Paulo')::date) AS claimed_today FROM daily_rewards WHERE owner_id=${me.id}`;
   const ach=await sql`SELECT id,unlocked_at FROM achievements WHERE owner_id=${me.id}`;const [c]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
   return {coins:c.coins,tricks:await sql`SELECT id,level,last_at FROM tricks WHERE owner_id=${me.id}`,missions:await missions(),album:(await sql`SELECT entry FROM album WHERE owner_id=${me.id} ORDER BY first_at`).map(r=>r.entry),daily:d?{streak:d.streak,best:d.best,claimedToday:d.claimed_today}:{streak:0,best:0,claimedToday:false},achievements:ach.map(a=>a.id),...extra}};
@@ -89,10 +98,10 @@ export default async function handler(req,res){
   return res.json(await state({reward:rows.length?ACHIEVEMENTS[id]:0}));
  }
  if(action==='mission'){
-  const ms=await missions(),m=[...ms.daily,...ms.weekly].find(k=>k.id===id);
+  const ms=await missions(),m=[...ms.first,...ms.daily,...ms.weekly].find(k=>k.id===id);
   if(typeof id!=='string'||!m)return res.status(400).json({error:'Missão inválida'});
   if(m.progress<m.n)return res.status(403).json({error:'Missão ainda não cumprida',...await state()});
-  const rows=await sql`INSERT INTO mission_claims(owner_id,id,period) VALUES(${me.id},${id},${MISSIONS[id].week?per.week:per.day}::date) ON CONFLICT DO NOTHING RETURNING id`;
+  const rows=await sql`INSERT INTO mission_claims(owner_id,id,period) VALUES(${me.id},${id},${MISSIONS[id].first?'2000-01-01':MISSIONS[id].week?per.week:per.day}::date) ON CONFLICT DO NOTHING RETURNING id`;
   if(!rows.length)return res.status(409).json({error:'Recompensa já resgatada',...await state()});
   await sql`UPDATE pets SET coins=coins+${m.reward} WHERE id=${me.pet_id}`;
   return res.json(await state({reward:m.reward}));

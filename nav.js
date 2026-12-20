@@ -249,9 +249,10 @@ export function stepBall(sceneName, ball, dt) {
       ball.bumps = (ball.bumps || 0) + 1;
     }
     // Altura (pequenos quiques) e rotação visual.
-    ball.vz -= 0.0009 * h; ball.z += ball.vz * h;
-    if (ball.z < 0) { ball.z = 0; ball.vz = Math.abs(ball.vz) > 0.03 ? -ball.vz * 0.45 : 0; }
-    const fr = Math.exp(-h / (ball.z > 0 ? 2600 : 820));
+    // Cada brinquedo tem seu jeito: o frisbee plana, a pena cai devagar, o osso quase não quica.
+    ball.vz -= 0.0009 * (ball.grav ?? 1) * h; ball.z += ball.vz * h;
+    if (ball.z < 0) { ball.z = 0; const bo = ball.bounce ?? 0.45; if (Math.abs(ball.vz) > 0.03 && bo > 0.2) ball.rang = (ball.rang || 0) + 1; ball.vz = Math.abs(ball.vz) > 0.03 ? -ball.vz * bo : 0; }
+    const fr = Math.exp(-h / (ball.z > 0 ? 2600 : (ball.fric ?? 820)));
     ball.vx *= fr; ball.vy *= fr;
     ball.spin = (ball.spin || 0) + Math.hypot(ball.vx, ball.vy) * h / BALL_R;
   }
