@@ -2,7 +2,7 @@ import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 // Loja: itens comprados com as moedas do próprio animal. A tabela de inventário é criada
 // automaticamente na primeira chamada (CREATE TABLE IF NOT EXISTS), sem alterar dados existentes.
-import { CATALOG, loadCatalog, inSeason } from './_catalog.js';
+import { CATALOG, loadCatalog, inSeason, slotOf } from './_catalog.js';
 export { CATALOG };
 let ready=false;
 async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;ready=true}
@@ -18,7 +18,7 @@ export default async function handler(req,res){
  if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
  const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped FROM inventory WHERE owner_id=${me.id} AND qty>0`});
  if(req.method==='GET')return res.json(await list());
- const C=await loadCatalog(sql),{action,item}=req.body||{},c=typeof item==='string'&&Object.hasOwn(C.catalog,item)?C.catalog[item]:null;   // hasOwn: impede nomes como 'constructor'
+ const C=await loadCatalog(sql),b=req.body||{},{action,item}=b,c=typeof item==='string'&&Object.hasOwn(C.catalog,item)?C.catalog[item]:null;   // hasOwn: impede nomes como 'constructor'
  if(action==='buy'){
   if(!c||c.disabled)return res.status(400).json({error:'Item inválido'});
   if(!inSeason(c))return res.status(400).json({error:'Esse item é só de fim de ano'});
@@ -31,7 +31,12 @@ export default async function handler(req,res){
  }
  if(action==='equip'){
   if(item!=null&&(!c||c.kind!=='accessory'))return res.status(400).json({error:'Item inválido'});
-  await sql`UPDATE inventory SET equipped=(item=${item??''}) WHERE owner_id=${me.id} AND item = ANY(${C.accessories})`;
+  // Sem item: tira tudo. Com "off": tira só esse. Senão veste esse e tira o que estava na mesma região.
+  if(item==null)await sql`UPDATE inventory SET equipped=false WHERE owner_id=${me.id} AND item = ANY(${C.accessories})`;
+  else if(b.off)await sql`UPDATE inventory SET equipped=false WHERE owner_id=${me.id} AND item=${item}`;
+  else{const same=C.accessories.filter(k=>slotOf(C.catalog,k)===slotOf(C.catalog,item));
+   if(!(await sql`SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item=${item} AND qty>0`).length)return res.status(409).json({error:'Você não tem esse item'});
+   await sql`UPDATE inventory SET equipped=(item=${item}) WHERE owner_id=${me.id} AND item = ANY(${same})`}
   return res.json(await list());
  }
  if(action==='use'){

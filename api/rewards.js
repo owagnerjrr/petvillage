@@ -127,6 +127,19 @@ export default async function handler(req,res){
    await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id}`}
   return res.json(await state({reward,isNew:!!rows.length}));
  }
+ // Aniversário do bichinho: no "mesmo dia" de cada mês (horário de Brasília; quem nasceu dia 31 comemora no último dia
+ // dos meses mais curtos). Presente uma vez por mês: 10 moedas + 2 por mês de vida (até 40); 1 ano, 2 anos... valem 100.
+ if(action==='bday'){
+  const [r]=await sql`WITH d AS (SELECT (born_at AT TIME ZONE 'America/Sao_Paulo')::date AS b,(now() AT TIME ZONE 'America/Sao_Paulo')::date AS t FROM pets WHERE id=${me.pet_id})
+   SELECT ((extract(year FROM t)-extract(year FROM b))*12+extract(month FROM t)-extract(month FROM b))::int AS months,
+    extract(day FROM t)::int=LEAST(extract(day FROM b)::int,extract(day FROM (date_trunc('month',t)+interval '1 month - 1 day'))::int) AS today FROM d`;
+  if(!r||!r.today||r.months<1)return res.status(403).json({error:'Hoje não é aniversário'});
+  await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
+  if(!(await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},${'bday_'+r.months}) ON CONFLICT DO NOTHING RETURNING id`).length)return res.status(409).json({error:'O presente de aniversário já foi aberto',months:r.months});
+  const reward=r.months%12===0?100:Math.min(40,10+2*r.months);
+  const [{coins}]=await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id} RETURNING coins`;
+  return res.json({reward,coins,months:r.months});
+ }
  // Minijogo "Chuva de petiscos": o servidor marca o início e confere tempo e pontos no fim.
  // Até 3 partidas premiadas por dia (horário de Brasília); cada uma vale no máximo 12 moedas.
  if(action==='mg_start'){

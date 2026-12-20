@@ -1,3 +1,4 @@
+import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 import { randomInt } from 'node:crypto';
@@ -77,6 +78,8 @@ export default async function handler(req,res){
  if(!paid.length)return res.status(402).json({error:'Moedas insuficientes'});
  await sql`INSERT INTO inventory(owner_id,item,qty) VALUES(${playerId},${item},1) ON CONFLICT(owner_id,item) DO UPDATE SET qty=inventory.qty+1,updated_at=now()`;
  await sql`INSERT INTO gifts(sender,recipient,item) VALUES(${me.id},${playerId},${item})`;
+ try{const [n]=await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick,(SELECT name FROM pets WHERE owner_id=${playerId} AND died_at IS NULL LIMIT 1) AS pet FROM players a WHERE a.id=${me.id}`;
+  await notifyFriend(sql,playerId,`🎁 ${n.nick} mandou um presente!`,`Tem um presente para ${n.pet||'seu bichinho'} esperando na mochila.`,'presente')}catch{}
  return res.json({ok:true,coins:paid[0].coins});
  }
  if(action==='remove'){

@@ -15,6 +15,9 @@ export const ACCESSORIES = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 
 // Presentes entre amigos: petisco e acessórios (o amigo recebe direto na mochila).
 export const TOYS = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'toy');
 export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => !['gorro', 'festa'].includes(k)), ...TOYS];
+// Acessórios combinados: um por região (pescoço, cabeça, enfeite). Itens do painel herdam a região do modelo.
+export const SLOTS = { chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+export const slotOf = (cat, id) => SLOTS[cat[id]?.template || id] || 'head';
 // Itens de época: o servidor confere a data (horário de Brasília) antes de vender.
 export function inSeason(item, now = new Date()) {
   if (item?.season !== 'newyear') return true;
@@ -39,7 +42,7 @@ export async function loadCatalog(sql) {
   for (const [k, v] of Object.entries(CATALOG)) cat[k] = { ...v };
   for (const r of rows) {
     if (r.builtin) { if (cat[r.id]) { if (r.price != null) cat[r.id].price = r.price; if (!r.enabled) cat[r.id].disabled = true; } continue; }
-    cat[r.id] = { price: r.price, kind: r.kind, disabled: !r.enabled };
+    cat[r.id] = { price: r.price, kind: r.kind, template: r.template, disabled: !r.enabled };
     info[r.id] = { name: r.name, icon: r.icon, description: r.description, kind: r.kind, template: r.template, tint: r.tint, species: r.species, price: r.price, enabled: r.enabled };
   }
   const accessories = Object.keys(cat).filter(k => cat[k].kind === 'accessory');

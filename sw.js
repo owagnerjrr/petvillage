@@ -28,7 +28,7 @@ self.addEventListener('fetch', e => {
 // Lembretes que chegam com o app fechado (enviados pelo servidor uma vez por dia, no máximo).
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch {}
-  e.waitUntil(self.registration.showNotification(String(d.title || 'Pet Village').slice(0, 80), { body: String(d.body || 'Seu bichinho está esperando você!').slice(0, 200), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'pv-daily', lang: 'pt-BR' }));
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Pet Village').slice(0, 80), { body: String(d.body || 'Seu bichinho está esperando você!').slice(0, 200), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'pv-' + String(d.tag || 'daily').replace(/[^a-z]/g, '').slice(0, 20), lang: 'pt-BR' }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

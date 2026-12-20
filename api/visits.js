@@ -1,3 +1,4 @@
+import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
 export default async function handler(req,res){
@@ -17,7 +18,10 @@ export default async function handler(req,res){
  const {action,hostId}=req.body||{};
  if(action==='leave'){await sql`DELETE FROM visits WHERE visitor_id=${me.id}`;return res.json({ok:true})}
  if(action!=='join'||!uuid(hostId)||hostId===me.id)return res.status(400).json({error:'Visita inválida'});
+ const [was]=await sql`SELECT 1 AS x FROM visits WHERE visitor_id=${me.id} AND host_id=${hostId}::uuid AND expires_at>now()`;
  const rows=await sql`INSERT INTO visits(visitor_id,host_id,expires_at) SELECT ${me.id},${hostId}::uuid,now()+interval '90 seconds' WHERE EXISTS(SELECT 1 FROM friendships WHERE status='accepted' AND ((requester=${me.id} AND recipient=${hostId}) OR (recipient=${me.id} AND requester=${hostId}))) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${me.id} AND died_at IS NULL) AND EXISTS(SELECT 1 FROM pets WHERE owner_id=${hostId} AND died_at IS NULL) ON CONFLICT(visitor_id) DO UPDATE SET host_id=EXCLUDED.host_id,expires_at=EXCLUDED.expires_at RETURNING host_id`;
+ if(rows.length&&!was)try{const [n]=await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick,(SELECT name FROM pets WHERE owner_id=${hostId}::uuid AND died_at IS NULL LIMIT 1) AS pet,(SELECT name FROM pets WHERE owner_id=a.id AND died_at IS NULL LIMIT 1) AS mine FROM players a WHERE a.id=${me.id}`;
+  if(n?.pet)await notifyFriend(sql,hostId,`👋 ${n.nick} veio visitar ${n.pet}!`,`${n.mine||'O bichinho'} está brincando no seu jardim agora. Venha ver!`,'visita')}catch{}
  return res.status(rows.length?200:403).json({ok:!!rows.length});
  }
  const [visit]=await sql`SELECT host_id FROM visits WHERE visitor_id=${me.id} AND expires_at>now() AND EXISTS(SELECT 1 FROM friendships f WHERE f.status='accepted' AND ((f.requester=${me.id} AND f.recipient=visits.host_id) OR (f.recipient=${me.id} AND f.requester=visits.host_id)))`;
