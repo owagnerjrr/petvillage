@@ -16,10 +16,12 @@ export function openHideSeek({ pet, kind, onStart, onFinish, sound, loadRank }) 
   const cv = document.createElement('canvas'); cv.width = W; cv.height = 568; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   const panel = document.createElement('div'); panel.className = 'mgpanel';
   box.append(cv, panel); document.body.append(box);
+  const fit = () => { const r = box.getBoundingClientRect(); cv.height = Math.min(900, Math.max(568, Math.round(W * r.height / Math.max(1, r.width)))); c.imageSmoothingEnabled = false; };   // mesmo formato da tela (sem esticar)
+  fit(); addEventListener('resize', fit);
   const env = { ts: timeState(), cls: 'clear', season: season(new Date()), t: 0 };
   let st = 'intro', raf = 0, closed = false, round = 0, tries = 0, score = 0, hide = -1, phaseAt = 0, clue = null, clueAt = 0, decoy = null, shake = { i: -1, at: 0 }, found = null, playId = null, last = 0, msg = '';
   const off = () => cv.height - 568;
-  const close = () => { closed = true; cancelAnimationFrame(raf); box.remove(); };
+  const close = () => { closed = true; cancelAnimationFrame(raf); removeEventListener('resize', fit); box.remove(); };
   const btn = (txt, fn, main) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; if (main) b.style.cssText = 'background:#5aa55a;color:#fff;font-weight:700;flex:1'; return b; };
   function show(title, text, buttons) {
     panel.replaceChildren(); panel.hidden = false;

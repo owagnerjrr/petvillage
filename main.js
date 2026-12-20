@@ -689,7 +689,7 @@ $('decor').onclick=startDecor;
 function openWalkUI(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  return openWalk({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
   onStart:async place=>online()?social.call('rewards',{action:'walk_start',place}):null,
-  onFinish:async(walkId,place,found)=>{p.collection=[...new Set([...(p.collection||[]),...found])];save();if(!online()||!walkId)return{offline:true};const r=await social.call('rewards',{action:'walk_finish',walkId,found});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
+  onFinish:async(walkId,place,found,early)=>{p.collection=[...new Set([...(p.collection||[]),...found])];save();if(!online()||!walkId)return{offline:true};const r=await social.call('rewards',{action:'walk_finish',walkId,found,early:!!early});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Minijogo: esconde-esconde ----------
 function openHide(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  return openHideSeek({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,

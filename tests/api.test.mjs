@@ -307,7 +307,9 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     const rk = await call(rewards, 'B', 'POST', { action: 'mg_rank', game: 'esconde' }); ok(rk.body.rank[0]?.best === 12, 'ranking do esconde-esconde separado'); }
   // Passeio: coleção conferida no servidor, moedas no máximo a cada 3 horas
   { let w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); ok(w.code === 200 && w.body.walkId, 'passeio começa');
-    let f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha'] }); ok(f.code === 400, 'passeio curto demais não vale');
+    let f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha', 'pedra', 'estrela'] }); ok(f.code === 400, 'voltar logo com muitos itens não vale');
+    w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '12 seconds' WHERE id=${Number(w.body.walkId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['pedra'], early: true }); ok(f.code === 200 && f.body.reward === 0 && f.body.fresh[0] === 'pedra', 'voltar mais cedo guarda a coleção sem moedas');
     w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['concha', 'folha'] }); ok(f.code === 400, 'item do parque não aparece na praia');
     w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
