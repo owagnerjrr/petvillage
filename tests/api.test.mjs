@@ -287,6 +287,17 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     await q`UPDATE pets SET born_at=((now() AT TIME ZONE 'America/Sao_Paulo') - interval '12 months') AT TIME ZONE 'America/Sao_Paulo' WHERE id=${bp3.id}`;
     r3 = await call(rewards, 'B', 'POST', { action: 'bday' }); ok(r3.code === 200 && r3.body.reward === 100, '1 ano vale 100 moedas');
     await q`UPDATE pets SET born_at=${bp3.born_at} WHERE id=${bp3.id}`; }
+  // Esconde-esconde: limites próprios, contagem diária separada da Chuva de petiscos
+  { let g = await call(rewards, 'B', 'POST', { action: 'mg_start', game: 'esconde' }); ok(g.code === 200 && g.body.rewardsLeft === 3, 'esconde-esconde tem limite diário próprio');
+    await q`UPDATE minigame_plays SET started_at=now()-interval '20 seconds' WHERE id=${Number(g.body.playId)}`;
+    let f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 16 }); ok(f.code === 400, 'esconde-esconde: pontos impossíveis recusados');
+    g = await call(rewards, 'B', 'POST', { action: 'mg_start', game: 'esconde' }); await q`UPDATE minigame_plays SET started_at=now()-interval '20 seconds' WHERE id=${Number(g.body.playId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 12 }); ok(f.code === 200 && f.body.reward === 9 && f.body.best === 12, 'esconde-esconde rende moedas e recorde próprio');
+    const rk = await call(rewards, 'B', 'POST', { action: 'mg_rank', game: 'esconde' }); ok(rk.body.rank[0]?.best === 12, 'ranking do esconde-esconde separado'); }
+  // Diário: momentos marcantes montados do que já existe
+  { const dr = await call(rewards, 'B', 'POST', { action: 'diary' }); const D = dr.body.diary || [];
+    ok(dr.code === 200 && D.some(e => e.k === 'born') && D.every((e, i) => i === 0 || new Date(D[i - 1].at) >= new Date(e.at)), 'diário em ordem, com a chegada do bichinho');
+    ok(!JSON.stringify(D).includes('@') && !JSON.stringify(D).includes('google'), 'diário sem e-mail'); }
   // Minijogo: servidor confere tempo e pontos; no máximo 3 partidas premiadas por dia
   { let g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); ok(g.code === 200 && g.body.playId && g.body.rewardsLeft === 3, 'minijogo começa');
     let f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 20 }); ok(f.code === 400, 'partida rápida demais não vale');
@@ -300,7 +311,21 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     }
     g = await call(rewards, 'B', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 30 }); ok(f.code === 200 && f.body.reward === 0 && f.body.rewardsLeft === 0, 'limite de 3 partidas premiadas por dia');
-    g = await call(rewards, 'A', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 30 }); ok(g.code !== 200, 'não fecha partida de outro jogador'); }
+    g = await call(rewards, 'A', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 30 }); ok(g.code !== 200, 'não fecha partida de outro jogador');
+    let rk = await call(rewards, 'B', 'POST', { action: 'mg_rank' }); ok(rk.code === 200 && rk.body.rank[0]?.me && rk.body.rank[0].best === 30, 'ranking mostra o próprio recorde');
+    globalThis.__pvHour = 15; globalThis.__pushed = [];
+    const [rr] = await q`INSERT INTO players(google_subject,display_name,nickname) VALUES('R','Rui','Rui') RETURNING id`; await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${rr.id},'Bolt','dog','Preto')`;
+    await q`INSERT INTO friendships(requester,recipient,status) VALUES(${rr.id},${b.id},'accepted')`;
+    const subB2 = { endpoint: 'https://push.example/brank', keys: { p256dh: 'p'.repeat(20), auth: 'a'.repeat(12) } };
+    await call(push, 'B', 'POST', { action: 'subscribe', subscription: subB2 });
+    g = await call(rewards, 'R', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
+    f = await call(rewards, 'R', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 33 });
+    rk = await call(rewards, 'B', 'POST', { action: 'mg_rank' }); ok(rk.body.rank.length === 2 && !rk.body.rank[0].me && rk.body.rank[0].best === 33 && rk.body.rank[1].me, 'ranking com amigo na frente');
+    ok(globalThis.__pushed.some(([e, m]) => e === subB2.endpoint && m.title.includes('passou seu recorde')), 'amigo avisado do recorde batido');
+    const np = globalThis.__pushed.length; await q`UPDATE push_subs SET social_at=NULL`;
+    g = await call(rewards, 'R', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
+    await call(rewards, 'R', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 36 }); ok(globalThis.__pushed.length === np, 'não avisa de novo quem já estava atrás');
+    await q`DELETE FROM push_subs WHERE endpoint=${subB2.endpoint}`; delete globalThis.__pvHour; }
   // Chapéu de festa: só vende no fim de ano (26/12 a 6/1, horário de Brasília)
   { const { inSeason, CATALOG: CC } = await import(new URL('../api/_catalog.js', import.meta.url));
     ok(!inSeason(CC.festa, new Date('2026-12-20T15:00:00Z')) && inSeason(CC.festa, new Date('2026-12-31T23:00:00Z')) && inSeason(CC.festa, new Date('2027-01-06T12:00:00Z')) && !inSeason(CC.festa, new Date('2027-01-07T12:00:00Z')) && inSeason(CC.laco), 'época do chapéu de festa');

@@ -78,7 +78,7 @@ function next(m, t, ctx) {
 const PERCH = { garden: { x: 84, y: 306, h: 48 }, house: { x: 70, y: 300, h: 85 } };   // morcego: embaixo do galho
 // Poleiros da calopsita: galho da árvore, telhado e entrada da casinha (dentro de casa).
 // Comedouro (quando comprado): a calopsita pousa no telhadinho e o morcego se pendura embaixo da bandeja.
-const FEEDER_ROOF = { x: 24, y: 374, h: 77 }, FEEDER_HANG = { x: 24, y: 374, h: 48 };
+export const FEEDER_ROOF = { x: 24, y: 374, h: 77 }, FEEDER_HANG = { x: 24, y: 374, h: 48 };
 const BIRD = { garden: { branch: { x: 94, y: 306, h: 57 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 }, branch: { x: 100, y: 300, h: 93 } } };
 
 export function start(m, beh, t, ctx = {}) {

@@ -7,7 +7,7 @@ import { drawBackdrop, timeState, season } from './scene.js';
 export const SECONDS = 30;
 const W = 320, GROUND = 500;
 
-export function openMinigame({ pet, kind, onStart, onFinish, sound }) {
+export function openMinigame({ pet, kind, onStart, onFinish, sound, loadRank }) {
   const box = document.createElement('div'); box.className = 'mgbox';
   const cv = document.createElement('canvas'); cv.width = W; cv.height = 568; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   const panel = document.createElement('div'); panel.className = 'mgpanel';
@@ -22,7 +22,11 @@ export function openMinigame({ pet, kind, onStart, onFinish, sound }) {
   function show(title, text, buttons) {
     panel.replaceChildren(); panel.hidden = false;
     const d = document.createElement('div'), h = document.createElement('h2'), p = document.createElement('p'), row = document.createElement('div');
-    h.textContent = title; p.textContent = text; row.style.cssText = 'display:flex;gap:8px'; row.append(...buttons); d.append(h, p, row); panel.append(d);
+    h.textContent = title; p.textContent = text; row.style.cssText = 'display:flex;gap:8px'; row.append(...buttons);
+    const rk = document.createElement('div'); rk.className = 'mgrank'; d.append(h, p, rk, row); panel.append(d);
+    // Recordes dos amigos (se houver conexão)
+    loadRank?.().then(list => { if (!list?.length || closed) return; const t = document.createElement('b'); t.textContent = '🏆 Recordes dos amigos'; rk.append(t);
+      list.slice(0, 5).forEach((r, i) => { const l = document.createElement('div'); if (r.me) l.className = 'me'; const a = document.createElement('span'); a.textContent = ['🥇', '🥈', '🥉', '4º', '5º'][i] + ' ' + r.nick + (r.pet ? ' (' + r.pet + ')' : ''); const b = document.createElement('span'); b.textContent = r.best; l.append(a, b); rk.append(l); }); }).catch(() => {});
   }
   async function begin() {
     panel.hidden = true; st = 'loading'; playId = null;
