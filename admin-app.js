@@ -31,7 +31,9 @@ async function api(params, body) {
 }
 const ago = d => { if (!d) return 'nunca'; const s = (Date.now() - new Date(d)) / 1000; if (s < 120) return 'agora'; if (s < 3600) return Math.round(s / 60) + ' min atrás'; if (s < 86400) return Math.round(s / 3600) + ' h atrás'; return Math.round(s / 86400) + ' dias atrás'; };
 const date = d => d ? new Date(d).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
-const ageDays = b => b ? Math.max(0, Math.floor((Date.now() - new Date(b)) / 864e5)) : 0;
+const dias = n => n === 1 ? '1 dia' : n + ' dias';
+// Mesma conta do jogo: dias de calendário desde o nascimento.
+const ageDays = b => { if (!b) return 0; const d = new Date(b), n = new Date(); return Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5)); };
 const petName = (p) => p.pet_name || p.name;
 const itemName = id => ITEM_NAMES[id] || (custom[id] ? (custom[id].icon || '🎁') + ' ' + custom[id].name : /^coins:/.test(id) ? '🪙 ' + id.slice(6) + ' moedas' : id);
 function petCanvas(pet, size = 44, acc = null) {
@@ -59,8 +61,11 @@ async function login() {
 
 // ---------- estrutura ----------
 const TABS = [['overview', '📊', 'Visão geral'], ['players', '👥', 'Jogadores'], ['shop', '🛍️', 'Loja'], ['events', '📣', 'Eventos'], ['log', '📜', 'Registro']];
-let $main;
+let $main, autoT;
+// Atualiza sozinho a visão geral e a lista de jogadores a cada 20 s (só com a aba visível e nenhum detalhe aberto).
+function autoRefresh(fn) { clearInterval(autoT); autoT = setInterval(() => { if (document.hidden || document.querySelector('.drawer') || document.activeElement?.tagName === 'INPUT') return; fn().catch(() => {}); }, 20000); }
 function shell() {
+  clearInterval(autoT);
   $main = h('main');
   const nav = h('nav', { class: 'side' }, TABS.map(([id, ic, name]) => h('button', { class: tab === id ? 'on' : '', onclick: () => { tab = id; shell(); } }, h('span', {}, ic), ' ', h('span', {}, name))));
   $app.replaceChildren(
@@ -70,8 +75,8 @@ function shell() {
 }
 
 // ---------- visão geral ----------
-async function overview() {
-  $main.replaceChildren(h('h1', {}, 'Visão geral'), h('div', { class: 'empty' }, 'Carregando…'));
+async function overview(quiet) {
+  if (!quiet) { $main.replaceChildren(h('h1', {}, 'Visão geral'), h('div', { class: 'empty' }, 'Carregando…')); autoRefresh(() => tab === 'overview' ? overview(true) : Promise.resolve()); }
   const d = await api({ view: 'overview' });
   const stat = (label, val, sub) => h('div', { class: 'card stat' }, h('small', {}, label), h('b', {}, String(val)), sub ? h('i', {}, sub) : null);
   const max = Math.max(1, ...d.days.map(x => Math.max(x.signups, x.active)));
@@ -105,11 +110,12 @@ async function players() {
       h('tbody', {}, d.players.map(p => h('tr', { class: 'click', onclick: () => openPlayer(p.id) },
         h('td', {}, petCanvas(p)),
         h('td', {}, h('div', {}, h('span', { class: 'dot' + (p.online ? ' on' : '') }), h('b', {}, p.nickname || (p.display_name || '').split(' ')[0] || '—')), h('div', { class: 'muted', style: 'font-size:12px' }, p.display_name || ''), p.banned ? h('span', { class: 'tag red' }, 'suspenso') : null),
-        h('td', {}, p.pet_name ? [h('div', {}, p.pet_name), h('div', { class: 'muted', style: 'font-size:12px' }, (SP[p.species]?.[0] || '') + ' · ' + ageDays(p.born_at) + ' dias'), p.sick ? h('span', { class: 'tag amber' }, 'doente') : null] : h('span', { class: 'muted' }, 'sem bichinho')),
+        h('td', {}, p.pet_name ? [h('div', {}, p.pet_name), h('div', { class: 'muted', style: 'font-size:12px' }, (SP[p.species]?.[0] || '') + ' · ' + dias(ageDays(p.born_at))), p.sick ? h('span', { class: 'tag amber' }, 'doente') : null] : h('span', { class: 'muted' }, 'sem bichinho')),
         h('td', { class: 'hide-m' }, p.coins ?? '—'), h('td', { class: 'hide-m' }, String(p.friends)),
         h('td', { class: 'muted' }, ago(p.last_seen)))))));
   }
   await load();
+  autoRefresh(load);
 }
 
 async function openPlayer(id) {
@@ -127,7 +133,7 @@ async function openPlayer(id) {
       h('div', { class: 'row', style: 'justify-content:space-between' }, h('h1', { style: 'margin:0' }, p.nickname || p.display_name || 'Jogador'), h('button', { onclick: () => dr.remove() }, 'Fechar')),
       h('div', { class: 'card dhead' }, pet ? petCanvas(pet, 96, accDraw) : null, h('div', {},
         h('h2', { style: 'margin:0 0 4px' }, pet ? pet.name : 'Sem bichinho'),
-        pet ? h('div', { class: 'muted' }, `${SP[pet.species]?.[0] || pet.species} ${pet.color} · ${ageDays(pet.born_at)} dias · 🪙 ${pet.coins}`) : null,
+        pet ? h('div', { class: 'muted' }, `${SP[pet.species]?.[0] || pet.species} ${pet.color} · ${dias(ageDays(pet.born_at))} · 🪙 ${pet.coins}`) : null,
         h('div', { class: 'row', style: 'margin-top:6px' }, p.banned ? h('span', { class: 'tag red' }, 'suspenso') : h('span', { class: 'tag green' }, 'ativo'), pet?.sick_since ? h('span', { class: 'tag amber' }, 'doente') : null, pet?.cold_since ? h('span', { class: 'tag blue' }, 'com frio') : null, pet?.died_at ? h('span', { class: 'tag' }, 'partiu') : null))),
       h('div', { class: 'card' }, h('dl', { class: 'kv' },
         h('dt', {}, 'Nome no Google'), h('dd', {}, p.display_name || '—'), h('dt', {}, 'Apelido'), h('dd', {}, p.nickname || '—'),
