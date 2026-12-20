@@ -392,6 +392,7 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
   if(m.ball)items.push({y:m.ball.y-.2,draw:()=>(toyPhysics(m.ball,toyKind()),toyAt(m.ball,t,1,toyKind()))});
   else if(m.toy&&t<m.toyUntil)items.push({y:m.toy.y-.2,draw:()=>(toyPhysics(m.toy,toyKind()),toyAt(m.toy,t,Math.min(1,(m.toyUntil-t)/800),toyKind()))});
   if(m.insect)items.push({y:m.insect.y,draw:()=>drawInsect(m.insect,t)});
+  N.setObstacle('house','box',hasDecor('caixa')?{x:BOX.x,y:BOX.y-4,rx:26,ry:6}:null);   // a caixa é sólida: ninguém atravessa
   if(scene==='house'&&hasDecor('caixa')){items.push({y:BOX.y-9,draw:()=>drawBox(true)});items.push({y:BOX.y+.5,draw:()=>drawBox(false)})}
   for(const cr of wild.list)items.push({y:cr.y+(cr.type==='ants'?-2:.1),draw:()=>Wild.drawCritter(c,cr,t)});
   const bowlFor=(m,d)=>{if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}};

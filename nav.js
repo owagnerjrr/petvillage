@@ -43,6 +43,14 @@ export const SCENES = {
 export const isXmas = (d = new Date()) => (d.getMonth() === 11) || (d.getMonth() === 0 && d.getDate() <= 6);
 if (isXmas()) SCENES.house.obstacles.push({ id: 'xtree', x: 232, y: 312, rx: 15, ry: 5 });
 
+// Obstáculos que vêm de itens comprados (ex.: a caixa de papelão): entram e saem do mapa na hora.
+export function setObstacle(sceneName, id, o) {
+  const list = SCENES[sceneName].obstacles, i = list.findIndex(k => k.id === id);
+  if (o ? (i >= 0 && list[i].x === o.x && list[i].y === o.y) : i < 0) return;
+  if (i >= 0) list.splice(i, 1);
+  if (o) list.push({ id, ...o });
+  delete grids[sceneName];
+}
 // Raio do corpo do animal no chão (elíptico porque o eixo y é "profundidade").
 const BODY_RX = 22, BODY_RY = 7;
 const grids = {};
