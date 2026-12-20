@@ -60,7 +60,7 @@ async function login() {
 }
 
 // ---------- estrutura ----------
-const TABS = [['overview', '📊', 'Visão geral'], ['players', '👥', 'Jogadores'], ['shop', '🛍️', 'Loja'], ['events', '📣', 'Eventos'], ['log', '📜', 'Registro']];
+const TABS = [['overview', '📊', 'Visão geral'], ['players', '👥', 'Jogadores'], ['shop', '🛍️', 'Loja'], ['events', '📣', 'Eventos'], ['msgs', '💬', 'Mensagens'], ['log', '📜', 'Registro']];
 let $main, autoT;
 // Atualiza sozinho a visão geral e a lista de jogadores a cada 20 s (só com a aba visível e nenhum detalhe aberto).
 function autoRefresh(fn) { clearInterval(autoT); autoT = setInterval(() => { if (document.hidden || document.querySelector('.drawer') || document.activeElement?.tagName === 'INPUT') return; fn().catch(() => {}); }, 20000); }
@@ -71,7 +71,7 @@ function shell() {
   $app.replaceChildren(
     h('div', { class: 'top' }, h('img', { src: '/icons/icon-192.png', alt: '' }), h('b', {}, 'Pet Village · Admin'), h('span', { class: 'sp' }), h('a', { href: '/', style: 'color:#fff;font-size:13px;margin-right:6px' }, 'Abrir jogo'), h('button', { onclick: async () => { try { await api(null, { action: 'logout' }); } catch {} token = null; sessionStorage.removeItem('pv-admin'); login(); } }, 'Sair')),
     h('div', { class: 'wrap' }, nav, $main));
-  ({ overview, players, shop, events, log })[tab]().catch(e => $main.append(h('div', { class: 'card' }, '⚠️ ' + e.message)));
+  ({ overview, players, shop, events, msgs, log })[tab]().catch(e => $main.append(h('div', { class: 'card' }, '⚠️ ' + e.message)));
 }
 
 // ---------- visão geral ----------
@@ -87,7 +87,8 @@ async function overview(quiet) {
     h('div', { class: 'grid stats' },
       stat('🟢 Jogando agora', d.online), stat('👤 Jogadores', d.players), stat('📅 Ativos hoje', d.active_today), stat('🗓️ Ativos em 7 dias', d.active_7d),
       stat('✨ Novos hoje', d.new_today, d.new_7d + ' em 7 dias'), stat('🐾 Bichinhos', d.pets), stat('🪙 Moedas em jogo', d.coins.toLocaleString('pt-BR')),
-      stat('👥 Amizades', d.friendships), stat('🔔 Com lembretes', d.reminders), stat('⛔ Suspensos', d.banned)),
+      stat('👥 Amizades', d.friendships), stat('🔔 Com lembretes', d.reminders), stat('⛔ Suspensos', d.banned),
+      h('div', { class: 'card stat', style: 'cursor:pointer', onclick: () => { tab = 'msgs'; shell(); } }, h('small', {}, '💬 Mensagens novas'), h('b', {}, String(d.unread || 0)), h('i', {}, 'sugestões e erros enviados'))),
     h('div', { class: 'grid two', style: 'margin-top:12px' },
       h('div', { class: 'card' }, h('h2', {}, 'Últimos 14 dias'), chart, h('div', { class: 'legend' }, h('span', {}, h('i', { style: 'background:#3d8a5a' }), 'Jogadores ativos'), h('span', {}, h('i', { style: 'background:#e0a33a' }), 'Novos jogadores'))),
       h('div', { class: 'card' }, h('h2', {}, 'Espécies'), d.species.length ? d.species.map(x => h('div', { class: 'hbar' }, h('span', {}, SP[x.species]?.[0] || x.species), h('div', {}, h('span', { style: `width:${x.n / total * 100}%` })), h('b', { class: 'right' }, String(x.n)))) : h('p', { class: 'muted' }, 'Sem dados'))),
@@ -227,6 +228,32 @@ async function events() {
     h('div', { class: 'card', style: 'margin-top:12px' }, h('h2', {}, 'Histórico'), d.events.length ? h('div', { class: 'list' }, d.events.map(e => h('div', { class: 'ev', style: 'border-bottom:1px solid var(--line);padding-bottom:8px' }, h('span', {}, KN[e.kind] || e.kind),
       h('div', {}, h('b', {}, e.title || ''), e.message ? h('div', { class: 'muted' }, e.message) : null, h('div', { class: 'muted', style: 'font-size:12px' }, date(e.created_at) + (e.ends_at && e.kind !== 'gift' && e.kind !== 'notify' ? ' → ' + date(e.ends_at) : '') + (e.kind === 'gift' ? ` · ${e.data.players} jogadores` : '') + (e.kind === 'notify' ? ` · ${e.data.sent} aparelhos` : '') + (e.kind === 'bonus' ? ` · ${e.data.mult}×` : ''))),
       h('div', { class: 'row' }, status(e), ['banner', 'bonus'].includes(e.kind) && (!e.ends_at || new Date(e.ends_at) > now) ? h('button', { onclick: () => doIt({ action: 'event_end', id: e.id }, 'Encerrado') }, 'Encerrar') : null)))) : h('p', { class: 'muted' }, 'Nada ainda.')));
+}
+
+// ---------- mensagens dos jogadores ----------
+const CAT = { erro: ['🐞', 'Erro'], ideia: ['💡', 'Ideia'], outro: ['💬', 'Outro'] };
+let mf = 'new';
+async function msgs(quiet) {
+  if (!quiet) { $main.replaceChildren(h('h1', {}, 'Mensagens'), h('div', { class: 'empty' }, 'Carregando…')); autoRefresh(() => tab === 'msgs' ? msgs(true) : Promise.resolve()); }
+  const d = await api({ view: 'feedback' });
+  const act = async (body, msg) => { try { await api(null, body); if (msg) toast(msg); msgs(true); } catch (e) { toast('⚠️ ' + e.message); } };
+  const list = d.feedback.filter(f => mf === 'all' || (mf === 'new' ? !f.read : f.category === mf));
+  const unread = d.feedback.filter(f => !f.read).length;
+  const chip = (id, label) => h('button', { class: 'chip' + (mf === id ? ' on' : ''), onclick: () => { mf = id; msgs(true); } }, label);
+  $main.replaceChildren(h('h1', {}, 'Mensagens'),
+    h('p', { class: 'muted' }, 'Sugestões e erros que os jogadores enviam pelo jogo (Mais → Enviar sugestão ou erro).'),
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, chip('new', `🆕 Não lidas (${unread})`), chip('erro', '🐞 Erros'), chip('ideia', '💡 Ideias'), chip('outro', '💬 Outras'), chip('all', 'Todas')),
+    list.length ? h('div', { style: 'display:grid;gap:10px' }, list.map(f => h('div', { class: 'card', style: f.read ? 'opacity:.7' : 'border-left:4px solid #3d8a5a' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        h('b', {}, (CAT[f.category] || CAT.outro).join(' ') + ' · ', h('span', { style: f.player_id ? 'cursor:pointer;text-decoration:underline' : '', onclick: () => f.player_id && openPlayer(f.player_id) }, f.nickname || f.display_name || 'Jogador'), f.pet_name ? ' (' + f.pet_name + ')' : ''),
+        h('span', { class: 'muted', style: 'font-size:12px' }, date(f.created_at))),
+      h('p', { style: 'white-space:pre-wrap;margin:8px 0' }, f.message),
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;flex-wrap:wrap' },
+        h('span', { class: 'muted', style: 'font-size:12px' }, [f.device, f.app_version && 'versão ' + f.app_version].filter(Boolean).join(' · ')),
+        h('div', { class: 'row', style: 'gap:6px' },
+          h('button', { onclick: () => act({ action: 'feedback_read', id: f.id, read: !f.read }) }, f.read ? 'Marcar como não lida' : '✓ Marcar como lida'),
+          h('button', { class: 'dan', onclick: () => confirm('Apagar esta mensagem?') && act({ action: 'feedback_delete', id: f.id }, 'Mensagem apagada') }, 'Apagar'))))))
+      : h('div', { class: 'card empty' }, mf === 'new' ? 'Nenhuma mensagem nova 🎉' : 'Nada por aqui.'));
 }
 
 // ---------- registro ----------

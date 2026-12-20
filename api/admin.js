@@ -19,6 +19,7 @@ const admins = () => String(process.env.ADMIN_EMAILS || '').split(',').map(s => 
 let ready = false;
 async function migrate(sql) {
   if (ready) return;
+  await sql`CREATE TABLE IF NOT EXISTS feedback (id bigserial PRIMARY KEY, player_id uuid, category text NOT NULL, message text NOT NULL, app_version text, device text, created_at timestamptz NOT NULL DEFAULT now(), read boolean NOT NULL DEFAULT false)`;
   await sql`CREATE TABLE IF NOT EXISTS admin_sessions (token_hash text PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL)`;
   await sql`CREATE TABLE IF NOT EXISTS admin_log (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), action text NOT NULL, target text, detail jsonb)`;
   await sql`CREATE TABLE IF NOT EXISTS game_events (id bigserial PRIMARY KEY, kind text NOT NULL, title text, message text, data jsonb NOT NULL DEFAULT '{}', starts_at timestamptz NOT NULL DEFAULT now(), ends_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`;
@@ -67,6 +68,7 @@ export default async function handler(req, res) {
         const [n] = await sql`SELECT
           (SELECT count(*) FROM players)::int AS players,
           (SELECT count(*) FROM pets WHERE died_at IS NULL)::int AS pets,
+          (SELECT count(*) FROM feedback WHERE NOT read)::int AS unread,
           (SELECT count(*) FROM players WHERE last_seen > now() - interval '2 minutes')::int AS online,
           (SELECT count(DISTINCT actor_id) FROM care_events WHERE (created_at AT TIME ZONE 'America/Sao_Paulo')::date = (now() AT TIME ZONE 'America/Sao_Paulo')::date)::int AS active_today,
           (SELECT count(DISTINCT actor_id) FROM care_events WHERE created_at > now() - interval '7 days')::int AS active_7d,
@@ -119,6 +121,13 @@ export default async function handler(req, res) {
         return res.json({ builtin: Object.entries(CATALOG).map(([id, v]) => ({ id, kind: v.kind, basePrice: v.price, price: C.catalog[id].price, enabled: !C.catalog[id].disabled })), custom: Object.entries(C.custom).map(([id, v]) => ({ id, ...v })), templates: TEMPLATES, species: SPECIES });
       }
       if (view === 'events') return res.json({ events: await sql`SELECT * FROM game_events ORDER BY id DESC LIMIT 60` });
+      if (view === 'feedback') {
+        const rows = await sql`SELECT f.id, f.category, f.message, f.app_version, f.device, f.created_at, f.read, f.player_id,
+          a.nickname, a.display_name, p.name AS pet_name, p.species
+          FROM feedback f LEFT JOIN players a ON a.id=f.player_id LEFT JOIN pets p ON p.owner_id=f.player_id AND p.died_at IS NULL
+          ORDER BY f.created_at DESC LIMIT 200`;
+        return res.json({ feedback: rows });
+      }
       if (view === 'log') return res.json({ log: await sql`SELECT * FROM admin_log ORDER BY id DESC LIMIT 150` });
       return res.status(400).json({ error: 'Visão inválida' });
     }
@@ -198,6 +207,8 @@ export default async function handler(req, res) {
       await log(sql, kind === 'bonus' ? 'bônus criado' : 'aviso criado', title, { days, mult: kind === 'bonus' ? mult : undefined });
       return res.json({ ok: true, id: e.id });
     }
+    if (a === 'feedback_read') { const id = int(body.id, 1, 1e15); await sql`UPDATE feedback SET read=${body.read !== false} WHERE id=${id}`; return res.json({ ok: true }); }
+    if (a === 'feedback_delete') { const id = int(body.id, 1, 1e15); await sql`DELETE FROM feedback WHERE id=${id}`; await log(sql, 'mensagem apagada', String(id), {}); return res.json({ ok: true }); }
     if (a === 'event_end') { const id = int(body.id, 1, 1e12); await sql`UPDATE game_events SET ends_at=now() WHERE id=${id} AND (ends_at IS NULL OR ends_at > now())`; await log(sql, 'evento encerrado', String(id), {}); return res.json({ ok: true }); }
     if (a === 'gift_all') {
       const note = clean(body.note, 120) || null, coins = int(body.coins ?? 0, 0, 1000) || 0, item = body.item ? String(body.item) : '';

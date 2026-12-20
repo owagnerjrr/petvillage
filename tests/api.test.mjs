@@ -236,6 +236,25 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
   r = await callA(T, 'GET', null, { view: 'log' }); ok(r.body.log.length >= 8, 'registro de ações');
   r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: true }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 403, 'conta suspensa não entra');
   r = await callA(T, 'POST', { action: 'ban', playerId: b.id, banned: false }); r = await call(session, null, 'POST', { credential: 'B' }); ok(r.code === 201, 'conta reativada entra');
+  // Chapéu de festa: só vende no fim de ano (26/12 a 6/1, horário de Brasília)
+  { const { inSeason, CATALOG: CC } = await import(new URL('../api/_catalog.js', import.meta.url));
+    ok(!inSeason(CC.festa, new Date('2026-12-20T15:00:00Z')) && inSeason(CC.festa, new Date('2026-12-31T23:00:00Z')) && inSeason(CC.festa, new Date('2027-01-06T12:00:00Z')) && !inSeason(CC.festa, new Date('2027-01-07T12:00:00Z')) && inSeason(CC.laco), 'época do chapéu de festa');
+    r = await call(shop, 'B', 'POST', { action: 'buy', item: 'festa' }); ok(inSeason(CC.festa) ? r.code !== 400 || /moedas/i.test(r.body.error) : r.code === 400, 'chapéu de festa fora de época não vende'); }
+  // Sugestões e erros enviados pelo jogo
+  const logH = await load('log.js');
+  r = await call(logH, null, 'POST', { kind: 'feedback', category: 'erro', message: 'sem login' }); ok(r.code === 401, 'mensagem exige login');
+  r = await call(logH, 'B', 'POST', { kind: 'feedback', category: 'erro', message: 'oi' }); ok(r.code === 400, 'mensagem curta recusada');
+  r = await call(logH, 'B', 'POST', { kind: 'feedback', category: 'erro', message: 'O morcego sumiu   quando dei água', v: 't1' }); ok(r.code === 201, 'jogador envia erro');
+  r = await call(logH, 'B', 'POST', { kind: 'feedback', category: 'hack', message: '<script>x</script> ideia' }); ok(r.code === 201, 'categoria desconhecida vira outro');
+  for (let i = 0; i < 3; i++) await call(logH, 'B', 'POST', { kind: 'feedback', category: 'ideia', message: 'ideia ' + i });
+  r = await call(logH, 'B', 'POST', { kind: 'feedback', category: 'ideia', message: 'mais uma' }); ok(r.code === 429, 'limite de mensagens por hora');
+  r = await call(logH, null, 'POST', { msg: 'erro técnico' }); ok(r.code === 204, 'relatório de erro continua funcionando');
+  r = await callA(T, 'GET', null, { view: 'overview' }); ok(r.body.unread === 5, 'visão geral conta mensagens novas');
+  r = await callA(T, 'GET', null, { view: 'feedback' }); const fb = r.body.feedback;
+  ok(fb.length === 5 && fb.some(f => f.message === 'O morcego sumiu quando dei água' && f.category === 'erro' && f.nickname !== undefined && f.pet_name) && fb.some(f => f.category === 'outro'), 'painel lista mensagens');
+  ok(!JSON.stringify(fb).includes('@') && !JSON.stringify(fb).includes('google_subject'), 'mensagens sem e-mail nem identificador');
+  r = await callA(T, 'POST', { action: 'feedback_read', id: fb[0].id }); r = await callA(T, 'GET', null, { view: 'overview' }); ok(r.body.unread === 4, 'marca como lida');
+  r = await callA(T, 'POST', { action: 'feedback_delete', id: fb[1].id }); r = await callA(T, 'GET', null, { view: 'feedback' }); ok(r.body.feedback.length === 4, 'apaga mensagem');
   r = await callA(T, 'POST', { action: 'logout' }); r = await callA(T, 'GET', null, { view: 'overview' }); ok(r.code === 401, 'sair encerra a sessão do painel');
 }
 console.log(fails ? `api: ${fails} falhas` : 'api: ok'); process.exit(fails ? 1 : 0);
