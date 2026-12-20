@@ -450,6 +450,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
   const K = kit(c);
+  w = Math.max(w, 30);   // cabeças pequenas (morcego, calopsita, hamster) também mostram bem o acessório
   c.save();
   if (acc === 'chapeu') {
     c.translate(cx + w * .12, top + 3); c.rotate(-.12);
@@ -462,10 +463,10 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     K.poly([[-w * .5, 0], [w * .45, 0], [w * .2, -12], [w * .62, -18], [w * .58, -14], [w * .05, -16]], '#d23b3b');
     K.rect(-w * .55, -3, w * 1.05, 6, '#fbf7f0'); K.oval(w * .64, -17, 4, 4, '#fbf7f0', INK);
   } else if (acc === 'coroa') {
-    c.translate(cx, top + 2);
-    K.poly([[-w * .42, 0], [w * .42, 0], [w * .42, -11], [w * .22, -5], [0, -14], [-w * .22, -5], [-w * .42, -11]], '#f2c14e');
-    K.rect(-w * .38, -3, w * .76, 2, '#d9a521');
-    if (!back) { K.oval(0, -6, 2.2, 2.2, '#e05a6a'); K.oval(-w * .24, -3, 1.6, 1.6, '#5aa7e0'); K.oval(w * .24, -3, 1.6, 1.6, '#5aa7e0'); }
+    c.translate(cx, top + 1);
+    K.poly([[-w * .46, 0], [w * .46, 0], [w * .48, -15], [w * .24, -7], [0, -19], [-w * .24, -7], [-w * .48, -15]], '#f6c945', INK);
+    K.rect(-w * .42, -4, w * .84, 3, '#d9a521');
+    if (!back) { K.oval(0, -8, 3, 3, '#e05a6a', INK); K.oval(-w * .27, -4, 2, 2, '#5aa7e0'); K.oval(w * .27, -4, 2, 2, '#5aa7e0'); }
   } else if (acc === 'laco') {
     c.translate(cx + w * .55, top + 6); c.rotate(.25);
     K.poly([[0, 0], [-9, -6], [-9, 6]], '#f07aa3'); K.poly([[0, 0], [9, -6], [9, 6]], '#f07aa3');
@@ -483,12 +484,12 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     K.rect(-1.5, -14, 3, 2, '#2f63a3');
   } else if (acc === 'flor') {                     // flor presa na orelha
     c.translate(cx - w * .5, top + 5);
-    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - .3; K.oval(Math.cos(a) * 4.2, Math.sin(a) * 4.2, 3.3, 3.3, '#f7a8c4', INK); }
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - .3; K.oval(Math.cos(a) * 5, Math.sin(a) * 5, 4, 4, '#f7a8c4', INK); }
     K.oval(0, 0, 2.6, 2.6, '#f6d34a', INK); K.poly([[2, 4], [7, 9], [5, 10], [1, 5]], '#5f9e4a');
   } else if (acc === 'gravata') {                  // gravatinha borboleta no pescoço
     c.translate(cx, bottom - 1);
-    if (!back) { K.poly([[0, 0], [-8, -5], [-8, 5]], '#3a3550', INK); K.poly([[0, 0], [8, -5], [8, 5]], '#3a3550', INK); K.oval(0, 0, 2.2, 2.4, '#5a5478', INK); }
-    else K.rect(-w * .6, -2, w * 1.2, 3, '#3a3550');
+    if (!back) { K.poly([[0, 0], [-11, -7], [-11, 7]], '#d9455f', INK); K.poly([[0, 0], [11, -7], [11, 7]], '#d9455f', INK); K.rect(-9, -1, 3, 2, '#f7a1b2'); K.rect(6, -1, 3, 2, '#f7a1b2'); K.oval(0, 0, 3, 3.2, '#f2c14e', INK); }
+    else K.rect(-w * .6, -2, w * 1.2, 3, '#d9455f');
   } else if (acc === 'bandana') {                  // bandana triangular no pescoço
     c.translate(cx, bottom - 3);
     K.poly([[-w * .8, -2], [w * .8, -2], [w * .75, 3], [-w * .75, 3]], '#d94f4f');
