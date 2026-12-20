@@ -4,7 +4,7 @@
 // Toda ação feita no painel fica registrada em admin_log.
 import { neon } from '@neondatabase/serverless';
 import { createHash, randomBytes } from 'node:crypto';
-import { verifyGoogle, bearer } from './_auth.js';
+import { verifyGoogle, bearer, ensureSessions } from './_auth.js';
 import { CATALOG, TEMPLATES, loadCatalog, ensureShopItems, invalidateCatalog } from './_catalog.js';
 import { deleteAccount } from './_delete.js';
 import { migrate as pushMigrate, sendAll } from './_push.js';
@@ -24,6 +24,7 @@ async function migrate(sql) {
   await sql`CREATE TABLE IF NOT EXISTS game_events (id bigserial PRIMARY KEY, kind text NOT NULL, title text, message text, data jsonb NOT NULL DEFAULT '{}', starts_at timestamptz NOT NULL DEFAULT now(), ends_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`;
   await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS banned boolean NOT NULL DEFAULT false`;
   await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen timestamptz`;
+  await ensureSessions(sql);
   for (const q of [
     sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`,
     sql`CREATE TABLE IF NOT EXISTS gifts (id bigserial PRIMARY KEY,sender uuid REFERENCES players(id),recipient uuid NOT NULL REFERENCES players(id),item text NOT NULL,seen boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now())`,
@@ -86,19 +87,19 @@ export default async function handler(req, res) {
       }
       if (view === 'players') {
         const q = clean(String(req.query?.q || ''), 40), filter = String(req.query?.filter || ''), page = int(req.query?.page || 0, 0, 1000) || 0, like = '%' + q.replace(/[%_\\]/g, m => '\\' + m) + '%';
-        const rows = await sql`SELECT a.id, a.nickname, a.display_name, a.created_at, a.last_seen, a.banned, a.last_seen > now() - interval '2 minutes' AS online,
+        const rows = await sql`SELECT a.id, a.nickname, a.display_name, a.created_at, GREATEST(a.last_seen, (SELECT max(s.last_seen) FROM sessions s WHERE s.google_subject=a.google_subject)) AS last_seen, a.banned, a.last_seen > now() - interval '2 minutes' AS online,
             t.id AS pet_id, t.name AS pet_name, t.species, t.color, t.born_at, t.coins, (t.sick_since IS NOT NULL OR t.cold_since IS NOT NULL) AS sick, t.died_at,
             (SELECT count(*) FROM friendships f WHERE f.status='accepted' AND (f.requester=a.id OR f.recipient=a.id))::int AS friends,
             (SELECT count(*) FROM album x WHERE x.owner_id=a.id)::int AS album
           FROM players a LEFT JOIN LATERAL (SELECT * FROM pets WHERE owner_id=a.id ORDER BY died_at NULLS FIRST, born_at DESC LIMIT 1) t ON true
           WHERE (${q} = '' OR a.nickname ILIKE ${like} OR a.display_name ILIKE ${like} OR t.name ILIKE ${like})
             AND (${filter} = '' OR (${filter} = 'online' AND a.last_seen > now() - interval '2 minutes') OR (${filter} = 'sick' AND (t.sick_since IS NOT NULL OR t.cold_since IS NOT NULL)) OR (${filter} = 'banned' AND a.banned) OR (${filter} = 'new' AND a.created_at > now() - interval '7 days'))
-          ORDER BY a.last_seen DESC NULLS LAST, a.created_at DESC LIMIT 50 OFFSET ${page * 50}`;
+          ORDER BY 5 DESC NULLS LAST, a.created_at DESC LIMIT 50 OFFSET ${page * 50}`;
         return res.json({ players: rows });
       }
       if (view === 'player') {
         const id = req.query?.id; if (!uuid(id)) return res.status(400).json({ error: 'Jogador inválido' });
-        const [p] = await sql`SELECT a.id, a.nickname, a.display_name, a.created_at, a.last_seen, a.banned, a.short_code FROM players a WHERE a.id=${id}`;
+        const [p] = await sql`SELECT a.id, a.nickname, a.display_name, a.created_at, GREATEST(a.last_seen, (SELECT max(s.last_seen) FROM sessions s WHERE s.google_subject=a.google_subject)) AS last_seen, a.banned, a.short_code FROM players a WHERE a.id=${id}`;
         if (!p) return res.status(404).json({ error: 'Jogador não encontrado' });
         const [pet] = await sql`SELECT * FROM pets WHERE owner_id=${id} ORDER BY died_at NULLS FIRST, born_at DESC LIMIT 1`;
         const [inventory, achievements, tricks, album, friends, care, gifts, streak] = await Promise.all([

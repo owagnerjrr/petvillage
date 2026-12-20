@@ -38,6 +38,7 @@ if(species==='bird'||species==='bat'){
  const bat=species==='bat',flying=jump>3&&!hang&&pose==='jump',glide=!bat&&flying&&(t%1700)>1050,flap=flying?(glide?-.25:Math.sin(t/(bat?70:55))):0,stepP=distance/4.2,bob=!flying&&walk?Math.sin(stepP):0,w=[29,46,65][age]||65,wing=bat?shade(fur,-.35):shade(fur,-.22);
  if(hang){c.translate(0,44);c.scale(1,-1);c.translate(0,-44)}
  if(!flying&&!hang&&walk){c.translate(0,-Math.abs(Math.sin(stepP))*3.5);c.rotate(bob*.05)}
+ const eating=crouch&&!flying&&!hang,peck=eating?Math.abs(Math.sin(t/(bat?260:150))):0;if(eating){c.save();c.translate(0,34);c.rotate(.3+peck*.06);c.translate(0,-34)}
  if(bat){
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.rotate(flap*.6);poly([[2,0],[w*.6,-28],[w,-15],[w*.85,17],[w*.65,8],[w*.42,24],[2,15]],wing);for(const k of [.42,.65,.85])rect(w*k-1,-10,2,22,shade(wing,-.2));c.restore()}
  }else{
@@ -51,13 +52,14 @@ if(species==='bird'||species==='bat'){
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
  }
  if(blanket&&!flying)quilt(c,[[-27,4],[27,4],[18,34],[-18,34]],true);
- c.save();c.translate(hang?0:8+(bat?0:Math.max(-1,bob)*3.5),-13+(bat?0:Math.abs(bob)*1.2));let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
+ c.save();c.translate(hang?0:8+(bat?0:Math.max(-1,bob)*3.5)+(eating?8:0),-13+(bat?0:Math.abs(bob)*1.2)+(eating?8+peck*8:0));let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
  if(bat){poly([[-23,-7],[-28,-39],[-9,-24],[9,-24],[28,-39],[23,-7]],fur);poly([[-23,-31],[-13,-23],[-21,-15]],light,null);poly([[23,-31],[13,-23],[21,-15]],light,null)}
  else{const up=happy||air||flying||walk||mood==='happy'?1:nap||mood==='sad'||sick?0:.55;c.save();c.translate(2,-16);c.rotate(-(1-up)*.95);poly([[-9,0],[-2,-28],[7,-17],[13,-1]],light);poly([[-2,-28],[3,-34],[6,-20]],light);c.restore()}
  poly([[-23,-15],[-12,-25],[13,-25],[24,-12],[25,10],[12,20],[-14,20],[-25,8]],bat?fur:light);
  eye(-16,-10,closed,mood==='happy'&&!bat?light:null);eye(5,-10,closed,mood==='happy'&&!bat?light:null);
  if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53');poly([[-5,3],[7,3],[1,12]],'#bd9862')}
  ACC(c,acc,0,-24,19,24);c.restore();
+ if(eating)c.restore();
  if(hang){rect(-9,40,4,7,ink);rect(5,40,4,7,ink)}
  else if(!flying){const legC=bat?ink:'#d29b86';for(const [lx,ph] of [[-8,0],[8,Math.PI]]){const sv=walk?Math.sin(stepP+ph):0,up=Math.max(0,sv)*5,fx=lx+(walk?Math.cos(stepP+ph)*4:0);c.lineCap='round';c.strokeStyle=bat?ink:'#8a5f52';c.lineWidth=4;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();c.strokeStyle=legC;c.lineWidth=2.2;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();if(!bat){rect(fx-4,42-up,8,2,'#8a5f52');rect(fx+2,41-up,3,2,'#8a5f52')}}}
  else{c.strokeStyle=bat?ink:'#8a5f52';c.lineWidth=3;for(const lx of [-5,5]){c.beginPath();c.moveTo(lx,34);c.lineTo(lx-3,42);c.stroke()}}
@@ -302,7 +304,8 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   K.oval(0, 14, 22, 26, fur, INK);
   if (!bat) { c.save(); c.translate(0, 30); c.rotate(-bob * .2); K.poly([[-6, 0], [6, 0], [4, 28], [0, 32], [-4, 28]], stripe); c.restore(); for (const s of [-1, 1]) { K.poly([[s * 4, -4], [s * 22, 4], [s * 20, 34], [s * 8, 30]], stripe); K.rect(s > 0 ? 12 : -18, 10, 6, 4, '#f7f3e6'); } }
   if (blanket) quilt(c, [[-27, 4], [27, 4], [18, 34], [-18, 34]], true);
-  c.save(); c.translate(bob * 1.5, -13 + Math.abs(bob) * 2.2); c.rotate(bob * .05); const hs = age === 0 ? 1.15 : age === 1 ? 1.06 : 1; c.scale(hs, hs);
+  const peck = pose === 'crouch' ? 6 + Math.abs(Math.sin(t / (bat ? 260 : 150))) * 6 : 0;
+  c.save(); c.translate(bob * 1.5, -13 + Math.abs(bob) * 2.2 + peck); c.rotate(bob * .05); const hs = age === 0 ? 1.15 : age === 1 ? 1.06 : 1; c.scale(hs, hs);
   if (bat) { K.poly([[-23, -7], [-28, -39], [-9, -24], [9, -24], [28, -39], [23, -7]], fur); }
   else K.poly([[-7, -16], [0, -44], [9, -33], [15, -17]], light);
   K.poly([[-23, -15], [-12, -25], [13, -25], [24, -12], [25, 10], [12, 20], [-14, 20], [-25, 8]], bat ? fur : light);
