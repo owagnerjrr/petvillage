@@ -221,7 +221,7 @@ export function update(m, t, dt, ctx) {
       const cyc = 560, u = (e % cyc) / cyc, air = u < .7;
       if (air) { const v = u / .7; jump = Math.sin(Math.PI * v) * (ctx.kind === 'rabbit' ? 16 : 10); pose = 'jump'; if (move(m, dt, .085, ctx) && v > .9) { next(m, t, ctx); break; } }
       else { pose = 'crouch'; m.vx *= .5; m.vy *= .5; }
-      if (!m.path.length && !air) next(m, t, ctx);
+      if ((!m.path.length || e > 12000) && !air) next(m, t, ctx);   // segurança: nunca fica pulando no mesmo lugar para sempre
       break;
     }
     case 'fly': {

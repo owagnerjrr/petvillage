@@ -120,7 +120,7 @@ addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true;if(Date.now()-weather.at>5*60000)refreshWeather();checkUpdate();welcomeBack(away)}});
 // Atualização automática: quando sai uma versão nova do jogo, ele se recarrega sozinho ao voltar para o app
 // (não precisa mais fechar o app por completo).
-let codeTag=null;async function checkUpdate(){try{const tags=await Promise.all(['/','/main.js','/brain.js','/sprites.js','/scene.js','/critters.js','/social.js','/nav.js','/audio.js'].map(u=>fetch(u,{method:'HEAD',cache:'no-store'}).then(r=>r.ok?(r.headers.get('etag')||r.headers.get('last-modified')||''):''))),tag=tags.join('|');if(!tags[1])return;if(codeTag&&tag!==codeTag&&!document.querySelector('.nickbox')&&$('items').hidden){toast('✨ Nova versão do jogo, atualizando…',3000);setTimeout(()=>location.reload(),900);return}codeTag=tag}catch{}}
+let codeTag=null;async function checkUpdate(){try{const tags=await Promise.all(['/','/main.js','/brain.js','/sprites.js','/scene.js','/critters.js','/social.js','/nav.js','/audio.js'].map(u=>fetch(u,{method:'HEAD',cache:'no-store'}).then(r=>r.ok?(r.headers.get('etag')||r.headers.get('last-modified')||''):''))),tag=tags.join('|');if(tags.some(x=>!x))return;/* alguma falha de rede: não decide nada agora */if(codeTag&&tag!==codeTag&&!document.querySelector('.nickbox')&&$('items').hidden){toast('✨ Nova versão do jogo, atualizando…',3000);setTimeout(()=>location.reload(),900);return}codeTag=tag}catch{}}
 checkUpdate();setInterval(()=>{if(!document.hidden)checkUpdate()},20*60000);
 addEventListener('pagehide',()=>{if(p){p.lastSeen=Date.now();save()}});
 function nightTick(m,t,ctx){
@@ -339,7 +339,7 @@ async function discover(entry,cr){if(!entry||!p||p.died)return;p.album??=[];if(p
  const [name]=Wild.ALBUM_INFO[entry]||[entry];if(cr)sparks.push({x:cr.x,y:cr.y-cr.z*N.depthAt(sceneName(),cr.y)-14,t0:performance.now(),k:'star'});Sound.sfx.coin();
  let bonus=0;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'discover',id:entry});p.coins=r.coins;bonus=r.reward}else{bonus=5+(p.album.length>=Object.keys(Wild.ALBUM_INFO).length?50:0);p.coins+=bonus}}catch{}
  save();toast('📖 Nova descoberta no álbum: '+name+(bonus?'! +'+bonus+' 🪙':'!'),4000);if(p.album.length>=Object.keys(Wild.ALBUM_INFO).length)setTimeout(()=>toast('🏅 Álbum completo! Você encontrou todos os bichos do jardim',5000),4200);if(!$('items').hidden&&shopTab==='ach')openItems()}
-function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}
+function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}if(a<0)continue;
  c.save();c.globalAlpha=Math.min(1,(life-a)/400);
  if(f.k==='heart'){const y=f.y-a*.02,x=f.x+Math.sin(a/200)*3;c.fillStyle='#e8657a';for(const [r,row] of ['.##.##.','#######','#######','.#####.','..###..','...#...'].entries())for(let k=0;k<7;k++)if(row[k]==='#')c.fillRect(Math.round(x-5+k*1.5),Math.round(y+r*1.5),1.5,1.5)}
  else if(f.k==='dust'){oval(f.x,f.y-a*.01,3+a/120,1.6+a/250,'rgba(233,226,207,.8)')}
