@@ -77,13 +77,15 @@ function next(m, t, ctx) {
 
 const PERCH = { garden: { x: 84, y: 306, h: 48 }, house: { x: 70, y: 300, h: 85 } };   // morcego: embaixo do galho
 // Poleiros da calopsita: galho da árvore, telhado e entrada da casinha (dentro de casa).
+// Comedouro (quando comprado): a calopsita pousa no telhadinho e o morcego se pendura embaixo da bandeja.
+const FEEDER_ROOF = { x: 24, y: 374, h: 77 }, FEEDER_HANG = { x: 24, y: 374, h: 48 };
 const BIRD = { garden: { branch: { x: 94, y: 306, h: 57 } }, house: { roof: { x: 22, y: 300, h: 116 }, hole: { x: 22, y: 300, h: 74 }, branch: { x: 100, y: 300, h: 93 } } };
 
 export function start(m, beh, t, ctx = {}) {
   if (beh === 'nap' && ctx.kind === 'bat') beh = 'roost';
   if (beh === 'nap' && ctx.kind === 'bird' && ctx.age > 0) { beh = 'roost'; m.perch = m.scene === 'house' ? { ...BIRD.house.hole, nest: true } : { ...BIRD.garden.branch, pose: 'nap' }; }
-  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...(Math.random() < .5 ? BIRD.house.roof : BIRD.house.branch), pose: 'sit' } : { ...BIRD.garden.branch, pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
-  if (beh === 'roost' && ctx.kind === 'bat') m.perch = null;
+  if (beh === 'perch') { beh = 'roost'; m.perch = m.scene === 'house' ? { ...(Math.random() < .5 ? BIRD.house.roof : BIRD.house.branch), pose: 'sit' } : { ...(ctx.feeder && Math.random() < .5 ? FEEDER_ROOF : BIRD.garden.branch), pose: 'sit' }; m.perchMs = rnd(6000, 12000); }
+  if (beh === 'roost' && ctx.kind === 'bat') m.perch = m.scene === 'garden' && ctx.feeder && Math.random() < .4 ? { ...FEEDER_HANG, pose: 'hang' } : null;
   if ((m.beh === 'nap' || m.beh === 'roost') && beh !== 'nap' && beh !== 'roost') m.wokeAt = t;
   if (m.beh === 'wheel' && beh !== 'wheel' && m.stage > 0) { const W = N.SCENES.house.wheel.stand; m.fx = W.x; m.fy = W.y; }
   if ((m.beh === 'fly' || m.beh === 'roost') && !['fly', 'roost'].includes(beh) && N.blockedAt(m.scene, m.fx, m.fy)) { const q = N.nearestFree(m.scene, m.fx, m.fy); m.fx = q.x; m.fy = q.y; }   // voo interrompido sobre um obstáculo
@@ -190,7 +192,7 @@ export function wakeUp(m, t) {
   if (m.beh === 'nap' && m.stage <= 3) { if (m.stage < 2) { m.sleepMs = 0; return; } m.stage = 4; m.start = t; m.facing = 'side'; }
   else if (m.beh === 'roost') m.sleepMs = Math.min(m.sleepMs, t - m.start);
 }
-export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1 && (!m.perch || m.perch.pose === 'nap' || m.perch.nest));
+export const isAsleep = m => (m.beh === 'nap' && m.stage === 3) || (m.beh === 'roost' && m.stage === 1 && (!m.perch || m.perch.pose === 'nap' || m.perch.pose === 'hang' || m.perch.nest));
 
 // ---------- atualização por quadro ----------
 // Retorna o que desenhar: pose, salto, objetos extras (bola, inseto, tigela).

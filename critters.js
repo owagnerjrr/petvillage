@@ -70,7 +70,7 @@ export function spawn(type, t, env = {}) {
   if (type === 'butterfly') Object.assign(c, { color: pick(['#f6d34a', '#ffffff', '#7fb5f0', '#f39a3c', '#e79ad2']), z: rnd(25, 60), goal: { x: ground.x, y: ground.y, z: rnd(15, 55) }, life: rnd(40000, 80000), state: 'fly' });
   if (type === 'moth') Object.assign(c, env.lantern && Math.random() < .4 ? { color: '#bfe6a6', variant: 'lua' } : { color: '#e9dcc2' }, { z: rnd(30, 70), goal: { x: ground.x, y: ground.y, z: rnd(25, 65) }, life: rnd(30000, 60000), state: 'fly' });
   if (type === 'bird') { const b = env.feeder && Math.random() < .3 ? BIRDS[3] : pick(BIRDS.slice(0, 3)), perch = env.feeder && Math.random() < .5;
-    Object.assign(c, { z: 130, land: perch ? { x: FEEDER.x + rnd(-6, 6), y: FEEDER.y, z: FEEDER.h } : ground, perched: perch, life: rnd(18000, 40000), color: [b[0], b[1]], variant: b[2] }); }
+    Object.assign(c, { z: 130, land: perch ? { x: FEEDER.x + rnd(-6, 6), y: FEEDER.y, z: (FEEDER.y - 321) / N.depthAt('garden', FEEDER.y) } : ground, perched: perch, life: rnd(18000, 40000), color: [b[0], b[1]], variant: b[2] }); }
   if (type === 'libelula') { const g = N.randomFree('garden'); Object.assign(c, { z: 40, life: rnd(25000, 50000), state: 'fly', goal: { x: POND.x + rnd(-20, 10), y: POND.y, z: 18 }, hover: 0 }); }
   if (type === 'ants') { const y = rnd(b.y0 + (b.y1 - b.y0) * .45, b.y1 - 10), y2 = Math.min(b.y1 - 6, Math.max(b.y0 + 20, y + rnd(-30, 30))); Object.assign(c, { x: side < 0 ? -10 : 330, y, x2: side < 0 ? 330 : -10, y2, z: 0, n: Math.round(rnd(7, 12)), prog: 0, speed: .011, state: 'walk' }); }
   if (type === 'mosquito') Object.assign(c, { z: 45, life: rnd(9000, 14000), state: 'buzz' });
@@ -160,7 +160,7 @@ function step(c, t, dt, env, pets, sound, stillWanted) {
     else if (c.state === 'ground') {
       const p = near(c, pets, 78);
       if ((p && fast(p)) || near(c, pets, 46) || c.spooked > t) { c.state = 'out'; c.goal = { x: c.x + (Math.random() < .5 ? -1 : 1) * 200, y: c.y - 40, z: 160 }; sound?.('tweet'); }
-      else if (c.perched) { c.z = FEEDER.h; if (t > c.hopAt) { c.dir = -c.dir; c.hopAt = t + rnd(1200, 3000); } }
+      else if (c.perched) { c.z = c.land.z; if (t > c.hopAt) { c.dir = -c.dir; c.hopAt = t + rnd(1200, 3000); } }
       else if (t > c.hopAt) { const g = N.nearestFree('garden', c.x + rnd(-14, 14), c.y + rnd(-5, 5)); c.hop = { from: { x: c.x, y: c.y }, to: g, t0: t }; c.hopAt = t + rnd(900, 2400); if (g.x !== c.x) c.dir = Math.sign(g.x - c.x); }
       if (c.hop) { const u = Math.min(1, (t - c.hop.t0) / 260); c.x = c.hop.from.x + (c.hop.to.x - c.hop.from.x) * u; c.y = c.hop.from.y + (c.hop.to.y - c.hop.from.y) * u; c.z = Math.sin(Math.PI * u) * 4; if (u >= 1) c.hop = null; }
       c.peck = !c.hop && Math.sin(c.phase * (c.perched ? 9 : 6)) > .6;
