@@ -9,6 +9,7 @@ export const ACHIEVEMENTS={
 };
 const DAILY=[5,7,9,11,13,15,30];
 const MG_SECONDS=30,MG_MAX=90,MG_DAILY=3;
+const WALK={parque:['folha','flor','pinha','pena','trevo'],praia:['concha','estrela','pedra','caracol','perola']};
 // Cada minijogo: tempo mínimo de partida, pontuação máxima possível e moedas por ponto (até 12 por partida).
 const GAMES={chuva:{secs:MG_SECONDS-3,max:MG_MAX,per:1/3},esconde:{secs:12,max:15,per:.8}};
 // Missões: o progresso vem só do que o servidor registrou (cuidados e presentes), então não dá para trapacear.
@@ -58,7 +59,7 @@ export default async function handler(req,res){
   // Primeiros passos (uma vez só na vida da conta): ensinam o básico do jogo.
   let fs={};try{[fs]=await sql`SELECT EXISTS(SELECT 1 FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND p.owner_id=${me.id} AND ce.action='food') AS comer,
    EXISTS(SELECT 1 FROM care_events ce WHERE ce.actor_id=${me.id} AND ce.action='love') AS carinho,
-   EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item<>'gorro') AS loja,EXISTS(SELECT 1 FROM album WHERE owner_id=${me.id}) AS album,
+   EXISTS(SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item<>'gorro') AS loja,EXISTS(SELECT 1 FROM album WHERE owner_id=${me.id} AND entry NOT LIKE 'col\_%') AS album,
    EXISTS(SELECT 1 FROM tricks WHERE owner_id=${me.id} AND level>=1) AS truque`;}catch{fs={}}
   fs.amigo=social;
   const FIRSTP='2000-01-01',fsDone=k=>claims.has(k+'@'+FIRSTP);
@@ -121,11 +122,11 @@ export default async function handler(req,res){
  if(action==='discover'){
   // Cada bicho novo no álbum rende 5 moedas; completar o álbum rende 50. Limite diário evita abuso.
   if(typeof id!=='string'||!ALBUM.includes(id))return res.status(400).json({error:'Descoberta inválida'});
-  const today=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id} AND (first_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`)[0].n;
+  const today=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id} AND entry NOT LIKE 'col\_%' AND (first_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`)[0].n;
   if(today>=8)return res.status(429).json({error:'Muitas descobertas hoje. Amanhã tem mais!',...await state()});
   const rows=await sql`INSERT INTO album(owner_id,entry) VALUES(${me.id},${id}) ON CONFLICT DO NOTHING RETURNING entry`;
   let reward=0;
-  if(rows.length){reward=5;const n=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id}`)[0].n;
+  if(rows.length){reward=5;const n=(await sql`SELECT count(*)::int AS n FROM album WHERE owner_id=${me.id} AND entry NOT LIKE 'col\_%'`)[0].n;
    if(n>=ALBUM.length&&(await sql`INSERT INTO achievements(owner_id,id) VALUES(${me.id},'album_completo') ON CONFLICT DO NOTHING RETURNING id`).length)reward+=50;
    await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id}`}
   return res.json(await state({reward,isNew:!!rows.length}));
@@ -159,7 +160,7 @@ export default async function handler(req,res){
   const safe=async f=>{try{return await f()}catch{return []}};
   const [pet]=await sql`SELECT name,born_at FROM pets WHERE id=${me.pet_id}`;
   const ach=await safe(()=>sql`SELECT id,unlocked_at AS at FROM achievements WHERE owner_id=${me.id} AND id NOT LIKE 'socorro_%' AND id NOT LIKE 'natal_%' AND unlocked_at>=${pet.born_at}`);
-  const album=await safe(()=>sql`SELECT entry AS id,first_at AS at FROM album WHERE owner_id=${me.id} AND first_at>=${pet.born_at}`);
+  const album=await safe(()=>sql`SELECT entry AS id,first_at AS at FROM album WHERE owner_id=${me.id} AND first_at>=${pet.born_at}`);   // col_* = coleção dos passeios
   const tricks=await safe(()=>sql`SELECT id,last_at AS at FROM tricks WHERE owner_id=${me.id} AND level>=5 AND last_at IS NOT NULL`);
   const friends=await safe(()=>sql`SELECT coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1)) AS nick,f.created_at AS at FROM friendships f JOIN players a ON a.id=CASE WHEN f.requester=${me.id} THEN f.recipient ELSE f.requester END WHERE f.status='accepted' AND ${me.id} IN (f.requester,f.recipient) ORDER BY f.created_at LIMIT 10`);
   const gifts=await safe(()=>sql`SELECT g.item,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Equipe Pet Village') AS nick,g.created_at AS at FROM gifts g LEFT JOIN players a ON a.id=g.sender WHERE g.recipient=${me.id} AND g.created_at>=${pet.born_at} ORDER BY g.created_at LIMIT 10`);
@@ -168,6 +169,27 @@ export default async function handler(req,res){
    ...tricks.map(r=>({k:'trick',id:r.id,at:r.at})),...friends.map(r=>({k:'friend',nick:r.nick,at:r.at})),...gifts.map(r=>({k:'gift',item:r.item,nick:r.nick,at:r.at})),...(mg[0]?.at?[{k:'mg',best:mg[0].best,at:mg[0].at}]:[])];
   ev.sort((a,b)=>new Date(b.at)-new Date(a.at));
   return res.json({diary:ev.slice(0,120)});
+ }
+ // Passeio (parque ou praia): coisinhas coletadas vão para a coleção (álbum, prefixo col_). Moedas: 1 passeio a cada 3 horas.
+ if(action==='walk_start'){
+  await sql`CREATE TABLE IF NOT EXISTS walks (id bigserial PRIMARY KEY,owner_id uuid NOT NULL REFERENCES players(id),place text NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,reward integer NOT NULL DEFAULT 0)`;
+  const place=WALK[b.place]?b.place:'parque';
+  await sql`DELETE FROM walks WHERE owner_id=${me.id} AND finished_at IS NULL AND started_at<now()-interval '10 minutes'`;
+  const [row]=await sql`INSERT INTO walks(owner_id,place) VALUES(${me.id},${place}) RETURNING id`;return res.json({walkId:String(row.id)});
+ }
+ if(action==='walk_finish'){
+  const id=Number(b.walkId),found=Array.isArray(b.found)?b.found:[];
+  if(!Number.isSafeInteger(id))return res.status(400).json({error:'Passeio inválido'});
+  const [w]=await sql`SELECT id,place,extract(epoch FROM now()-started_at)::float AS secs FROM walks WHERE id=${id} AND owner_id=${me.id} AND finished_at IS NULL`;
+  if(!w)return res.status(409).json({error:'Passeio já encerrado'});
+  if(w.secs<50||found.length>24||found.some(f=>!WALK[w.place].includes(f))){await sql`UPDATE walks SET finished_at=now() WHERE id=${id}`;return res.status(400).json({error:'Passeio inválido'})}
+  await sql`CREATE TABLE IF NOT EXISTS album (owner_id uuid NOT NULL REFERENCES players(id),entry text NOT NULL,first_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,entry))`;
+  const fresh=[];for(const f of [...new Set(found)])if((await sql`INSERT INTO album(owner_id,entry) VALUES(${me.id},${'col_'+f}) ON CONFLICT DO NOTHING RETURNING entry`).length)fresh.push(f);
+  const [{recent}]=await sql`SELECT count(*)::int AS recent FROM walks WHERE owner_id=${me.id} AND reward>0 AND finished_at>now()-interval '3 hours'`;
+  const reward=recent?0:Math.min(15,5+2*fresh.length+Math.min(3,found.length));
+  await sql`UPDATE walks SET finished_at=now(),reward=${reward} WHERE id=${id}`;
+  const [{coins}]=reward?await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id} RETURNING coins`:await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
+  return res.json({reward,coins,fresh});
  }
  // Recordes da Chuva de petiscos entre amigos (você + amigos aceitos com bichinho vivo).
  if(action==='mg_rank'){

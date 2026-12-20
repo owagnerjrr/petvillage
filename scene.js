@@ -147,14 +147,22 @@ function clouds(c, ts, cls, t) {
 }
 
 // ---------- Casa ----------
-function roomLayer(c, ts) {
+// Papéis de parede e pisos da loja (o padrão é a parede creme listrada e o assoalho de madeira).
+export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens' };
+export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde' };
+function roomLayer(c, ts, wall, floor) {
   const { rect, oval } = tools(c), d = ts.dark * .35, col = (a) => mix(a, '#3a3550', d);
-  rect(0, 0, 320, 568, col('#f3dfba'));
-  for (let y = 0; y < 270; y += 24) rect(0, y, 320, 2, col('#e7cba4'));
-  rect(0, 264, 320, 304, col('#b78356'));
-  for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); }
-  rect(0, 252, 320, 12, col('#82583e'));
-  // o tapete grande e o gaveteiro agora são móveis (props): o jogador pode mudar de lugar
+  // parede
+  if (wall === 'parede_listras') { rect(0, 0, 320, 264, col('#f6e6ee')); for (let x = 0; x < 320; x += 32) rect(x, 0, 14, 264, col('#e3f0f6')); for (let x = 14; x < 320; x += 32) rect(x, 0, 2, 264, col('#ffffff')); }
+  else if (wall === 'parede_flores') { rect(0, 0, 320, 264, col('#eef5df')); for (let r = 0; r < 9; r++) for (let k = 0; k < 9; k++) { const y = 14 + r * 30, x = (r % 2) * 20 + 10 + k * 40, pc = col(['#f3a8bf', '#f6d36b', '#b9a2ea'][(r + k) % 3]); for (const [a, b] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) oval(x + a, y + b, 2.6, 2.6, pc); oval(x, y, 1.6, 1.6, col('#fff6d0')); } }
+  else if (wall === 'parede_ceu') { rect(0, 0, 320, 264, col('#cfe7f7')); for (const [x, y] of [[40, 40], [200, 26], [120, 120], [260, 150], [30, 200], [180, 220]]) { oval(x, y, 18, 7, col('#ffffff')); oval(x - 10, y + 2, 10, 5, col('#ffffff')); oval(x + 11, y + 2, 11, 5, col('#ffffff')); } }
+  else { rect(0, 0, 320, 264, col('#f3dfba')); for (let y = 0; y < 270; y += 24) rect(0, y, 320, 2, col('#e7cba4')); }
+  // piso
+  if (floor === 'piso_escuro') { rect(0, 264, 320, 304, col('#7a4f36')); for (let y = 270; y < 568; y += 26) { rect(0, y, 320, 2, col('#5d3a27')); for (let x = (y % 52 ? 30 : 0); x < 320; x += 70) rect(x, y, 2, 26, col('#5d3a27')); } }
+  else if (floor === 'piso_xadrez') { rect(0, 264, 320, 304, col('#f4efe6')); for (let r = 0; r < 11; r++) for (let x = (r % 2) * 28; x < 320; x += 56) rect(x, 264 + r * 28, 28, 28, col('#9cc3d8')); }
+  else if (floor === 'piso_carpete') { rect(0, 264, 320, 304, col('#8fbf86')); for (let k = 0; k < 900; k++) { const x = (k * 97) % 320, y = 266 + (k * 53) % 300; rect(x, y, 1, 2, col(k % 2 ? '#7cae74' : '#a3cf98')); } }
+  else { rect(0, 264, 320, 304, col('#b78356')); for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); } }
+  rect(0, 252, 320, 12, col('#82583e'));   // rodapé
 }
 function roomWindow(c, ts, cls, t) {
   const { rect } = tools(c), [top, bottom] = skyColors(ts, cls), g = c.createLinearGradient(0, 73, 0, 182);
@@ -283,7 +291,8 @@ export function props(sceneName, env) {
 export function drawBackdrop(c, sceneName, t, env) {
   const { ts, cls } = env, bucket = Math.floor(ts.h * 6);   // refaz a cada 10 minutos
   if (sceneName === 'house') {
-    c.drawImage(layer(`room|${bucket}`, cc => roomLayer(cc, ts)), 0, 0);
+    const wl = env.room?.wall || '', fl = env.room?.floor || '';
+    c.drawImage(layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)), 0, 0);
     roomWindow(c, ts, cls, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;
