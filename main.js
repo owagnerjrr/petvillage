@@ -1,21 +1,21 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-21d';let reported=0;
+const VERSION='2026-12-21e';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
-import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason,LAMP_SPOT} from './scene.js';
+import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason,LAMP_SPOT,setScale as setSceneScale} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
-import {openMinigame} from './minigame.js';
-import {openHideSeek} from './hide.js';
 import {openWalk,WALK_ITEMS} from './walk.js';
-import {openHorta as hortaUI} from './horta.js';
+// Minijogos e horta só baixam quando o jogador abre (deixa a primeira abertura mais leve).
+const lazy=(file,name)=>async(...a)=>(await import(file))[name](...a);
+const openMinigame=lazy('./minigame.js','openMinigame'),openHideSeek=lazy('./hide.js','openHideSeek'),hortaUI=lazy('./horta.js','openHorta');
 
 // ---------- Dados de adoção ----------
 const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'};
@@ -35,7 +35,11 @@ setTimeout(()=>{if(!missingIds.size)return;let tried=false;try{tried=sessionStor
  (async()=>{try{for(const k of await caches.keys())await caches.delete(k)}catch{}location.replace('/?v='+Date.now())})()},0);
 // Tela cheia em qualquer celular: o cenário tem 320×568; em telas mais compridas o chão continua para baixo
 // (atrás do painel), sem faixas vazias e sem precisar rolar a página.
-function fitCanvas(){const r=canvas.parentElement.getBoundingClientRect();if(!r.width)return;const H=Math.min(900,Math.max(568,Math.round(320*r.height/r.width)));if(canvas.height!==H){canvas.height=H;c.imageSmoothingEnabled=false}}
+// Tela nítida: o desenho continua em 320 de largura lógica, mas em telas de alta densidade
+// a tela interna tem o dobro de pixels (contornos, textos e curvas sem serrilhado).
+let K=1,LH=568,lowRes=false;try{lowRes=localStorage.getItem('pv-sd')==='1'}catch{}
+function fitCanvas(){const r=canvas.parentElement.getBoundingClientRect();if(!r.width)return;const H=Math.min(900,Math.max(568,Math.round(320*r.height/r.width))),k=!lowRes&&(devicePixelRatio||1)>=1.4?2:1;
+ if(LH!==H||K!==k||canvas.height!==H*k){LH=H;K=k;canvas.width=320*K;canvas.height=LH*K;c.setTransform(K,0,0,K,0,0);c.imageSmoothingEnabled=false;setSceneScale(K)}}
 fitCanvas();addEventListener('resize',fitCanvas);
 let authenticated=false,social=null;let p=null;try{p=JSON.parse(localStorage.getItem('petvillage-v1'))}catch{}
 function save(){localStorage.setItem('petvillage-v1',JSON.stringify(p))}
@@ -132,7 +136,7 @@ function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.no
 let lightFade=0,lightBoot=false;
 const nextMorning=at=>{const d=new Date(at),m=new Date(d.getFullYear(),d.getMonth(),d.getDate(),6);if(d>=m)m.setDate(m.getDate()+1);return +m};
 // Toque na lâmpada do teto (só dentro de casa e na sua própria casa).
-function onLamp(e){if(!indoors||hostDecor||!p||p.died||e.target!==canvas)return false;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;return Math.hypot(x-LAMP_SPOT.x,(y-LAMP_SPOT.y)*.8)<28}
+function onLamp(e){if(!indoors||hostDecor||!p||p.died||e.target!==canvas)return false;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*LH/r.height;return Math.hypot(x-LAMP_SPOT.x,(y-LAMP_SPOT.y)*.8)<28}
 function toggleLight(){if(p?.lightsOff){lightsOn();if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}else lightsOff()}
 function lightsOff(){if(!p||p.died||hostDecor)return;if(!indoors)toggleHome();p.lightsOff=Date.now();save();Sound.sfx.tap();
  const t=performance.now(),m=motion;m.chain=[];Brain.start(m,'nap',t,ctxFor());m.sleepMs=1e9;m.idleSleep=true;toast('💤 Boa noite, '+p.name+'! '+(KIND[p.species]==='bat'?'Ele vai se pendurar para dormir.':'Ele foi para a caminha.'),3200)}
@@ -227,12 +231,12 @@ function openHorta(){if(!p||p.died)return;$('items').hidden=true;if(!(social?.on
 // ---------- Sujeira e banho ----------
 // O bichinho vai se sujando aos pouquinhos, bem mais rápido brincando na chuva ou passeando. Banho: esfregar com o dedo até
 // fazer bastante espuma, enxaguar e ele se chacoalha.
-const dirtOff=document.createElement('canvas');dirtOff.width=170;dirtOff.height=150;const dc=dirtOff.getContext('2d');
-function drawDirty(P,dirt){dc.setTransform(1,0,0,1,0,0);dc.clearRect(0,0,170,150);dc.imageSmoothingEnabled=false;
+const dirtOff=document.createElement('canvas');const dc=dirtOff.getContext('2d');
+function drawDirty(P,dirt){if(dirtOff.width!==170*K){dirtOff.width=170*K;dirtOff.height=150*K}dc.setTransform(K,0,0,K,0,0);dc.clearRect(0,0,170,150);dc.imageSmoothingEnabled=false;
  drawPet(dc,{...P,x:85,y:60});dc.globalCompositeOperation='source-atop';const n=Math.round(3+dirt*9);
  for(let i=0;i<n;i++){const a=(i*2.4)%6.283,r=8+((i*37)%17),x=85+Math.cos(a)*r*1.3,y=60+30+Math.sin(a)*r*.9-(i%3)*6;dc.fillStyle=i%3?'#6b4a2b':'#7d5a36';dc.beginPath();dc.ellipse(x,y,3+(i%3),2.2+(i%2),i,0,7);dc.fill();dc.fillStyle='rgba(60,40,20,.35)';dc.fillRect(x-1,y+1,3,1.5)}
  if(dirt>.5)for(let i=0;i<3;i++){const x=70+i*15,y=62+(i%2)*14;dc.fillStyle=['#8aa64c','#b07a3a','#6f9a46'][i];dc.beginPath();dc.ellipse(x,y,4,2,i+.6,0,7);dc.fill()}
- dc.globalCompositeOperation='source-over';c.drawImage(dirtOff,P.x-85,P.y-60)}
+ dc.globalCompositeOperation='source-over';c.drawImage(dirtOff,P.x-85,P.y-60,170,150)}
 let bath=null;
 function drawTub(x,y,t,front){if(front)bathTick(t);c.save();c.translate(x,y);const w=40,h=16;
  if(!front){c.fillStyle='rgba(40,30,20,.22)';c.beginPath();c.ellipse(0,4,w+4,6,0,0,7);c.fill();c.fillStyle='#e9eef2';c.beginPath();c.ellipse(0,-22,w,9,0,0,7);c.fill();c.fillStyle='#9fd3ec';c.beginPath();c.ellipse(0,-21,w-4,7,0,0,7);c.fill();c.restore();return}
@@ -264,7 +268,7 @@ function bathEnd(){bath.last=null}
 function bathTick(t){if(!bath)return;if(bath.stage==='rinse'&&t-bath.t0>1700){bath.stage='shake';bath.t0=t;Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');return}
  if(bath.stage==='shake'&&t-bath.t0>1300){bath=null;canvas.style.touchAction='';p.dirt=0;p.bathAt=Date.now();save();const m2=motion,tt=performance.now();Brain.start(m2,'idle',tt,ctxFor());for(let i=0;i<6;i++)sparks.push({x:m2.fx+(i-3)*8,y:m2.fy-50-(i%2)*14,t0:tt+i*60,k:'heart'});Sound.sfx.coin();toast('✨ Cheirosinho! '+p.name+' adorou o banho',3200);
    if(social?.online()&&p.id)social.call('care',{petId:p.id,action:'love'}).catch(()=>{});}}
-const bathPt=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*320/r.width,(e.clientY-r.top)*canvas.height/r.height]};
+const bathPt=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*320/r.width,(e.clientY-r.top)*LH/r.height]};
 canvas.addEventListener('pointermove',e=>{if(bath&&(e.buttons||e.pointerType==='touch'))bathMove(...bathPt(e))});
 canvas.addEventListener('pointerdown',e=>{if(bath){try{canvas.setPointerCapture(e.pointerId)}catch{}bath.last=null;bathMove(...bathPt(e))}});
 canvas.addEventListener('pointerup',()=>{if(bath)bathEnd()});canvas.addEventListener('pointercancel',()=>{if(bath)bathEnd()});
@@ -484,10 +488,10 @@ async function petPhoto(){if(!p||p.died)return;
  const W=1080,Hh=1350,k=document.createElement('canvas');k.width=W;k.height=Hh;const g=k.getContext('2d');
  const bg=g.createLinearGradient(0,0,0,Hh);bg.addColorStop(0,'#fff6df');bg.addColorStop(1,'#f3e2bf');g.fillStyle=bg;g.fillRect(0,0,W,Hh);
  // recorte da cena ao redor do bichinho (proporção 4:5), sem suavizar os pixels
- const cw=canvas.width,ch=canvas.height,sw=Math.min(cw,250),sh=Math.min(ch,sw*.9);let sx=Math.round((motion?.fx||160)-sw/2),sy=Math.round((motion?.fy||420)-sh*.6);sx=Math.max(0,Math.min(cw-sw,sx));sy=Math.max(0,Math.min(ch-sh,sy));
+ const cw=320,ch=LH,sw=Math.min(cw,250),sh=Math.min(ch,sw*.9);let sx=Math.round((motion?.fx||160)-sw/2),sy=Math.round((motion?.fy||420)-sh*.6);sx=Math.max(0,Math.min(cw-sw,sx));sy=Math.max(0,Math.min(ch-sh,sy));
  const fx=60,fy=60,fw=W-120,fh=Math.round(fw*sh/sw);
  g.save();g.shadowColor='rgba(80,55,30,.25)';g.shadowBlur=30;g.shadowOffsetY=10;g.fillStyle='#fff';const rr=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};rr(fx-14,fy-14,fw+28,fh+28,46);g.fill();g.restore();
- g.save();rr(fx,fy,fw,fh,34);g.clip();g.imageSmoothingEnabled=false;g.drawImage(canvas,sx,sy,sw,sh,fx,fy,fw,fh);g.restore();
+ g.save();rr(fx,fy,fw,fh,34);g.clip();g.imageSmoothingEnabled=false;g.drawImage(canvas,sx*K,sy*K,sw*K,sh*K,fx,fy,fw,fh);g.restore();
  const age=ageDays(),ty=fy+fh+92;g.fillStyle='#4a3426';g.textAlign='center';g.font='800 84px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillText(p.name,W/2,ty);
  g.font='600 40px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';g.fillStyle='#8a6a52';g.fillText(p.species+' · '+(age===0?'chegou hoje':age+(age===1?' dia':' dias')+' comigo')+' 🐾',W/2,ty+62);
  const code=social?.online()?await social.friendCode():'';const link='petvillage.vercel.app'+(code?'/?amigo='+code:'');
@@ -602,9 +606,11 @@ function maybeTour(){if(authenticated&&p&&!p.died&&!localStorage.getItem('pv-tou
 let lastT=0,hudAt=0,portraitAt=0;
 // Economia de bateria: 60 quadros por segundo só quando algo acontece; parado, 30; dormindo, 12.
 let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','chase','hunt','run','box','spin','binky','welcome','fly','food','water','medicine','greet','dash','wheel','zoomies','stalk']);
+// Celular mais fraco: se desenhar em alta definição pesar, volta sozinho para a definição normal.
+let qSum=0,qN=0;function quality(ms){if(K<2)return;qSum+=ms;if(++qN<180)return;const avg=qSum/qN;qSum=qN=0;if(avg>12){lowRes=true;try{localStorage.setItem('pv-sd','1')}catch{}fitCanvas()}}
 function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
-function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
-function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
+function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{const a=performance.now();drawFrame(t);quality(performance.now()-a)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
+function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
  const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),carnival:isCarnival(new Date(Date.now()+fwShift)),layout:(applyLayout(),appliedLayout),glayout:appliedGarden,lightsOff:lightFade,room:hostDecor?null:{wall:p?.layout?.wall,floor:p?.layout?.floor}};
  giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);Sound.setCarnival(env.carnival);fireworkTick(env.fw,scene);carnivalTick(env.carnival,t);
  drawBackdrop(c,scene,t,env);
@@ -657,7 +663,6 @@ function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
  if(scene==='garden'&&env.lantern&&ts.dark>.25){const L=Wild.LAMP,a=Math.min(1,(ts.dark-.25)*2)*(.85+Math.sin(t/700)*.05),g=c.createRadialGradient(L.x,L.y-51,2,L.x,L.y-51,60);g.addColorStop(0,`rgba(255,220,130,${.55*a})`);g.addColorStop(1,'rgba(255,220,130,0)');c.fillStyle=g;c.fillRect(L.x-60,L.y-111,120,120);c.fillStyle=`rgba(255,236,170,${a})`;c.fillRect(L.x-5,L.y-56,10,11)}
  for(const it of items)if(it.y>=9999)it.draw(c);   // balões e zzz por cima da luz da noite
  drawSparks(t);
- if(canvas.height>568){c.save();c.imageSmoothingEnabled=false;c.drawImage(canvas,0,566,320,2,0,568,320,canvas.height-568);c.restore()}
  if(t-hudAt>500){hudAt=t;updateHud()}
  if(p&&t-portraitAt>1000){portraitAt=t;let pc=$('portrait').getContext('2d');pc.clearRect(0,0,64,64);drawPet(pc,{species:KIND[p.species],fur:colors[p.color],...look(p.species),x:23,y:13,age:0,pose:'sit',elapsed:t})}
  }
@@ -775,7 +780,7 @@ function startDecor(){if(!p||p.died||hostDecor||editing)return;$('items').hidden
   if(social?.online())social.call('pet',{layout:p.layout}).catch(e=>reportError(e,'layout'))},true));
  bar.append(tx,row);document.body.append(bar);
  const layer=document.createElement('div');layer.className='decorlayer';document.body.append(layer);
- const pt=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*320,y:(e.clientY-r.top)/r.height*canvas.height}};
+ const pt=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*320,y:(e.clientY-r.top)/r.height*LH}};
  layer.onpointerdown=e=>{const q=pt(e),L=editing.draft;let best=null,bd=1e9;for(const k of decorItems()){const [hw,hh,up]=DECOR_BOX[k],cy=L[k].y-up;if(Math.abs(q.x-L[k].x)<hw+6&&Math.abs(q.y-cy)<hh+10){const d=Math.hypot(q.x-L[k].x,q.y-cy)+(k==='rug'?60:k==='carpet'?120:FLOOR.has(k)?30:0);if(d<bd){bd=d;best=k}}}
   if(best){editing.drag=best;editing.off={x:L[best].x-q.x,y:L[best].y-q.y};layer.setPointerCapture?.(e.pointerId);Sound.sfx.tap()}};
  layer.onpointermove=e=>{if(!editing?.drag)return;const q=pt(e),k=editing.drag;editing.draft=cleanDraft({...editing.draft,[k]:{x:q.x+editing.off.x,y:q.y+editing.off.y}})};

@@ -19,7 +19,7 @@ const SLEEP = ['nap'];
 
 // Personalidade: traços fixos por animal mudam a frequência dos comportamentos.
 function bagFor(ctx) {
-  const bag = [...BAGS[ctx.kind]], P = ctx.personality, flier = ctx.kind === 'bird' || ctx.kind === 'bat';
+  const bag = [...(BAGS[ctx.kind] || BAGS.dog)], P = ctx.personality, flier = ctx.kind === 'bird' || ctx.kind === 'bat';
   if (!P) return bag;
   if (P.energy > .6) bag.push(...(flier ? ['hop', 'fly'] : ['ball', 'run']), ...(ctx.kind === 'cat' || ctx.kind === 'fox' ? ['hunt'] : []));
   if (P.energy < .4) bag.push('nap', 'lie', 'sit');
@@ -210,6 +210,8 @@ export function update(m, t, dt, ctx) {
         if (m.beh === 'sniffwalk' && moving(m)) { m.tilt = .14 * m.dir; }
         if (move(m, dt, sp, ctx)) { m.tilt = 0; m.stage = 1; m.start = t; m.hold = m.beh === 'shelter' ? 1e9 : m.beh === 'seek' ? rnd(3500, 5500) : m.beh === 'sprint' ? rnd(300, 600) : rnd(500, 1500); if (m.beh === 'shelter') m.sheltered = true; if (m.beh === 'seek') m.facing = 'front'; }
         if (!moving(m) && m.stage === 0) pose = 'sit';
+        // segurança: se um caminho nunca termina (algo no meio do caminho), desiste e escolhe outra coisa
+        if (m.stage === 0 && e > 25000) { m.path = []; m.vx = m.vy = 0; next(m, t, ctx); break; }
       } else {
         pose = m.beh === 'shelter' && e > 2500 ? 'lie' : 'sit';
         if (m.beh === 'explore' && e < 1600) pose = 'sniff';
