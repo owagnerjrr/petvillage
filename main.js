@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-18';let reported=0;
+const VERSION='2026-12-21';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -24,7 +24,14 @@ const look=k=>({light:k==='Calopsita'?'#f6e6a0':'#f8d69d',stripe:k==='Raposa'?'#
 const H=3600000,DAY=24*H,COST={food:3,medicine:10};
 
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
-const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
+// Proteção contra tela antiga guardada no celular junto com código novo: se faltar algum elemento da página,
+// limpa a cópia guardada e recarrega uma vez; e nada quebra se um elemento não existir (vira um elemento "fantasma").
+if(/^\?v=\d+$/.test(location.search))history.replaceState(null,'','/');   // limpa o endereço depois da recarga de correção
+const missingIds=new Set(),ghost=id=>{missingIds.add(id);const g=document.createElement('div');g.id='ghost-'+id;g.hidden=true;return g},ghosts={};
+const $=id=>document.getElementById(id)||(ghosts[id]??=ghost(id)),canvas=document.querySelector('canvas'),c=canvas.getContext('2d');
+setTimeout(()=>{if(!missingIds.size)return;let tried=false;try{tried=sessionStorage.getItem('pv-heal')===VERSION;sessionStorage.setItem('pv-heal',VERSION)}catch{}
+ if(tried){reportError(new Error('Elementos faltando mesmo depois de recarregar: '+[...missingIds].join(',')),'heal');return}
+ (async()=>{try{for(const k of await caches.keys())await caches.delete(k)}catch{}location.replace('/?v='+Date.now())})()},0);
 // Tela cheia em qualquer celular: o cenário tem 320×568; em telas mais compridas o chão continua para baixo
 // (atrás do painel), sem faixas vazias e sem precisar rolar a página.
 function fitCanvas(){const r=canvas.parentElement.getBoundingClientRect();if(!r.width)return;const H=Math.min(900,Math.max(568,Math.round(320*r.height/r.width)));if(canvas.height!==H){canvas.height=H;c.imageSmoothingEnabled=false}}
