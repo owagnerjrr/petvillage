@@ -287,6 +287,19 @@ export function props(sceneName, env) {
   ];
 }
 
+// Lâmpada pendurada no teto (tocar nela apaga/acende a luz da casa).
+export const LAMP_SPOT = { x: 160, y: 44 };   // no meio do teto, acima da janela (os cantos ficam atrás do topo da tela)
+function ceilingLamp(c, ts, on, t) {
+  const { rect, oval } = tools(c), x = LAMP_SPOT.x, sw = Math.sin(t / 1400) * .6;
+  rect(x - 1 + sw * .3, 0, 2, 26, '#5a463a');                                        // fio
+  rect(x - 6, 0, 12, 3, '#6b5242');                                                  // canopla
+  c.save(); c.translate(x + sw, 26); c.scale(1.45, 1.45);
+  c.fillStyle = '#e9d2a6'; c.beginPath(); c.moveTo(-6, 0); c.lineTo(6, 0); c.lineTo(17, 14); c.lineTo(-17, 14); c.closePath(); c.fill();   // cúpula
+  c.fillStyle = '#d4b47e'; c.fillRect(-17, 12, 34, 3); c.fillStyle = '#c99a5e'; c.fillRect(-6, -2, 12, 3);
+  oval(0, 16, 6, 4.5, on ? '#fff3b8' : '#8c8a84');                                    // lâmpada
+  if (on) oval(-2, 15, 2, 1.5, '#ffffff');
+  c.restore();
+}
 // ---------- API principal ----------
 export function drawBackdrop(c, sceneName, t, env) {
   const { ts, cls } = env, bucket = Math.floor(ts.h * 6);   // refaz a cada 10 minutos
@@ -294,6 +307,7 @@ export function drawBackdrop(c, sceneName, t, env) {
     const wl = env.room?.wall || '', fl = env.room?.floor || '';
     c.drawImage(layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)), 0, 0);
     roomWindow(c, ts, cls, t);
+    ceilingLamp(c, ts, !env.lightsOff, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;
   }
@@ -338,6 +352,7 @@ export function drawAtmosphere(c, sceneName, t, env) {
     c.fillStyle = `rgba(190,210,255,${(ts.dark > .3 ? .10 : .06) * u})`; c.beginPath(); c.moveTo(109, 182); c.lineTo(211, 182); c.lineTo(250, 330); c.lineTo(70, 330); c.closePath(); c.fill();   // luz da janela no chão
     return;
   }
+  if (inside && ts.dark > .15) { const g = c.createRadialGradient(LAMP_SPOT.x, 48, 4, LAMP_SPOT.x, 140, 240); g.addColorStop(0, `rgba(255,226,150,${.22 * ts.dark})`); g.addColorStop(1, 'rgba(255,226,150,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }   // luz da lâmpada do teto
   if (inside && ts.dark > .3) {
     const D = (env.layout || HOUSE_DEFAULT).drawer, lx = D.x + 14, ly = D.y - 84;   // o abajur acompanha o gaveteiro
     const g = c.createRadialGradient(lx, ly, 4, lx, ly, 200);

@@ -8,7 +8,7 @@ import {ACC_SLOT,drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
-import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason} from './scene.js';
+import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason,LAMP_SPOT} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
@@ -83,7 +83,7 @@ let petTouch=null,giftSpot=null;
 const giftDay=()=>{const d=new Date();return (d.getMonth()===11&&d.getDate()>=24)||(d.getMonth()===0&&d.getDate()<=6)};
 function giftKey(){const d=new Date(Date.now()-10*DAY);return 'presente_'+d.getFullYear()}
 async function openGift(){if(!p)return;p.ach??={};if(p.ach[giftKey()])return;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'gift'});p.coins=r.coins;p.inv??={};p.inv.gorro=1}else{p.coins+=50;p.inv??={};p.inv.gorro=1}p.ach[giftKey()]=Date.now();save();Sound.sfx.coin();Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');toast('🎁 Feliz Natal! +50 🪙 e um gorro de Natal na mochila',5000)}catch(e){toast(e.message)}}
-canvas.onclick=e=>{if(!p||p.died)return;if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;
+canvas.onclick=e=>{if(!p||p.died)return;if(onLamp(e)){swallowTap=false;toggleLight();return}if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;
  let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,(w.y-y)*1.3)<28);
  if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
  if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
@@ -122,17 +122,18 @@ function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.no
 // ---------- Apagar a luz: o bichinho vai para a caminha e dorme até amanhecer (6h) ou até alguém mexer no jogo ----------
 let lightFade=0,lightBoot=false;
 const nextMorning=at=>{const d=new Date(at),m=new Date(d.getFullYear(),d.getMonth(),d.getDate(),6);if(d>=m)m.setDate(m.getDate()+1);return +m};
-function lightLabel(){const off=!!p?.lightsOff;$('light').textContent=off?'🌙':'💡';$('light').setAttribute('aria-label',off?'Acender a luz':'Apagar a luz');$('light').classList.toggle('on',off)}
-function lightsOff(){if(!p||p.died||hostDecor)return;if(!indoors)toggleHome();p.lightsOff=Date.now();save();lightLabel();Sound.sfx.tap();
+// Toque na lâmpada do teto (só dentro de casa e na sua própria casa).
+function onLamp(e){if(!indoors||hostDecor||!p||p.died||e.target!==canvas)return false;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;return Math.hypot(x-LAMP_SPOT.x,(y-LAMP_SPOT.y)*.8)<28}
+function toggleLight(){if(p?.lightsOff){lightsOn();if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}else lightsOff()}
+function lightsOff(){if(!p||p.died||hostDecor)return;if(!indoors)toggleHome();p.lightsOff=Date.now();save();Sound.sfx.tap();
  const t=performance.now(),m=motion;m.chain=[];Brain.start(m,'nap',t,ctxFor());m.sleepMs=1e9;m.idleSleep=true;toast('💤 Boa noite, '+p.name+'! '+(KIND[p.species]==='bat'?'Ele vai se pendurar para dormir.':'Ele foi para a caminha.'),3200)}
-function lightsOn(quiet){if(!p?.lightsOff)return;delete p.lightsOff;save();lightLabel();if(!quiet)Sound.sfx.tap()}
-$('light').onclick=e=>{e.stopPropagation();if(p?.lightsOff){lightsOn();if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}else lightsOff()};
+function lightsOn(quiet){if(!p?.lightsOff)return;delete p.lightsOff;save();if(!quiet)Sound.sfx.tap()}
 function lightTick(m,t){lightFade+=((p?.lightsOff&&indoors?1:0)-lightFade)*.06;if(lightFade<.01)lightFade=0;
  if(!p?.lightsOff)return;if(Date.now()>=nextMorning(p.lightsOff)){lightsOn(true);if(m.idleSleep)Brain.wakeUp(m,t);toast('☀️ Bom dia! '+p.name+' acordou com o dia clareando.',3500);return}
  if(lightBoot){lightBoot=false;Brain.sleepNow(m,t,ctxFor());return}   // abriu o jogo com a luz apagada: já está dormindo
  if(!m.idleSleep&&indoors&&m.beh!=='nap'&&m.beh!=='roost'){Brain.start(m,'nap',t,ctxFor());m.sleepMs=1e9;m.idleSleep=true}}
 if(p?.lightsOff){if(Date.now()>=nextMorning(p.lightsOff)){delete p.lightsOff;save()}else{indoors=true;lightBoot=true}}
-addEventListener('pointerdown',e=>{lastActive=Date.now();if(e.target?.closest?.('#light'))return;wakeFromIdle()},{capture:true});
+addEventListener('pointerdown',e=>{lastActive=Date.now();if(onLamp(e))return;wakeFromIdle()},{capture:true});
 addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true;if(Date.now()-weather.at>5*60000)refreshWeather();checkUpdate();welcomeBack(away)}});
 // Atualização automática: quando sai uma versão nova do jogo, ele se recarrega sozinho ao voltar para o app
@@ -321,7 +322,7 @@ function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'
  else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
  c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
 
-function toggleHome(){indoors=!indoors;if(!indoors&&p?.lightsOff){lightsOn(true);if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
+function toggleHome(){indoors=!indoors;if(indoors&&!localStorage.getItem('pv-lamp-tip')){localStorage.setItem('pv-lamp-tip','1');setTimeout(()=>toast('💡 Dica: toque na lâmpada do teto para apagar a luz e pôr '+(p?.name||'seu bichinho')+' para dormir',4500),900)}if(!indoors&&p?.lightsOff){lightsOn(true);if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
 $('home').textContent=indoors?'🌳':'🏠';
 
 // ---------- Visitantes (animais de amigos) ----------
@@ -367,7 +368,7 @@ let houseLayout=N.cleanLayout(p?.layout),gardenLayout=N.cleanGarden(p?.layout),a
 const GARDEN_ITEM={feeder:'comedouro',pond:'laguinho',lantern:'lanterna',flowers:'flores'};
 const gardenOwned=()=>new Set(Object.keys(GARDEN_ITEM).filter(k=>hasDecor(GARDEN_ITEM[k])));
 let decorHidden=null,lightHidden=null;
-function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('decor').hidden=decorHidden}const lh=!!hostDecor||!indoors;if(lightHidden!==lh){lightHidden=lh;$('light').hidden=lh;lightLabel()}const want=editing?.scene==='house'?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);
+function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('decor').hidden=decorHidden}const want=editing?.scene==='house'?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);
  if(want!==appliedLayout){appliedLayout=want;const L=N.setHouseLayout(want);BOX.x=L.box.x;BOX.y=L.box.y}
  const gw=editing?.scene==='garden'?editing.draft:(hostDecor?N.GARDEN_DEFAULT:gardenLayout),own=gardenOwned(),ok=[...own].join();
  if(gw!==appliedGarden||ok!==gardenOwnedKey){appliedGarden=gw;gardenOwnedKey=ok;const G=N.setGardenLayout(gw,own);   // comedouro, laguinho e lanterna mudam também para os bichos e a luz
