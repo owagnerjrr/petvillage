@@ -9,6 +9,7 @@ export const ACHIEVEMENTS={
 };
 const DAILY=[5,7,9,11,13,15,30];
 const MG_SECONDS=30,MG_MAX=90,MG_DAILY=3;
+const H=3600e3,CROPS={cenoura:{seed:3,need:4*H,coins:8},morango:{seed:5,need:8*H,coins:14},girassol:{seed:8,need:16*H,coins:24}};
 const WALK={parque:['folha','flor','pinha','pena','trevo'],praia:['concha','estrela','pedra','caracol','perola']};
 // Cada minijogo: tempo mínimo de partida, pontuação máxima possível e moedas por ponto (até 12 por partida).
 const GAMES={chuva:{secs:MG_SECONDS-3,max:MG_MAX,per:1/3},esconde:{secs:12,max:15,per:.8}};
@@ -169,6 +170,27 @@ export default async function handler(req,res){
    ...tricks.map(r=>({k:'trick',id:r.id,at:r.at})),...friends.map(r=>({k:'friend',nick:r.nick,at:r.at})),...gifts.map(r=>({k:'gift',item:r.item,nick:r.nick,at:r.at})),...(mg[0]?.at?[{k:'mg',best:mg[0].best,at:mg[0].at}]:[])];
   ev.sort((a,b)=>new Date(b.at)-new Date(a.at));
   return res.json({diary:ev.slice(0,120)});
+ }
+ // Horta: 4 canteiros. A planta só cresce enquanto está regada (cada rega vale 24 h). Pronta, a colheita vira moedas.
+ if(typeof action==='string'&&action.startsWith('horta')){
+  await sql`CREATE TABLE IF NOT EXISTS garden_plots (owner_id uuid NOT NULL REFERENCES players(id),slot integer NOT NULL,crop text NOT NULL,planted_at timestamptz NOT NULL DEFAULT now(),grown_ms bigint NOT NULL DEFAULT 0,last_tick timestamptz NOT NULL DEFAULT now(),water_until timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,slot))`;
+  const [{now}]=await sql`SELECT now() AS now`,N=+new Date(now);
+  const tick=r=>{const wu=+new Date(r.water_until),lt=+new Date(r.last_tick),add=Math.max(0,Math.min(N,wu)-lt);return {...r,grown_ms:Number(r.grown_ms)+add,last_tick:new Date(Math.max(lt,N))}};
+  const view=r=>{const C=CROPS[r.crop],g=Math.min(C.need,Number(r.grown_ms));return {slot:r.slot,crop:r.crop,progress:g/C.need,ready:g>=C.need,watered:+new Date(r.water_until)>N,waterLeftMs:Math.max(0,+new Date(r.water_until)-N),leftMs:Math.max(0,C.need-g)}};
+  const load=async()=>(await sql`SELECT * FROM garden_plots WHERE owner_id=${me.id} ORDER BY slot`).map(tick);
+  const slot=Number(b.slot);const okSlot=Number.isInteger(slot)&&slot>=0&&slot<4;
+  if(action==='horta_plant'){const C=CROPS[b.crop];if(!okSlot||!C)return res.status(400).json({error:'Canteiro ou semente inválida'});
+   const paid=await sql`UPDATE pets SET coins=coins-${C.seed} WHERE id=${me.pet_id} AND coins>=${C.seed} RETURNING coins`;if(!paid.length)return res.status(402).json({error:'Moedas insuficientes'});
+   const ins=await sql`INSERT INTO garden_plots(owner_id,slot,crop,water_until) VALUES(${me.id},${slot},${b.crop},now()+interval '24 hours') ON CONFLICT DO NOTHING RETURNING slot`;
+   if(!ins.length){await sql`UPDATE pets SET coins=coins+${C.seed} WHERE id=${me.pet_id}`;return res.status(409).json({error:'Esse canteiro já tem planta'})}}
+  else if(action==='horta_water'){if(!okSlot)return res.status(400).json({error:'Canteiro inválido'});const [r]=(await load()).filter(x=>x.slot===slot);if(!r)return res.status(404).json({error:'Canteiro vazio'});
+   await sql`UPDATE garden_plots SET grown_ms=${r.grown_ms},last_tick=${r.last_tick},water_until=now()+interval '24 hours' WHERE owner_id=${me.id} AND slot=${slot}`}
+  else if(action==='horta_harvest'){if(!okSlot)return res.status(400).json({error:'Canteiro inválido'});const [r]=(await load()).filter(x=>x.slot===slot);if(!r)return res.status(404).json({error:'Canteiro vazio'});
+   if(r.grown_ms<CROPS[r.crop].need)return res.status(409).json({error:'Ainda não está pronto'});
+   const del=await sql`DELETE FROM garden_plots WHERE owner_id=${me.id} AND slot=${slot} RETURNING crop`;if(!del.length)return res.status(409).json({error:'Já colhido'});
+   await sql`UPDATE pets SET coins=coins+${CROPS[r.crop].coins} WHERE id=${me.pet_id}`;}
+  const plots=(await load()).map(view),[{coins}]=await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`;
+  return res.json({plots,coins,crops:CROPS});
  }
  // Passeio (parque ou praia): coisinhas coletadas vão para a coleção (álbum, prefixo col_). Moedas: 1 passeio a cada 3 horas.
  if(action==='walk_start'){

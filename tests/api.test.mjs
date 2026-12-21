@@ -317,6 +317,22 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['estrela'] }); ok(f.code === 200 && f.body.reward === 0 && f.body.fresh[0] === 'estrela', 'moedas do passeio só a cada 3 horas, mas a coleção continua');
     const st = await call(rewards, 'B', 'GET'); ok(st.body.album.includes('col_concha'), 'coleção volta no álbum'); }
+  // Horta: plantar, regar, crescer só regada, colher
+  { await q`UPDATE pets SET coins=coins+50 WHERE owner_id=${b.id} AND died_at IS NULL`;
+    let h = await call(rewards, 'B', 'POST', { action: 'horta_get' }); ok(h.code === 200 && h.body.plots.length === 0 && h.body.crops.cenoura.seed === 3, 'horta vazia');
+    const c0 = h.body.coins;
+    h = await call(rewards, 'B', 'POST', { action: 'horta_plant', slot: 0, crop: 'cenoura' }); ok(h.code === 200 && h.body.coins === c0 - 3 && h.body.plots[0].watered && !h.body.plots[0].ready, 'planta cenoura (já regada)');
+    h = await call(rewards, 'B', 'POST', { action: 'horta_plant', slot: 0, crop: 'morango' }); ok(h.code === 409, 'canteiro ocupado');
+    h = await call(rewards, 'B', 'POST', { action: 'horta_plant', slot: 9, crop: 'morango' }); ok(h.code === 400, 'canteiro inexistente');
+    h = await call(rewards, 'B', 'POST', { action: 'horta_harvest', slot: 0 }); ok(h.code === 409, 'não colhe antes da hora');
+    // 3 h regadas + secou: só cresce enquanto molhada
+    await q`UPDATE garden_plots SET last_tick=now()-interval '5 hours', water_until=now()-interval '2 hours' WHERE owner_id=${b.id} AND slot=0`;
+    h = await call(rewards, 'B', 'POST', { action: 'horta_get' }); ok(!h.body.plots[0].watered && Math.abs(h.body.plots[0].progress - .75) < .02, 'cresce só enquanto regada');
+    h = await call(rewards, 'B', 'POST', { action: 'horta_water', slot: 0 }); ok(h.body.plots[0].watered, 'regar');
+    await q`UPDATE garden_plots SET last_tick=now()-interval '2 hours' WHERE owner_id=${b.id} AND slot=0`;
+    h = await call(rewards, 'B', 'POST', { action: 'horta_get' }); ok(h.body.plots[0].ready, 'fica pronta');
+    const c1 = h.body.coins; h = await call(rewards, 'B', 'POST', { action: 'horta_harvest', slot: 0 }); ok(h.code === 200 && h.body.coins === c1 + 8 && h.body.plots.length === 0, 'colhe e ganha moedas');
+    h = await call(rewards, 'B', 'POST', { action: 'horta_harvest', slot: 0 }); ok(h.code === 404, 'não colhe duas vezes'); }
   // Diário: momentos marcantes montados do que já existe
   { const dr = await call(rewards, 'B', 'POST', { action: 'diary' }); const D = dr.body.diary || [];
     ok(dr.code === 200 && D.some(e => e.k === 'born') && D.every((e, i) => i === 0 || new Date(D[i - 1].at) >= new Date(e.at)), 'diário em ordem, com a chegada do bichinho');
