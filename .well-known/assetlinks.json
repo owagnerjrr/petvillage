@@ -1,8 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "com.owagnerjrr.petvillage",
-    "sha256_cert_fingerprints": ["A1:28:DA:A6:C1:F4:A3:1D:4C:73:F9:70:CE:5B:61:1C:7D:E6:4A:5C:4C:EA:29:73:48:1C:90:5E:5F:C3:9B:E9"]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.owagnerjrr.petvillage",
+      "sha256_cert_fingerprints": [
+        "A1:28:DA:A6:C1:F4:A3:1D:4C:73:F9:70:CE:5B:61:1C:7D:E6:4A:5C:4C:EA:29:73:48:1C:90:5E:5F:C3:9B:E9",
+        "4A:08:D8:F3:72:00:39:5B:A9:FF:DA:D7:B6:0A:29:45:AA:C4:22:D9:41:79:EE:F7:1B:26:49:8C:4D:1A:02:7E"
+      ]
+    }
   }
-}]
+]
