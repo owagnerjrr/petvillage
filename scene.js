@@ -59,11 +59,13 @@ function skyColors(ts, cls) {
 
 // ---------- Cache de camadas ----------
 const cache = {};
+let SCALE = 1;
+export function setScale(k) { if (k !== SCALE) { SCALE = k; for (const x of Object.keys(cache)) delete cache[x]; } }
 function layer(key, draw) {
   if (cache[key]) return cache[key];
   for (const k of Object.keys(cache)) if (k.split('|')[0] === key.split('|')[0]) delete cache[k];
-  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
-  draw(cv.getContext('2d'));
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W * SCALE, H * SCALE) : Object.assign(document.createElement('canvas'), { width: W * SCALE, height: H * SCALE });
+  const lc = cv.getContext('2d'); lc.scale(SCALE, SCALE); draw(lc);
   return (cache[key] = cv);
 }
 
@@ -300,26 +302,29 @@ function ceilingLamp(c, ts, on, t) {
   if (on) oval(-2, 15, 2, 1.5, '#ffffff');
   c.restore();
 }
+// Em telas mais altas que 568, estica a última faixa do chão até o fim da tela.
+function extend(c, L) { const FH = c.canvas.height / SCALE; if (FH > H) { c.save(); c.imageSmoothingEnabled = false; c.drawImage(L, 0, (H - 2) * SCALE, W * SCALE, 2 * SCALE, 0, H, W, FH - H); c.restore(); } }
 // ---------- API principal ----------
 export function drawBackdrop(c, sceneName, t, env) {
   const { ts, cls } = env, bucket = Math.floor(ts.h * 6);   // refaz a cada 10 minutos
   if (sceneName === 'house') {
     const wl = env.room?.wall || '', fl = env.room?.floor || '';
-    c.drawImage(layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)), 0, 0);
+    const L = layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)); c.drawImage(L, 0, 0, W, H); extend(c, L);
     roomWindow(c, ts, cls, t);
     ceilingLamp(c, ts, !env.lightsOff, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;
   }
-  c.drawImage(layer(`sky|${bucket}|${cls}`, cc => skyLayer(cc, ts, cls)), 0, 0);
+  c.drawImage(layer(`sky|${bucket}|${cls}`, cc => skyLayer(cc, ts, cls)), 0, 0, W, H);
   stars(c, ts, cls, t); sunMoon(c, ts, cls, t); clouds(c, ts, cls, t);
-  c.drawImage(layer(`land|${bucket}|${cls}|${env.season}`, cc => gardenLand(cc, ts, cls, env.season)), 0, 0);
+  const L = layer(`land|${bucket}|${cls}|${env.season}`, cc => gardenLand(cc, ts, cls, env.season)); c.drawImage(L, 0, 0, W, H); extend(c, L);
   skyBirds(c, ts, cls, t);
 }
 
 // Partículas de clima e iluminação geral (por cima de tudo).
 export function drawAtmosphere(c, sceneName, t, env) {
-  if (env.carnival) drawCarnival(c, sceneName, t, c.canvas.height);
+  const FH = Math.max(H, c.canvas.height / SCALE);   // telas altas: a luz cobre até o fim
+  if (env.carnival) drawCarnival(c, sceneName, t, c.canvas.height / SCALE);
   const { ts, cls } = env;
   if (sceneName === 'garden') {
     if (isWet(cls)) {
@@ -330,8 +335,8 @@ export function drawAtmosphere(c, sceneName, t, env) {
       for (let i = 0; i < 10; i++) { const u = ((t / 600) + i * .37) % 1, x = (i * 89) % 300 + 10, y = 300 + (i * 53) % 140; c.fillRect(x - u * 4, y, 2 + u * 8, 1); }
     }
     if (cls === 'snow') { c.fillStyle = '#ffffff'; for (let i = 0; i < 70; i++) { const y = (i * 47 + t / 22) % 568, x = (i * 71 + Math.sin(t / 1100 + i) * 10 + 10) % 330 - 5; c.fillRect(x, y, i % 4 ? 2 : 3, i % 4 ? 2 : 3); } }
-    if (cls === 'fog') { c.fillStyle = 'rgba(235,238,240,.18)'; for (let i = 0; i < 4; i++) c.fillRect(((t / (60 + i * 25)) % 640) - 320, 180 + i * 70, 640, 34); c.fillStyle = 'rgba(235,238,240,.18)'; c.fillRect(0, 0, W, H); }
-    if (cls === 'storm' && (t % 9000) < 140) { c.fillStyle = 'rgba(255,255,240,.45)'; c.fillRect(0, 0, W, H); }
+    if (cls === 'fog') { c.fillStyle = 'rgba(235,238,240,.18)'; for (let i = 0; i < 4; i++) c.fillRect(((t / (60 + i * 25)) % 640) - 320, 180 + i * 70, 640, 34); c.fillStyle = 'rgba(235,238,240,.18)'; c.fillRect(0, 0, W, FH); }
+    if (cls === 'storm' && (t % 9000) < 140) { c.fillStyle = 'rgba(255,255,240,.45)'; c.fillRect(0, 0, W, FH); }
     if ((env.season === 'autumn' || env.season === 'spring') && !isWet(cls)) {   // folhas secas no outono, pétalas na primavera
       const pc = env.season === 'autumn' ? ['#d9893a', '#b8642f', '#efb04a'] : ['#f6b5cc', '#ffffff', '#f9d0de'];
       for (let k = 0; k < 9; k++) { const u = ((t / (5200 + k * 400)) + k * .37) % 1, x = 30 + k * 31 + Math.sin(t / 800 + k) * 14 + u * 40, y = 150 + u * 330; c.fillStyle = pc[k % 3]; c.save(); c.translate(x, y); c.rotate(t / 500 + k); c.fillRect(-2, -1.5, 4, 3); c.restore(); }
@@ -343,20 +348,20 @@ export function drawAtmosphere(c, sceneName, t, env) {
   }
   // Iluminação: noite azulada, amanhecer/entardecer alaranjados. Dentro de casa, abajur.
   const inside = sceneName === 'house';
-  if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, H); }
-  if (ts.warm > 0) { c.fillStyle = `rgba(255,150,90,${.12 * ts.warm})`; c.fillRect(0, 0, W, H); }
+  if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, FH); }
+  if (ts.warm > 0) { c.fillStyle = `rgba(255,150,90,${.12 * ts.warm})`; c.fillRect(0, 0, W, FH); }
   // Luz apagada: a sala fica escura (azul de noite) por igual. O abajur também desliga.
   if (inside && env.lightsOff) {
     const u = Math.min(1, env.lightsOff), win = c.createRadialGradient(160, 128, 20, 160, 230, 260);
-    win.addColorStop(0, `rgba(10,14,40,${.28 * u})`); win.addColorStop(1, `rgba(8,10,32,${.68 * u})`); c.fillStyle = win; c.fillRect(0, 0, W, H);
+    win.addColorStop(0, `rgba(10,14,40,${.28 * u})`); win.addColorStop(1, `rgba(8,10,32,${.68 * u})`); c.fillStyle = win; c.fillRect(0, 0, W, FH);
     return;
   }
-  if (inside && ts.dark > .15) { const g = c.createRadialGradient(LAMP_SPOT.x, 48, 4, LAMP_SPOT.x, 140, 240); g.addColorStop(0, `rgba(255,226,150,${.22 * ts.dark})`); g.addColorStop(1, 'rgba(255,226,150,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }   // luz da lâmpada do teto
+  if (inside && ts.dark > .15) { const g = c.createRadialGradient(LAMP_SPOT.x, 48, 4, LAMP_SPOT.x, 140, 240); g.addColorStop(0, `rgba(255,226,150,${.22 * ts.dark})`); g.addColorStop(1, 'rgba(255,226,150,0)'); c.fillStyle = g; c.fillRect(0, 0, W, FH); }   // luz da lâmpada do teto
   if (inside && ts.dark > .3) {
     const D = (env.layout || HOUSE_DEFAULT).drawer, lx = D.x + 14, ly = D.y - 84;   // o abajur acompanha o gaveteiro
     const g = c.createRadialGradient(lx, ly, 4, lx, ly, 200);
     g.addColorStop(0, `rgba(255,214,140,${.35 * ts.dark})`); g.addColorStop(1, 'rgba(255,214,140,0)');
-    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = g; c.fillRect(0, 0, W, FH);
   }
   // Fogos por cima do escurecer da noite (brilham de verdade), só no céu, acima das montanhas.
   if (env.fw && !inside) { c.save(); c.beginPath(); c.rect(0, 0, W, 168); c.clip(); c.globalCompositeOperation = 'lighter'; drawFireworks(c, env.fw); c.restore(); }
