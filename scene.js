@@ -345,11 +345,10 @@ export function drawAtmosphere(c, sceneName, t, env) {
   const inside = sceneName === 'house';
   if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, H); }
   if (ts.warm > 0) { c.fillStyle = `rgba(255,150,90,${.12 * ts.warm})`; c.fillRect(0, 0, W, H); }
-  // Luz apagada: a sala fica escura (azul de noite), só a janela continua clarinha. O abajur também desliga.
+  // Luz apagada: a sala fica escura (azul de noite) por igual. O abajur também desliga.
   if (inside && env.lightsOff) {
     const u = Math.min(1, env.lightsOff), win = c.createRadialGradient(160, 128, 20, 160, 230, 260);
     win.addColorStop(0, `rgba(10,14,40,${.28 * u})`); win.addColorStop(1, `rgba(8,10,32,${.68 * u})`); c.fillStyle = win; c.fillRect(0, 0, W, H);
-    c.fillStyle = `rgba(190,210,255,${(ts.dark > .3 ? .10 : .06) * u})`; c.beginPath(); c.moveTo(109, 182); c.lineTo(211, 182); c.lineTo(250, 330); c.lineTo(70, 330); c.closePath(); c.fill();   // luz da janela no chão
     return;
   }
   if (inside && ts.dark > .15) { const g = c.createRadialGradient(LAMP_SPOT.x, 48, 4, LAMP_SPOT.x, 140, 240); g.addColorStop(0, `rgba(255,226,150,${.22 * ts.dark})`); g.addColorStop(1, 'rgba(255,226,150,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }   // luz da lâmpada do teto
