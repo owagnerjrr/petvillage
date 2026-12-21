@@ -118,8 +118,21 @@ let lastNeeds=Date.now();
 const IDLE_SLEEP=5*60000,lateNight=()=>{const h=new Date().getHours();return h>=22||h<6};
 let welcomeDone=false,bootSeen=null;
 let lastActive=Date.now(),hiddenAt=0,arrivalSleep=!!(p&&!p.died&&p.lastSeen&&lateNight()&&Date.now()-p.lastSeen>=IDLE_SLEEP),wakeAt=0,swallowTap=false;
-function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.now());swallowTap=true;setTimeout(()=>swallowTap=false,400)}}
-addEventListener('pointerdown',()=>{lastActive=Date.now();wakeFromIdle()},{capture:true});
+function wakeFromIdle(){if(motion?.idleSleep){Brain.wakeUp(motion,performance.now());swallowTap=true;setTimeout(()=>swallowTap=false,400);if(p?.lightsOff)lightsOn()}}
+// ---------- Apagar a luz: o bichinho vai para a caminha e dorme até amanhecer (6h) ou até alguém mexer no jogo ----------
+let lightFade=0,lightBoot=false;
+const nextMorning=at=>{const d=new Date(at),m=new Date(d.getFullYear(),d.getMonth(),d.getDate(),6);if(d>=m)m.setDate(m.getDate()+1);return +m};
+function lightLabel(){const off=!!p?.lightsOff;$('light').textContent=off?'🌙':'💡';$('light').setAttribute('aria-label',off?'Acender a luz':'Apagar a luz');$('light').classList.toggle('on',off)}
+function lightsOff(){if(!p||p.died||hostDecor)return;if(!indoors)toggleHome();p.lightsOff=Date.now();save();lightLabel();Sound.sfx.tap();
+ const t=performance.now(),m=motion;m.chain=[];Brain.start(m,'nap',t,ctxFor());m.sleepMs=1e9;m.idleSleep=true;toast('💤 Boa noite, '+p.name+'! '+(KIND[p.species]==='bat'?'Ele vai se pendurar para dormir.':'Ele foi para a caminha.'),3200)}
+function lightsOn(quiet){if(!p?.lightsOff)return;delete p.lightsOff;save();lightLabel();if(!quiet)Sound.sfx.tap()}
+$('light').onclick=e=>{e.stopPropagation();if(p?.lightsOff){lightsOn();if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}else lightsOff()};
+function lightTick(m,t){lightFade+=((p?.lightsOff&&indoors?1:0)-lightFade)*.06;if(lightFade<.01)lightFade=0;
+ if(!p?.lightsOff)return;if(Date.now()>=nextMorning(p.lightsOff)){lightsOn(true);if(m.idleSleep)Brain.wakeUp(m,t);toast('☀️ Bom dia! '+p.name+' acordou com o dia clareando.',3500);return}
+ if(lightBoot){lightBoot=false;Brain.sleepNow(m,t,ctxFor());return}   // abriu o jogo com a luz apagada: já está dormindo
+ if(!m.idleSleep&&indoors&&m.beh!=='nap'&&m.beh!=='roost'){Brain.start(m,'nap',t,ctxFor());m.sleepMs=1e9;m.idleSleep=true}}
+if(p?.lightsOff){if(Date.now()>=nextMorning(p.lightsOff)){delete p.lightsOff;save()}else{indoors=true;lightBoot=true}}
+addEventListener('pointerdown',e=>{lastActive=Date.now();if(e.target?.closest?.('#light'))return;wakeFromIdle()},{capture:true});
 addEventListener('keydown',()=>{lastActive=Date.now();wakeFromIdle()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hiddenAt=Date.now();if(p){p.lastSeen=hiddenAt;save()}}else{const away=hiddenAt?Date.now()-hiddenAt:0;lastActive=Date.now();if(p&&!p.died&&lateNight()&&away>=IDLE_SLEEP)arrivalSleep=true;if(Date.now()-weather.at>5*60000)refreshWeather();checkUpdate();welcomeBack(away)}});
 // Atualização automática: quando sai uma versão nova do jogo, ele se recarrega sozinho ao voltar para o app
@@ -128,6 +141,7 @@ let codeTag=null;async function checkUpdate(){try{const tags=await Promise.all([
 checkUpdate();setInterval(()=>{if(!document.hidden)checkUpdate()},20*60000);
 addEventListener('pagehide',()=>{if(p){p.lastSeen=Date.now();save()}});
 function nightTick(m,t,ctx){
+ lightTick(m,t);if(p?.lightsOff)return;
  if(arrivalSleep){arrivalSleep=false;Brain.sleepNow(m,t,ctx);wakeAt=t+1800;return}            // voltou depois de um tempo: já está dormindo...
  if(wakeAt&&t>wakeAt){wakeAt=0;Brain.wakeUp(m,t);return}                                     // ...e acorda na frente do jogador
  if(!m.idleSleep&&!wakeAt&&lateNight()&&Date.now()-lastActive>=IDLE_SLEEP&&!Brain.isAsleep(m)&&m.beh!=='nap'&&m.beh!=='roost'&&!['food','water','medicine','potty','purr','airball','ball'].includes(m.beh)){Brain.start(m,'nap',t,ctx);m.sleepMs=1e9;m.idleSleep=true}}
@@ -307,7 +321,7 @@ function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'
  else{c.font='14px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(icon,ix,iy+.5)}
  c.font='bold 11px system-ui';c.textAlign='left';c.textBaseline='middle';c.fillStyle=sick?'#b3261e':'#674939';c.fillText(label,ix+13,iy+.5);c.restore()}
 
-function toggleHome(){indoors=!indoors;rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
+function toggleHome(){indoors=!indoors;if(!indoors&&p?.lightsOff){lightsOn(true);if(motion?.idleSleep)Brain.wakeUp(motion,performance.now())}rainDismissed=true;$('items').hidden=true;$('shelter').hidden=true;$('home').textContent=indoors?'🌳':'🏠';if(p){p.indoors=indoors;save()}Brain.enterScene(motion,sceneName(),performance.now())}
 $('home').textContent=indoors?'🌳':'🏠';
 
 // ---------- Visitantes (animais de amigos) ----------
@@ -352,8 +366,8 @@ const BOX={x:220,y:428};
 let houseLayout=N.cleanLayout(p?.layout),gardenLayout=N.cleanGarden(p?.layout),appliedLayout=null,appliedGarden=null,gardenOwnedKey='',editing=null;
 const GARDEN_ITEM={feeder:'comedouro',pond:'laguinho',lantern:'lanterna',flowers:'flores'};
 const gardenOwned=()=>new Set(Object.keys(GARDEN_ITEM).filter(k=>hasDecor(GARDEN_ITEM[k])));
-let decorHidden=null;
-function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('decor').hidden=decorHidden}const want=editing?.scene==='house'?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);
+let decorHidden=null,lightHidden=null;
+function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('decor').hidden=decorHidden}const lh=!!hostDecor||!indoors;if(lightHidden!==lh){lightHidden=lh;$('light').hidden=lh;lightLabel()}const want=editing?.scene==='house'?editing.draft:(hostDecor?N.HOUSE_DEFAULT:houseLayout);
  if(want!==appliedLayout){appliedLayout=want;const L=N.setHouseLayout(want);BOX.x=L.box.x;BOX.y=L.box.y}
  const gw=editing?.scene==='garden'?editing.draft:(hostDecor?N.GARDEN_DEFAULT:gardenLayout),own=gardenOwned(),ok=[...own].join();
  if(gw!==appliedGarden||ok!==gardenOwnedKey){appliedGarden=gw;gardenOwnedKey=ok;const G=N.setGardenLayout(gw,own);   // comedouro, laguinho e lanterna mudam também para os bichos e a luz
@@ -512,7 +526,7 @@ let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','c
 function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
 function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{drawFrame(t)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
- const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),carnival:isCarnival(new Date(Date.now()+fwShift)),layout:(applyLayout(),appliedLayout),glayout:appliedGarden,room:hostDecor?null:{wall:p?.layout?.wall,floor:p?.layout?.floor}};
+ const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),carnival:isCarnival(new Date(Date.now()+fwShift)),layout:(applyLayout(),appliedLayout),glayout:appliedGarden,lightsOff:lightFade,room:hostDecor?null:{wall:p?.layout?.wall,floor:p?.layout?.floor}};
  giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);Sound.setCarnival(env.carnival);fireworkTick(env.fw,scene);carnivalTick(env.carnival,t);
  drawBackdrop(c,scene,t,env);
  if(!raining())rainDismissed=false;
