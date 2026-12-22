@@ -134,6 +134,8 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   r = await call(visits, 'A', 'POST', { action: 'react', emoji: '😂' }); ok(r.code === 429, 'reação tem intervalo mínimo');
   r = await call(visits, 'B', 'POST', { action: 'react', emoji: '👋' }); ok(r.code === 200, 'anfitrião reage com visita em casa');
   r = await call(visits, 'B', 'GET'); ok(r.body.reactions?.length === 2 && r.body.reactions.some(x => x.owner_id === a.id && x.emoji === '❤️'), 'todos no jardim veem as reações');
+  await q`INSERT INTO inventory(owner_id,item,qty,equipped) VALUES(${b.id},'gorro',1,true) ON CONFLICT (owner_id,item) DO UPDATE SET qty=1,equipped=true`;
+  r = await call(visits, 'A', 'GET'); { const hp = r.body.pets?.find(x => x.owner_id === b.id); ok(hp && hp.acc?.includes('gorro'), 'visitante vê o gorro do bichinho do amigo'); }
   const n0 = globalThis.__pushed.length;
   await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); ok(globalThis.__pushed.length === n0, 'renovar a visita não avisa de novo');
   const [bp2] = await q`SELECT id FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;

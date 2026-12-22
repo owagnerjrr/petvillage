@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-22';let reported=0;
+const VERSION='2026-12-22b';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -679,7 +679,7 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
   if(visitors.length){const ag=[m,...visitors.map(v=>guestBrain(v,t))];for(let a=0;a<ag.length;a++)for(let k=a+1;k<ag.length;k++){const A=ag[a],B=ag[k];if(A.jump||B.jump||A.beh==='roost'||B.beh==='roost'||A.hidden||B.hidden)continue;const pal=(A.beh==='greet'||A.beh==='chase')&&(B.beh==='greet'||B.beh==='chase'),R=(pal?62:80)*N.depthAt(scene,(A.fy+B.fy)/2);const dx=B.fx-A.fx,dy=(B.fy-A.fy)*2.2,dd=Math.hypot(dx,dy);if(dd<R){const ux=dd>.01?dx/dd:(Math.random()-.5),uy=dd>.01?dy/dd/2.2:0,push=Math.min(3.2,(R-dd)*.12);for(const [Q,s] of [[A,-1],[B,1]]){const nx=Q.fx+ux*push*s,ny=Q.fy+uy*push*s;if(!N.blockedAt(scene,nx,ny)){Q.fx=nx;Q.fy=ny}}}}}
   for(const v of visitors){const b=guestBrain(v,t);bowlFor(b,N.depthAt(scene,b.fy));const age=Math.floor((Date.now()-Date.parse(v.born_at))/DAY),vk=v.species==='cockatiel'?'bird':v.species,vctx={scene,kind:vk,age:ageStage(age),raining:raining(),night:ts.night},vr=Brain.update(b,t,dt,vctx),vd=N.depthAt(scene,b.fy),vmood=b.beh==='greet'||b.beh==='chase'?'happy':(Date.now()-Date.parse(v.fed_at||0)>6*H||Date.now()-Date.parse(v.watered_at||0)>6*H)?'sad':'neutral';if(b.hidden)continue;
    if(b.ball)items.push({y:b.ball.y-.2,draw:()=>drawBall(b.ball,t)});
-   items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',...look(API_NAME[v.species]),mood:vmood,age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
+   items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',...look(API_NAME[v.species]),acc:accFor((v.acc||[]).filter(k=>CATALOG[k])),mood:vmood,age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
     c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
  }
  items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
