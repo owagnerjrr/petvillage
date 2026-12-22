@@ -235,6 +235,21 @@ export function follow(sceneName, a, dt, maxSpeed, accel = 0.0004) {
   if (!a.path?.length) { brake(a, dt, accel); return true; }
   const wp = a.path[0], dx = wp.x - a.fx, dy = wp.y - a.fy, d = Math.hypot(dx, dy), last = a.path.length === 1;
   if (d < (last ? 1.2 : 6)) { a.path.shift(); if (!a.path.length) { a.vx = a.vy = 0; return true; } return follow(sceneName, a, 0, maxSpeed, accel); }
+  // Sem avançar em direção ao ponto por ~1 s (preso entre móveis, indo e voltando): refaz o caminho
+  // uma vez a partir de onde está; se ainda assim não sair do lugar, desiste e deixa o bichinho escolher outra coisa.
+  if (dt) {
+    const goal = a.path[a.path.length - 1];
+    if (a.progGoal !== goal) { a.progGoal = goal; a.progBest = d; a.progT = 0; a.replanned = false; }
+    if (d < a.progBest - 2) { a.progBest = d; a.progT = 0; } else a.progT += dt;
+    if (a.progT > 1000) {
+      if (!a.replanned) {
+        const np = findPath(sceneName, { x: a.fx, y: a.fy }, goal);
+        a.replanned = true; a.progT = 0; a.progBest = Infinity;
+        if (np.length) { a.path = np; a.progGoal = np[np.length - 1]; return follow(sceneName, a, 0, maxSpeed, accel); }
+      }
+      a.path = []; a.vx = a.vy = 0; a.progGoal = null; return true;
+    }
+  }
   let remain = d; for (let k = 1; k < a.path.length; k++) remain += Math.hypot(a.path[k].x - a.path[k - 1].x, a.path[k].y - a.path[k - 1].y);
   const want = Math.min(maxSpeed, Math.sqrt(2 * accel * 1.6 * remain) + 0.01);
   let sp = Math.hypot(a.vx, a.vy);
