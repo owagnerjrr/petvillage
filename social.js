@@ -66,7 +66,13 @@ async function list(){
 // Presente para um amigo: escolhe o item (pago com as suas moedas) e ele chega na mochila do amigo.
 function giftPicker(f){const box=el('div','');box.className='nickbox';const d=el('div','');const list=el('div','');list.className='giftlist';
  d.append(el('h2','Presente para '+(f.pet_name||f.display_name)),el('p','Você paga com as suas moedas e o presente vai direto para a mochila de '+f.display_name+'. Até 3 presentes por dia.'),list);
- for(const [id,icon,name,price] of giftOptions(f.species)){const b=el('button','');b.append(el('b',icon),el('span',name),el('small',price+' 🪙'));b.onclick=async()=>{b.disabled=true;try{const r=await api('friends',{action:'gift',playerId:f.id,item:id});box.remove();onEvent('gift',{coins:r.coins,name,to:f.display_name})}catch(e){b.disabled=false;onEvent('error',e.message)}};list.append(b)}
+ const err=el('p','');err.className='gifterr';err.hidden=true;let busy=false;
+ // O erro aparece dentro da própria janela (antes ficava escondido atrás dela e parecia que nada acontecia).
+ for(const [id,icon,name,price] of giftOptions(f.species)){const b=el('button','');b.append(el('b',icon),el('span',name),el('small',price+' 🪙'));b.onclick=async()=>{if(busy)return;busy=true;b.disabled=true;err.hidden=true;const sm=b.querySelector('small');sm.textContent='enviando…';
+  try{const r=await api('friends',{action:'gift',playerId:f.id,item:id});box.remove();onEvent('gift',{coins:r.coins,name,to:f.display_name})}
+  catch(e){sm.textContent=price+' 🪙';err.textContent=e.message||'Não deu para enviar agora. Tente de novo.';err.hidden=false;if(/já tem/.test(e.message||''))b.querySelector('span').textContent=name+' (já tem)';else b.disabled=false;if(/3 presentes/.test(e.message||''))for(const x of list.querySelectorAll('button'))x.disabled=true}
+  finally{busy=false}};list.append(b)}
+ d.append(err);
  const x=button('Cancelar',()=>box.remove());d.append(x);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 async function open(initial=false){
  // Já tem sessão salva: entra direto, sem mostrar o botão do Google.
