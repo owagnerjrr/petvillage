@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-21e';let reported=0;
+const VERSION='2026-12-22';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -73,14 +73,15 @@ async function care(a){if(!authenticated||!p||p.died)return;
   if(gb&&a!=='clean'&&a!=='blanket'){const gk=careTarget.species==='cockatiel'?'bird':careTarget.species;Brain.trigger(gb,a,performance.now(),{scene:sceneName(),kind:gk,age:2,raining:raining(),night:timeState().night});({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine})[a]?.();if(a==='love'||a==='play')Sound.voice(gk,2,'happy')}
   if(a==='clean')Sound.sfx.clean();if(a==='blanket')Sound.sfx.pop();
   social.care(careTarget.id,a).then(r=>{if(r?.payerCoins!=null){p.coins=r.payerCoins;save()}toast('Cuidado realizado',2000)}).catch(e=>toast(e.message));$('items').hidden=true;return}
- if(a==='medicine'&&!p.sickSince&&!p.coldSince){toast(p.name+' está saudável. Guarde suas moedas!');return}
+ if(a==='medicine'&&!p.sickSince&&!p.coldSince&&!p.fluSince){toast(p.name+' está saudável. Guarde suas moedas!');return}
  const help=a==='food'&&freeFood()?'food':a==='medicine'&&emergencyMed()?'medicine':null,cost=help?0:COST[a]||0;if(p.coins<cost){toast('Moedas insuficientes');return}
  if(help==='food'){p.freeFoodDay=new Date().toDateString();toast('🍽️ Primeira ração do dia: grátis!',2500)}
  if(help==='medicine'){p.helpWeek=weekKey();toast('💊 Ajuda de emergência: o remédio saiu de graça desta vez',4000)}
  if(p.id&&(a!=='love'||Date.now()-lastLoveSync>30000)){if(a==='love')lastLoveSync=Date.now();social.care(p.id,a).then(r=>{clearTimeout(missionT);missionT=setTimeout(loadMissions,2500);if(r?.pet){if(r.pet.coins!=null)p.coins=r.pet.coins;p.covered=r.pet.blanket;save()}}).catch(e=>{if(cost){p.coins+=cost;save()}toast(e.message)})}
- p.coins-=cost;p[a]=Date.now();
+ p.coins-=cost;p[a]=Date.now();if(a==='play')p.funAt=Date.now();
  if(a==='play'&&Date.now()-(p.playReward||0)>=4*H){p.coins+=5;p.playReward=Date.now();toast('Brincadeira! +5 🪙',2500);Sound.sfx.coin()}
- if(a==='medicine'){if(p.sickSince)unlock('curou');p.sickSince=null;p.coldMs=0;p.coldSince=null}
+ if(a==='medicine'){if(p.sickSince)unlock('curou');p.sickSince=null;p.coldMs=0;p.coldSince=null;p.fluSince=null;p.hp=Math.max(p.hp??100,70)}
+ if(a==='love'&&p.fluSince)p.hp=Math.min(100,(p.hp??100)+3);
  if(a==='play')unlock('primeira_bolinha');if(a==='love')stat('love');if(a==='clean')stat('clean');checkAch();
  if(a==='blanket'){p.covered=!p.covered;if(p.covered)p.coldSince=null}
  if(a==='clean'){p.waste=(p.waste||[]).filter(w=>(w.scene||'garden')!==sceneName());p.peeAt=p.poopAt=Date.now()}
@@ -175,8 +176,31 @@ function pottyTick(m,t,ctx){
  if(POTTY_OK.has(m.beh)&&!Brain.isAsleep(m)&&!m.onBed&&!m.jump){m.pottyKind=pottyQueue.shift();Brain.start(m,'potty',t,ctx)}}
 const freeFood=()=>p&&p.freeFoodDay!==new Date().toDateString();
 const weekKey=()=>{const d=new Date(),j=new Date(d.getFullYear(),0,1);return d.getFullYear()+'-'+Math.ceil(((d-j)/DAY+j.getDay()+1)/7)};
-const emergencyMed=()=>p&&(p.sickSince||p.coldSince)&&p.coins<10&&p.helpWeek!==weekKey();
+const emergencyMed=()=>p&&(p.sickSince||p.coldSince||p.fluSince)&&p.coins<10&&p.helpWeek!==weekKey();
 const isWeak=()=>!!p?.sickSince&&Date.now()-p.sickSince>=120*H;
+// ---------- Saúde que oscila, resfriadinho e "fortinho" ----------
+// A barra de saúde cai devagar quando falta cuidado (fome, sede, sujeira, bagunça, carinho, diversão)
+// e sobe sozinha quando está tudo em dia. Nunca abaixo de 35 por isso: doença de verdade continua
+// vindo só de fome/sede/frio prolongados. Saúde baixa ou chuva podem trazer um resfriadinho leve,
+// curado com remédio ou com carinho e descanso. Passeios, minijogos, petiscos e a horta deixam ele fortinho.
+function hpCauses(n){const h=k=>(n-(p[k]||p.born||n))/H,c=[],add=(name,rate,over)=>{if(over>0)c.push([name,rate,over])};
+ // over = há quantas horas o problema existe (só esse tempo conta, mesmo com o jogo fechado)
+ add('fome',1.2,h('food')-7);add('sede',1.5,h('water')-5);
+ if((p.dirt||0)>.6)add('sujeira',.6,24);const w=(p.waste||[]).length;if(w>=3)add('bagunça',.2*w,24);
+ add('falta de carinho',.4,h('love')-24);add('falta de diversão',.3,Math.min(h('play'),h('funAt'))-36);return c}
+const fitOn=()=>(p?.fit||0)>=.5;
+function fitBump(v,why){if(!p)return;const was=fitOn();p.fit=Math.min(1,(p.fit||0)+v);p.hp=Math.min(100,(p.hp??100)+v*20);p.funAt=Date.now();if(!was&&fitOn())toast('💪 '+p.name+' está fortinho! '+why,3500);save()}
+function healthTick(n,dt){p.hp??=100;p.hpAt??=n;const hrs=Math.min(72,Math.max(0,(n-p.hpAt)/H));p.hpAt=n;if(!hrs)return;
+ const c=hpCauses(n),down=c.reduce((a,x)=>a+x[1]*Math.min(hrs,x[2]),0),bad=c.reduce((a,x)=>Math.max(a,Math.min(hrs,x[2])),0);
+ p.hp=Math.min(100,p.hp+(2+2*(p.fit||0))*(hrs-bad));if(down)p.hp=Math.max(Math.min(p.hp,35),p.hp-down);
+ p.fit=Math.max(0,(p.fit||0)-.1*hrs/24);
+ if(down&&p.hp<60&&!p.sickSince&&n-(p.hpWarnAt||0)>12*H){p.hpWarnAt=n;toast(p.name+' não está se sentindo muito bem ('+c.map(x=>x[0]).slice(0,2).join(' e ')+')',5000)}
+ // Resfriadinho: raro, mais provável com saúde baixa ou depois de pegar chuva; no máximo um a cada 5 dias.
+ if(!p.fluSince&&!p.sickSince&&n-(p.fluLast||0)>5*DAY){let per=p.hp<50?.03:p.hp<70?.01:.002;if(raining()&&!indoors)per+=.02;per*=1-.6*(p.fit||0);
+  if(Math.random()<1-Math.pow(1-per,hrs)){p.fluSince=n;p.fluLast=n;p.restMs=0;toast('🤧 '+p.name+' pegou um resfriadinho. Remédio, carinho e um soninho ajudam!',6000)}}
+ if(p.fluSince){if(Brain.isAsleep(motion)||p.lightsOff)p.restMs=(p.restMs||0)+Math.min(dt,hrs*H);
+  if((p.restMs>=2*H&&p.hp>=60)||(n-p.fluSince>36*H&&p.hp>=75)){p.fluSince=null;p.restMs=0;toast('😊 '+p.name+' sarou do resfriadinho!',4000);Brain.trigger(motion,'love',performance.now(),ctxFor())}}}
+function healthValue(n){if(p.sickSince)return Math.max(0,100-(n-p.sickSince)/(240*H)*100);if(p.coldSince)return Math.max(60,Math.min(p.hp??100,100-(p.coldMs||0)/(6*H)*40));return p.fluSince?Math.min(p.hp??100,70):(p.hp??100)}
 function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastNeeds);lastNeeds=n;if(bootSeen===null)bootSeen=p.lastSeen||n;if(!document.hidden)p.lastSeen=n;
  p.waste??=[];p.peeAt??=p.born;p.poopAt??=p.born;
  if(p.coldSince&&p.coldMs==null)p.coldSince=null;   // dados antigos: não pune frio não observado
@@ -195,6 +219,7 @@ function needs(){if(!p||p.died)return;let n=Date.now(),dt=Math.min(60000,n-lastN
  if(isWeak()&&(!p.warnedAt||p.warnedAt<p.sickSince)){p.warnedAt=n;toast(p.name+' está muito fraquinho 😢 Dê remédio para ele se recuperar 💊',8000)}
  // Doença salva no servidor (para todos os aparelhos verem o mesmo estado).
  if(p.id&&social?.online()&&p.sickSince&&p.sickSynced!==p.sickSince){const v=p.sickSince;social.call('status',{petId:p.id,sickSince:new Date(v).toISOString()}).then(()=>{p.sickSynced=v;save()}).catch(()=>{})}
+ healthTick(n,dt);
  remind();
  save()}
 // Lembretes: com o jogo aberto em segundo plano, avisa quando o animal precisa de cuidados.
@@ -208,14 +233,14 @@ async function pushSubscribe(report){try{const why=!social?.online()?'offline':!
 async function pushUnsubscribe(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){if(social?.online())await social.call('push',{action:'unsubscribe',endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe()}}catch{}}
 const within=(pr,ms)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(Error('tempo esgotado')),ms))]);
 // ---------- Novidades (uma vez por versão) e Como jogar ----------
-const NEWS_ID='2026-12-21';
-const NEWS=[['🛁','Banho','Seu bichinho se suja na chuva e nos passeios. Na mochila, toque em Banho e esfregue com o dedo!'],['🥕','Horta','Plante cenoura, morango ou girassol, regue todo dia e colha para ganhar moedas.'],['💡','Lâmpada no teto','Dentro de casa, toque na lâmpada para apagar a luz e pôr seu bichinho para dormir.'],['🚶','Passeio','Leve seu bichinho ao parque ou à praia e traga coisinhas para a coleção.'],['🛋️','Decorar','Arraste os móveis da casa e as coisas do jardim para onde quiser.']];
+const NEWS_ID='2026-12-22';
+const NEWS=[['❤️','Saúde de verdade','A saúde agora cai devagar com sujeira, bagunça ou falta de carinho e volta quando está tudo em dia. Cuidado com o resfriadinho 🤧, e passeie para ele ficar fortinho 💪!'],['🛁','Banho','Seu bichinho se suja na chuva e nos passeios. Na mochila, toque em Banho e esfregue com o dedo!'],['🥕','Horta','Plante cenoura, morango ou girassol, regue todo dia e colha para ganhar moedas.'],['💡','Lâmpada no teto','Dentro de casa, toque na lâmpada para apagar a luz e pôr seu bichinho para dormir.'],['🚶','Passeio','Leve seu bichinho ao parque ou à praia e traga coisinhas para a coleção.'],['🛋️','Decorar','Arraste os móveis da casa e as coisas do jardim para onde quiser.']];
 function sheet(title,build){const box=document.createElement('div');box.className='nickbox helpbox';const d=document.createElement('div');const h=document.createElement('h2');h.textContent=title;const body=document.createElement('div');build(body);
  const close=document.createElement('button');close.textContent='Entendi';close.style.cssText='background:#5aa55a;color:#fff;font-weight:700';close.onclick=()=>box.remove();d.append(h,body,close);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box);return box}
 function li(parent,items){const ul=document.createElement('ul');for(const t of items){const l=document.createElement('li');l.textContent=t;ul.append(l)}parent.append(ul);return ul}
 function showNews(force){if(!p||p.died||!authenticated)return;try{if(!force&&(localStorage.getItem('pv-news')===NEWS_ID||!localStorage.getItem('pv-tour')))return;localStorage.setItem('pv-news',NEWS_ID)}catch{}
  sheet('✨ O que há de novo',b=>{b.className='news';li(b,NEWS.map(([i,t,x])=>i+' '+t+': '+x));const m=document.createElement('p');m.style.cssText='font-size:12px;color:#a08870;margin:6px 0 0';m.textContent='Tudo isso está explicado em 🎒 › Mais › Como jogar.';b.append(m)})}
-const HELP=[['🍗 Cuidados',['Alimentar, dar água, carinho e limpar ficam na 🎒 mochila, em Cuidar.','As barrinhas de baixo mostram como ele está. Se ficar doente, use o Remédio.','🛁 Banho: quando ele estiver sujinho, toque em Banho e esfregue com o dedo até fazer espuma.','🛏️ O cobertor deixa ele quentinho nos dias frios.']],
+const HELP=[['🍗 Cuidados',['Alimentar, dar água, carinho e limpar ficam na 🎒 mochila, em Cuidar.','As barrinhas de baixo mostram como ele está. A saúde cai devagar com fome, sede, sujeira, bagunça ou falta de carinho e brincadeira, e volta sozinha quando está tudo em dia.','🤧 Às vezes ele pega um resfriadinho: remédio resolve na hora, e carinho com um bom soninho também curam.','💪 Passeios, minijogos, petiscos e verdurinhas da horta deixam ele fortinho: a saúde volta mais rápido e ele adoece menos.','Se ficar doente de verdade (muito tempo sem comida ou água, ou passando frio), use o Remédio.','🛁 Banho: quando ele estiver sujinho, toque em Banho e esfregue com o dedo até fazer espuma.','🛏️ O cobertor deixa ele quentinho nos dias frios.']],
  ['🏠 Casa e jardim',['A casinha na lateral leva para dentro e para fora. Na chuva, leve ele para dentro.','💡 Toque na lâmpada do teto para apagar a luz: ele vai dormir até amanhecer ou até você mexer no jogo.','🛋️ O botão de sofá deixa arrastar os móveis da casa e as coisas do jardim.','Paredes e pisos novos ficam na loja, em Decoração.']],
  ['🎾 Brincar',['Em Brincar, escolha um brinquedo ou um jogo.','🍪 Chuva de petiscos e 🙈 Esconde-esconde dão moedas até 3 vezes por dia, cada um.','🚶 Passeio: parque ou praia; toque nas coisinhas pelo caminho para a coleção.','🎓 Truques: treine e depois peça para ele fazer.']],
  ['🥕 Horta',['4 canteiros: plante uma semente, ela já vem regada.','A planta só cresce enquanto está molhada: regue pelo menos uma vez por dia.','Quando estiver pronta, toque para colher e ganhar moedas.']],
@@ -227,7 +252,7 @@ $('help').onclick=openHelp;
 // ---------- Horta ----------
 function openHorta(){if(!p||p.died)return;$('items').hidden=true;if(!(social?.online()&&p.id)){toast('Entre com sua conta Google para usar a horta 🥕',3500);return}
  return hortaUI({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
-  call:(action,extra)=>social.call('rewards',{action,...extra}),onCoins:n=>{if(Number.isFinite(n)){p.coins=n;save()}}})}
+  call:async(action,extra)=>{const r=await social.call('rewards',{action,...extra});if(action==='horta_harvest')fitBump(.1,'Comida fresquinha da horta!');return r},onCoins:n=>{if(Number.isFinite(n)){p.coins=n;save()}}})}
 // ---------- Sujeira e banho ----------
 // O bichinho vai se sujando aos pouquinhos, bem mais rápido brincando na chuva ou passeando. Banho: esfregar com o dedo até
 // fazer bastante espuma, enxaguar e ele se chacoalha.
@@ -383,15 +408,15 @@ function drawYarn(b,t,alpha){const d=N.depthAt(sceneName(),b.y),r=(N.BALL_R+1)*d
 function bowl(x,y,kind,d){oval(x,y,15*d,5*d,'#5c4436');oval(x,y-3*d,13*d,5*d,kind==='water'?'#5b8fb8':'#d06a5a');oval(x,y-5*d,10*d,3*d,kind==='water'?'#9bcddd':'#b4733e')}
 
 // Humor visível no rosto: triste com necessidades baixas, feliz quando bem cuidado.
-function petMood(){if(!p)return'neutral';const n=Date.now(),food=1-(n-p.food)/(7*H),water=1-(n-p.water)/(5*H);if(p.sickSince||p.coldSince||food<.25||water<.25)return'sad';if(food>.5&&water>.5&&(p.waste||[]).length<2)return'happy';return'neutral'}
+function petMood(){if(!p)return'neutral';const n=Date.now(),food=1-(n-p.food)/(7*H),water=1-(n-p.water)/(5*H);if(p.sickSince||p.coldSince||p.fluSince||food<.25||water<.25||(p.hp??100)<50)return'sad';if(food>.5&&water>.5&&(p.waste||[]).length<2)return'happy';return'neutral'}
 // Casinha da calopsita num poste (dentro de casa). Dormindo, aparece a cabecinha na entrada.
 function birdhouse(x,y,inside,t){c.save();c.globalAlpha=.25;oval(x+2,y+2,16,4,'#3b2a20');c.restore();rect(x-3,y-60,6,60,'#8a6a4c');rect(x-12,y-3,24,5,'#8a6a4c');poly([[x-18,y-102],[x+18,y-102],[x+18,y-62],[x-18,y-62]],'#e3b27a');rect(x-16,y-100,4,36,'#d39f68');rect(x+10,y-100,4,36,'#d39f68');poly([[x-24,y-100],[x,y-122],[x+24,y-100]],'#c45b4a');rect(x-20,y-103,40,3,'#a44a3c');oval(x,y-84,7,7,'#3b2a20');rect(x-1,y-72,2,6,'#8a6a4c');rect(x-6,y-68,12,2,'#8a6a4c');if(inside){const k=colors[p.color]||'#eee3b8';oval(x,y-82,5.5,5,'#f6e6a0');poly([[x-2,y-87],[x+1,y-96],[x+4,y-88]],'#f6e6a0');rect(x-3,y-82,2,1,'#3b2e2a');rect(x+1,y-82,2,1,'#3b2e2a');rect(x+2,y-80,2,2,'#e99c53')}}
 // Rodinha do hamster (aparece no lugar do vaso de planta).
 function wheel(x,y,spin,front){const R=33,cy=y-R-2;if(front){c.save();c.translate(x,cy);c.lineWidth=4;c.strokeStyle='rgba(91,143,184,.9)';c.beginPath();c.arc(0,0,R,Math.PI*.05,Math.PI*.95);c.stroke();c.lineWidth=1.5;c.strokeStyle='rgba(155,205,221,.55)';for(let k=0;k<8;k++){const a=spin+k*Math.PI/4;if(Math.sin(a)<.2)continue;c.beginPath();c.moveTo(Math.cos(a)*R*.55,Math.sin(a)*R*.55);c.lineTo(Math.cos(a)*R,Math.sin(a)*R);c.stroke()}c.restore();return}c.save();c.globalAlpha=.25;oval(x,y+2,30,5,'#3b2a20');c.restore();rect(x-14,y-3,28,4,'#8a6a4c');rect(x-12,cy,4,y-cy,'#8a6a4c');rect(x+8,cy,4,y-cy,'#8a6a4c');c.save();c.translate(x,cy);c.fillStyle='rgba(220,238,245,.35)';c.beginPath();c.arc(0,0,R,0,7);c.fill();c.lineWidth=5;c.strokeStyle='#5b8fb8';c.beginPath();c.arc(0,0,R,0,7);c.stroke();c.lineWidth=2;c.strokeStyle='#9bcddd';for(let k=0;k<12;k++){const a=spin+k*Math.PI/6;c.beginPath();c.moveTo(Math.cos(a)*(R-2),Math.sin(a)*(R-2));c.lineTo(Math.cos(a)*(R-6),Math.sin(a)*(R-6));c.stroke()}for(let k=0;k<4;k++){const a=spin+k*Math.PI/2;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*(R-3),Math.sin(a)*(R-3));c.stroke()}c.fillStyle='#5b8fb8';c.fillRect(-4,-4,8,8);c.restore()}
 // Balão de necessidade acima do animal.
-function needIcon(){if(!p)return null;const n=Date.now(),h=k=>(n-p[k])/H;if(p.sickSince)return'🤒';if(p.coldSince)return'🥶';if(h('food')>=7)return'🍗';if(h('water')>=5)return'💧';if((p.waste||[]).length>=3)return'🧹';return null}
+function needIcon(){if(!p)return null;const n=Date.now(),h=k=>(n-p[k])/H;if(p.sickSince)return'🤒';if(p.fluSince)return'🤧';if(p.coldSince)return'🥶';if(h('food')>=7)return'🍗';if(h('water')>=5)return'💧';if((p.waste||[]).length>=3)return'🧹';return null}
 // Balão com ícone + legenda curta. Doença: balão vermelho com cruz médica, sempre visível e pulsando.
-const NEED_LABEL={'🤒':'Doente','🥶':'Com frio','🍗':'Fome','💧':'Sede','🧹':'Limpar'};
+const NEED_LABEL={'🤒':'Doente','🤧':'Resfriado','🥶':'Com frio','🍗':'Fome','💧':'Sede','🧹':'Limpar'};
 function bubble(x,y,icon,t=0){const sick=icon==='🤒',label=NEED_LABEL[icon]||'';
  if(sick){   // doença: só a cruz médica, num balão compacto que pulsa (sem texto)
   const pulse=.5+.5*Math.sin(t/260),s=26,bx=Math.round(x-s/2),by=Math.round(y-s-6);c.save();c.fillStyle='#fff1f0';c.strokeStyle=`rgb(${200+40*pulse},${60-20*pulse},${55-20*pulse})`;c.lineWidth=2.2;
@@ -631,7 +656,7 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
   nightTick(m,t,ctx);pottyTick(m,t,ctx);socialTick(t,scene);wildTick(m,t,dt,ctx,scene,ts);
   if(t>(m.nextVoice||0)){m.nextVoice=t+30000+Math.random()*50000;if(!Brain.isAsleep(m)&&m.nextVoice>40000)Sound.voice(ctx.kind,ctx.age,petMood())}
   if(t>(m.ambAt||0)){m.ambAt=t+250;Sound.ambience(performance.now(),{raining:raining(),night:ts.night,inside:indoors,scene})}
-  let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince)pose='cold'}
+  let pose=r.pose;if(!['nap','walk','run','jump','reach','crouch','purr','love'].includes(pose)){if(p.sickSince)pose='sick';else if(p.coldSince||(p.fluSince&&(t%7000)<2200))pose='cold'}
   const rest=['nap','lie','roll'].includes(pose),ground=m.fy-r.jump*d;
   petTouch=m.hidden?{x:22,rx:20,top:200,bottom:250}:pose==='hang'?{x:m.fx,rx:30*scale,top:ground,bottom:ground+80*scale}:{x:m.fx+m.dir*4*scale,rx:43*scale,top:ground-(rest?43:84)*scale,bottom:ground+3*scale};
   for(const w of p.waste||[])if((w.scene||'garden')===scene)items.push({y:w.y-1,draw:()=>drawWaste(w,t)});
@@ -670,10 +695,10 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
 // Interface atualizada no máximo 2 vezes por segundo (evita reflow a cada quadro).
 function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Math.floor((n-p[k])/H);
  $('hudName').textContent=p.name;$('info').textContent=weather.temp===null?'Pet Village':weatherIcon(weather.code,weather.isDay)+' '+Math.round(weather.temp)+'°C';$('hudAge').textContent=stageName(age)+' · '+(age===0?'chegou hoje':age+(age===1?' dia':' dias'));
- const health=p.sickSince?Math.max(0,100-(n-p.sickSince)/(240*H)*100):p.coldSince?Math.max(60,100-(p.coldMs||0)/(6*H)*40):100;
+ const health=healthValue(n);
  for(const [key,value] of [['health',health],['food',Math.max(0,100-(n-p.food)/H*100/7)],['water',Math.max(0,100-(n-p.water)/H*100/5)]]){let v=Math.round(value);$(key+'Bar').style.width=v+'%';$(key+'Bar').style.filter=v<30?'saturate(1.6) hue-rotate(-40deg)':'';$(key+'Num').textContent=v+'%'}
  $('coins').textContent='🪙 '+p.coins;$('name').textContent=p.name;
- $('status').textContent=stageName(age)+' · '+(personality().label)+' · '+(elapsed('food')>=7?'Com fome':'Alimentado')+' · '+(elapsed('water')>=5?'Com sede':'Hidratado')+' · '+((p.waste||[]).length?'Precisa de limpeza':'Limpo')+(p.sickSince?(isWeak()?' · Muito fraquinho':' · Doente'):'')+(p.coldSince?' · Com frio':'')+(p.covered?' · Com cobertor':'')}
+ $('status').textContent=stageName(age)+' · '+(personality().label)+' · '+(elapsed('food')>=7?'Com fome':'Alimentado')+' · '+(elapsed('water')>=5?'Com sede':'Hidratado')+' · '+((p.waste||[]).length?'Precisa de limpeza':'Limpo')+(p.sickSince?(isWeak()?' · Muito fraquinho':' · Doente'):'')+(p.fluSince?' · Resfriadinho':'')+(p.coldSince?' · Com frio':'')+(fitOn()?' · Fortinho 💪':'')+(p.covered?' · Com cobertor':'')}
 
 social=setupSocial({onReactions:(list,myId,on)=>{$('reactbar').hidden=!on;for(const r of list){const k=r.owner_id+'|'+r.at;if(seenReacts.has(k))continue;seenReacts.add(k);if(r.owner_id===myId)continue;bubbles.set(r.owner_id,{emoji:r.emoji,t0:performance.now()});Sound.sfx.tap()}},onDecor:d=>{hostDecor=d},giftOptions:sp=>['petisco','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory'),...customIds('consumable'),...Object.keys(TOY_FOR),...customIds('toy')].filter(k=>CATALOG[k]&&!hiddenItems.has(k)&&(!sp||toyOk(k,sp==='cockatiel'?'bird':sp))).map(id=>[id,CATALOG[id][0],CATALOG[id][1],CATALOG[id][3]]),
  onEvent:(e,x)=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo');if(e==='error')toast(x);
@@ -790,19 +815,19 @@ $('decor').onclick=startDecor;
 function openWalkUI(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  return openWalk({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
   onStart:async place=>online()?social.call('rewards',{action:'walk_start',place}):null,
-  onFinish:async(walkId,place,found,early)=>{p.dirt=Math.min(1,(p.dirt||0)+(early?.15:.4));p.collection=[...new Set([...(p.collection||[]),...found])];save();if(!online()||!walkId)return{offline:true};const r=await social.call('rewards',{action:'walk_finish',walkId,found,early:!!early});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
+  onFinish:async(walkId,place,found,early)=>{fitBump(early?.06:.18,'Passear faz bem.');p.dirt=Math.min(1,(p.dirt||0)+(early?.15:.4));p.collection=[...new Set([...(p.collection||[]),...found])];save();if(!online()||!walkId)return{offline:true};const r=await social.call('rewards',{action:'walk_finish',walkId,found,early:!!early});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Minijogo: esconde-esconde ----------
 function openHide(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  return openHideSeek({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
   onStart:async()=>online()?social.call('rewards',{action:'mg_start',game:'esconde'}):null,
   loadRank:async()=>online()?(await social.call('rewards',{action:'mg_rank',game:'esconde'})).rank:[],
-  onFinish:async(playId,score)=>{if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
+  onFinish:async(playId,score)=>{fitBump(.08,'Brincar faz bem.');if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Minijogo ----------
 function openMg(){if(!p||p.died)return;const online=()=>social?.online()&&p.id;
  openMinigame({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:accFor(p.acc),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
   onStart:async()=>online()?social.call('rewards',{action:'mg_start'}):null,
   loadRank:async()=>online()?(await social.call('rewards',{action:'mg_rank'})).rank:[],
-  onFinish:async(playId,score)=>{if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
+  onFinish:async(playId,score)=>{fitBump(.08,'Brincar faz bem.');if(!online()||!playId)return{offline:true};const r=await social.call('rewards',{action:'mg_finish',playId,score});if(Number.isFinite(r.coins)){p.coins=r.coins;save()}return r}})}
 // ---------- Truques ----------
 const TRICKS={sentar:['🐾','Sentar','sit'],deitar:['💤','Deitar','lie'],rolar:['🙃','Rolar','roll'],girar:['🌀','Girar','spin'],pular:['⬆️','Pular','binky'],voar:['🪽','Dar uma volta voando','fly']};
 const trickList=()=>KIND[p.species]==='bird'||KIND[p.species]==='bat'?['sentar','girar','pular','voar']:['sentar','deitar','rolar','girar','pular'];
@@ -859,7 +884,7 @@ function careTiles(){if(!p)return;const elapsed=k=>Math.floor((Date.now()-p[k])/
  const dirty=(p.waste||[]).length;T('tClean',dirty?'need':null,dirty?'precisa limpar':'grátis');
  const reward=Date.now()-(p.playReward||0)>=4*H;T('tPlay',null,reward?'rende +5 🪙':'brincar');
  T('tBlanket',p.covered?'on':(p.coldSince?'need':null),p.covered?'ligado':(p.coldSince?'está com frio!':'desligado'));
- T('tMed',p.sickSince||p.coldSince?'alert':null,p.sickSince||p.coldSince?(emergencyMed()?'grátis · cuide já!':isWeak()?'10 🪙 · urgente!':'10 🪙 · doente!'):'10 🪙')}
+ T('tMed',p.sickSince||p.coldSince||p.fluSince?'alert':null,p.sickSince||p.coldSince?(emergencyMed()?'grátis · cuide já!':isWeak()?'10 🪙 · urgente!':'10 🪙 · doente!'):(p.fluSince?'10 🪙 · resfriado':'10 🪙'))}
 function chips(opts,cur,pick){const d=document.createElement('div');d.className='chips';for(const [k,l,n] of opts){const b=document.createElement('button');b.textContent=l;if(n!=null){const i=document.createElement('i');i.textContent=n;b.append(i)}if(k===cur)b.className='on';b.onclick=()=>{pick(k);openItems();$('items').scrollTop=0};d.append(b)}return d}
 const sect=t=>{const h=document.createElement('h4');h.className='sect';h.textContent=t;return h};
 const GARDEN_DECOR=new Set(['flores','comedouro','laguinho','lanterna']);
@@ -903,7 +928,7 @@ function openItems(){
  for(const id of Object.keys(TOY_FOR))if(p.inv[id]&&toyOk(id)){const [icon,name]=CATALOG[id],on=toyKind()===id;rows.push(row(icon,name,on?'Brinquedo favorito: aparece quando você brinca':'Brinquedo',on?'':'Usar',async()=>{p.toy=id;save();openItems()}))}
  });
  grp('🍪 Petiscos',()=>{
- for(const id of ['petisco',...customIds('consumable')])if(p.inv[id]&&CATALOG[id])rows.push(row(CATALOG[id][0],CATALOG[id][1],'Você tem '+p.inv[id],'Dar',go(async()=>{await shop('use',id);Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();save();toast(p.name+' adorou: '+CATALOG[id][1]+'!')})));
+ for(const id of ['petisco',...customIds('consumable')])if(p.inv[id]&&CATALOG[id])rows.push(row(CATALOG[id][0],CATALOG[id][1],'Você tem '+p.inv[id],'Dar',go(async()=>{await shop('use',id);Sound.sfx.eat();Brain.trigger(motion,'love',performance.now(),ctxFor());p.love=Date.now();fitBump(.05,'Petisco gostoso!');save();toast(p.name+' adorou: '+CATALOG[id][1]+'!')})));
  });
  grp('🖼️ Paredes e pisos',()=>{
  // Papel de parede e piso: escolha qual usar (um de cada); "padrão" volta ao original.
