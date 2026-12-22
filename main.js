@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-22c';let reported=0;
+const VERSION='2026-12-22d';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -249,6 +249,18 @@ const HELP=[['🍗 Cuidados',['Alimentar, dar água, carinho e limpar ficam na �
  ['🪙 Moedas e prêmios',['Prêmio diário, missões, minijogos, passeios e horta dão moedas.','Gaste na loja da mochila: comida, brinquedos, acessórios e decoração.']]];
 function openHelp(){$('items').hidden=true;sheet('❓ Como jogar',b=>{b.className='help';for(const [t,items] of HELP){const d=document.createElement('details');const s=document.createElement('summary');s.textContent=t;d.append(s);li(d,items);b.append(d)}b.firstChild.open=true})}
 $('help').onclick=openHelp;
+// ---------- Fechar painéis de qualquer lugar ----------
+// Um "✕" fixo no topo de cada painel (mochila, amigos...), que acompanha a rolagem,
+// e o botão Voltar do Android também fecha o painel ou a janela aberta em vez de sair do jogo.
+const openSheets=()=>[...document.querySelectorAll('section:not([hidden]):not(#adopt):not(#farewell)')];
+function topLayer(){const boxes=[...document.querySelectorAll('.nickbox,.mgbox')];return boxes[boxes.length-1]||openSheets().pop()||null}
+function closeLayer(el){if(!el)return false;if(el.matches('section'))el.hidden=true;else{const c=[...el.querySelectorAll('button')].find(b=>/^(Cancelar|Fechar|Entendi|Voltar|Agora não)$/.test(b.textContent.trim())||b.classList.contains('mgback'));if(c)c.click();else el.remove()}return true}
+function ensureX(sec){if(sec.id==='adopt'||sec.id==='farewell'||sec.firstElementChild?.classList.contains('sheetbar'))return;const bar=document.createElement('div');bar.className='sheetbar';const x=document.createElement('button');x.className='sheetx';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Fechar');x.onclick=e=>{e.stopPropagation();sec.hidden=true};bar.append(x);sec.prepend(bar)}
+let backArmed=false;
+function armBack(){if(backArmed)return;backArmed=true;try{history.pushState({pvLayer:1},'')}catch{}}
+addEventListener('popstate',()=>{backArmed=false;const el=topLayer();if(el){closeLayer(el);if(topLayer())armBack()}else history.back()});
+new MutationObserver(()=>{for(const sec of document.querySelectorAll('section:not([hidden])'))ensureX(sec);if(topLayer())armBack()}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+
 // ---------- Horta ----------
 function openHorta(){if(!p||p.died)return;$('items').hidden=true;if(!(social?.online()&&p.id)){toast('Entre com sua conta Google para usar a horta 🥕',3500);return}
  return hortaUI({pet:{name:p.name,fur:colors[p.color],look:look(p.species),acc:petAcc(),age:ageStage(ageDays())},kind:KIND[p.species],sound:Sound.sfx,
