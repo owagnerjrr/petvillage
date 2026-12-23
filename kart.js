@@ -489,7 +489,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const g0 = gridSpot(tr, mySlot ?? cpuN);
     const player = { kind: 'me', name: pet.name, owner: me, x: g0.x, y: g0.y, a: g0.a, v: 0, steer: 0, boost: 0, bumpT: 0, sprites: kartSprites({ species: pet.kind, fur: pet.fur, ...pet.look, acc: pet.acc, age: pet.age }, KART_COL[0]) };
     racers.unshift(player);
-    for (const r of racers) Object.assign(r, { tr: progressTracker(tr, r.x, r.y), st: 0, odo: 0, hop: 0, hv: 0, spin: 0, squash: 0, v: r.v || 0 });
+    for (const r of racers) Object.assign(r, { px: r.x, py: r.y, pa: r.a, tr: progressTracker(tr, r.x, r.y), st: 0, odo: 0, hop: 0, hv: 0, spin: 0, squash: 0, v: r.v || 0 });
     const mini = document.createElement('canvas'); mini.width = mini.height = 140; { const m = mini.getContext('2d'); m.scale(140 / WORLD, 140 / WORLD); m.beginPath(); tr.pts.forEach((p, i) => i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)); m.closePath(); m.lineJoin = 'round'; m.strokeStyle = 'rgba(40,30,20,.55)'; m.lineWidth = WORLD * .07; m.stroke(); m.strokeStyle = '#fff'; m.lineWidth = WORLD * .038; m.stroke(); }
     // caixas-surpresa: 3 fileiras de 5 por volta
     const boxes = []; for (const f of [.07, .44, .7]) { const i = Math.round(tr.m * f), q = tr.pts[i]; for (const l of [-.66, -.33, 0, .33, .66]) boxes.push({ x: q.x - Math.sin(q.a) * l * HW, y: q.y + Math.cos(q.a) * l * HW, on: 0 }); }
@@ -668,6 +668,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function simulate(dt) {
     const { tr, player, racers } = race, total = LAPS * tr.len;
     race.acc += dt;
+    // Corrida ao vivo: se este celular ficou para trás do relógio combinado (demorou a montar a pista, travou), recupera aos poucos.
+    if (race.live?.at && liveNet && race.cd <= 0 && !race.done) { const lag = liveNet.serverNow() - race.live.at - race.t; if (lag > 120) race.acc += Math.min(lag, 400) / 1000; }
     if (race.cfg.mode === 'live') {   // karts dos amigos: posição recebida pela rede, desenhada ~150 ms atrás (movimento liso)
       const now = performance.now() - 150;
       for (const r of racers) if (r.kind === 'remote' && r.buf?.length) {
@@ -800,10 +802,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
   function frame(now) {
     raf = requestAnimationFrame(frame); if (closed || !race) return;
-    const dt = Math.min(.05, (now - race.last) / 1000); race.last = now;
+    const dt = Math.max(0, Math.min(.12, (now - race.last) / 1000)); race.last = Math.max(race.last, now);   // nunca tempo negativo (o quadro pode ter começado antes de a pista ficar pronta) e, em celular lento (até ~8 quadros/s), a corrida não fica em câmera lenta
     if (st === 'race') simulate(dt);
     const { player, tr, T } = race;
-    const al = st === 'race' ? Math.min(1, race.acc / DT) : 1, ip = r => r.px == null ? [r.x, r.y, r.a] : [r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pa + angDiff(r.pa, r.a) * al];
+    const al = st === 'race' ? Math.max(0, Math.min(1, race.acc / DT)) : 1, ip = r => r.px == null ? [r.x, r.y, r.a] : [r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pa + angDiff(r.pa, r.a) * al];
     const [pxi, pyi, pai] = ip(player), camT = pai + angDiff(pai, player.mv ?? pai) * .45;   // a câmera olha para onde o kart está indo (mais estável na derrapagem)
     race.camA += angDiff(race.camA, camT) * Math.min(1, dt * 7.5);
     const cam = { x: pxi - Math.cos(race.camA) * CAMD, y: pyi - Math.sin(race.camA) * CAMD, a: race.camA };

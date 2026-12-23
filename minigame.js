@@ -60,7 +60,7 @@ export function openMinigame({ pet, kind, onStart, onFinish, sound, loadRank }) 
   }
   function frame(t) {
     raf = requestAnimationFrame(frame); if (closed) return;
-    const dt = Math.min(50, t - (last || t)); last = t; env.t = t;
+    const dt = Math.max(0, Math.min(50, t - (last || t))); last = Math.max(last, t); env.t = t;
     drawBackdrop(c, 'garden', t, env);
     const gy = groundY();
     if (st === 'play') {
