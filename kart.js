@@ -305,7 +305,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   back.style.cssText = 'top:calc(env(safe-area-inset-top) + 10px);bottom:auto;left:10px'; box.append(back);
   let liveNet = null;
   let st = 'menu', raf = 0, closed = false, home = null, race = null, keys = { l: 0, r: 0 }, touches = new Map();
-  const close = () => { closed = true; try { liveNet?.close(); } catch { } liveNet = null; if (toastEl) toastEl.style.visibility = ''; cancelAnimationFrame(raf); engine?.(-1); removeEventListener('resize', fit); removeEventListener('keydown', kd); removeEventListener('keyup', ku); box.remove(); };
+  const close = () => { closed = true; try { leaveRoom(); } catch { } try { liveNet?.close(); } catch { } liveNet = null; if (toastEl) toastEl.style.visibility = ''; cancelAnimationFrame(raf); engine?.(-1); removeEventListener('resize', fit); removeEventListener('keydown', kd); removeEventListener('keyup', ku); box.remove(); };
   const btn = (txt, fn, main) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; if (main) b.style.cssText = 'background:#5aa55a;color:#fff;font-weight:700;flex:1'; return b; };
   const el = (tag, txt, css) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; return e; };
   function show(title, text, buttons, extra) {
@@ -390,8 +390,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     show('🔴 Entrando na sala…', 'Só um instante.', []);
     try { lobby(await call('kart_live_join', { roomId })); } catch (e) { show('Não deu para entrar', e.message || 'A sala não está mais disponível.', [btn('Menu', menu, true)]); }
   }
+  // Sala que eu abri e ainda não começou: se eu sair, ela fecha (os convites somem para os amigos).
+  let myOpenRoom = null;
+  const leaveRoom = () => { const id = myOpenRoom; myOpenRoom = null; if (id) call('kart_live_leave', { roomId: id }).catch(() => { }); };
   async function lobby(resp) {
     const { room, me: myId } = resp; let present = [], started = false;
+    if (room.host === myId) myOpenRoom = room.id;
     show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []);
     try { const [a, b] = await Promise.all([loadedTags, liveTags()]); if (a && b && !a.split('|').includes('') && !b.split('|').includes('') && a !== b) {
       show('Atualização da corrida', 'Saiu uma versão nova da corrida ao vivo. Toque em Atualizar e você volta direto para a sala.', [btn('Atualizar', () => { location.href = '/?corrida=' + room.id; }, true), btn('Menu', menu)]); return; } } catch { }
@@ -401,8 +405,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (e.brave) { const box = el('div', null, 'display:grid;gap:6px;font-size:14px;color:#6b5240');
         for (const t of ['1. Toque no leão 🦁 do Brave (ao lado do endereço; no app, abra o menu ⋮ do Brave).', '2. Desligue o escudo para o Pet Village.', '3. Volte aqui e toque em Tentar de novo.']) box.append(el('div', t));
         show('🦁 O Brave bloqueou a corrida ao vivo', 'O escudo do navegador Brave impede a conexão com os amigos. O resto do jogo funciona normal; só a corrida ao vivo precisa dele desligado.',
-          [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)], box); return; }
-      show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)]); return; }
+          [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', () => { leaveRoom(); menu(); })], box); return; }
+      show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', () => { leaveRoom(); menu(); })]); return; }
     if (closed) { liveNet.close(); return; }
     const isHost = room.host === myId, byId = Object.fromEntries(room.members.map(m => [m.id, m]));
     const render = () => {
@@ -410,13 +414,13 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       const list = el('div'); list.className = 'mgrank'; list.append(el('b', `${TRACKS[room.track].icon} ${TRACKS[room.track].name}`));
       for (const m of room.members) { const on = present.includes(m.id) || m.id === myId, l = el('div'); l.append(el('span', `${on ? '🟢' : '⏳'} ${m.id === myId ? 'Você' : m.nick} · ${m.pet}`), el('b', on ? 'na sala' : 'chamado')); list.append(l); }
       const n = new Set([...present, myId]).size, buttons = [];
-      if (isHost) { const b = btn(n >= 2 ? `Começar (${n} pilotos)` : 'Esperando amigos…', () => { if (n < 2) return; const order = room.members.map(m => m.id).filter(id => id === myId || present.includes(id)); call('kart_live_start', { roomId: room.id }).catch(() => { }); liveNet.publish('start', { order }); begin(order); }, true); b.disabled = n < 2; buttons.push(b); }
-      buttons.push(btn('Sair da sala', () => { liveNet?.close(); liveNet = null; menu(); }));
+      if (isHost) { const b = btn(n >= 2 ? `Começar (${n} pilotos)` : 'Esperando amigos…', () => { if (n < 2) return; const order = room.members.map(m => m.id).filter(id => id === myId || present.includes(id)); call('kart_live_start', { roomId: room.id }).catch(() => { }); const at = liveNet.serverNow() + 7000; liveNet.publish('start', { order, at }); begin(order, at); }, true); b.disabled = n < 2; buttons.push(b); }
+      buttons.push(btn('Sair da sala', () => { liveNet?.close(); liveNet = null; leaveRoom(); menu(); }));
       show('🔴 Sala ao vivo', isHost ? 'Quando seus amigos aparecerem com 🟢, toque em Começar.' : 'Esperando quem abriu a sala começar…', buttons, list);
     };
-    const begin = order => { if (started) return; started = true; start({ mode: 'live', track: room.track, live: { room, myId, order, byId } }); };
+    const begin = (order, at) => { if (started) return; started = true; myOpenRoom = null; start({ mode: 'live', track: room.track, live: { room, myId, order, byId, at } }); };
     liveNet.onPresence(list => { present = list.map(p => p.id); render(); });
-    liveNet.onMessage((name, data) => { if (name === 'start' && !started) begin(data.order || []); else if (race?.cfg?.mode === 'live') liveMsg(name, data); });
+    liveNet.onMessage((name, data) => { if (name === 'start' && !started) begin(data.order || [], data.at); else if (race?.cfg?.mode === 'live') liveMsg(name, data); });
     st = 'lobby'; render();
   }
   // mensagens durante a corrida ao vivo
@@ -675,7 +679,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     while (race.acc >= DT) {
       race.acc -= DT;
       for (const r of racers) { r.px = r.x; r.py = r.y; r.pa = r.a; }   // estado anterior, para desenhar entre dois passos (movimento liso em telas de 90/120 Hz)
-      if (race.cd > 0) { race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
+      if (race.cd > 0) { if (race.live?.at && liveNet) race.cd = Math.max(0, (race.live.at - liveNet.serverNow()) / 1000); else race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
       const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, (globalThis.__pvKartAuto === 'drift' || globalThis.__pvKartAuto === 'hold') && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
       player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5);
@@ -881,7 +885,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         if (pl.rolling <= 0) { c.font = '700 10px system-ui'; c.fillStyle = 'rgba(30,24,20,.75)'; c.fillText('toque!', bx, by2 + 44); } }
       else { c.save(); c.setLineDash([5, 5]); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(bx, by2, 22, 0, 7); c.stroke(); c.restore(); c.font = '700 9px system-ui'; c.textAlign = 'center'; c.fillStyle = 'rgba(30,24,20,.55)'; c.fillText('sem item', bx, by2 + 3); }   // vazio: só o contorno tracejado
     }
-    if (race.cd > 0) {
+    if (race.cd > 3.6) { c.font = '900 34px system-ui'; c.textAlign = 'center'; c.lineWidth = 7; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText('Prontos?', W / 2, LH * .4); c.fillStyle = '#fff'; c.fillText('Prontos?', W / 2, LH * .4); }   // esperando a largada combinada
+    else if (race.cd > 0) {
       const n = Math.ceil(race.cd - .6); if (n !== race.beeped && n >= 0) { race.beeped = n; n > 0 ? sound?.beep?.() : sound?.go?.(); }
       c.font = '900 64px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; const txt = n > 0 ? String(n) : 'JÁ!';
       if (race.cd > .6 || n === 0) { c.strokeText(txt, W / 2, LH * .4); c.fillStyle = n > 0 ? '#fff' : '#ffd34d'; c.fillText(txt, W / 2, LH * .4); }

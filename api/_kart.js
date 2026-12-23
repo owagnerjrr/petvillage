@@ -47,6 +47,7 @@ async function ensure(sql) {
   await sql`CREATE TABLE IF NOT EXISTS kart_challenges (id bigserial PRIMARY KEY,from_id uuid NOT NULL REFERENCES players(id),to_id uuid NOT NULL REFERENCES players(id),track text NOT NULL,run_id bigint NOT NULL,from_time integer NOT NULL,status text NOT NULL DEFAULT 'pending',to_time integer,winner uuid,created_at timestamptz NOT NULL DEFAULT now(),done_at timestamptz)`;
   await sql`CREATE TABLE IF NOT EXISTS kart_rooms (id bigserial PRIMARY KEY,host_id uuid NOT NULL REFERENCES players(id),track text NOT NULL,status text NOT NULL DEFAULT 'open',created_at timestamptz NOT NULL DEFAULT now(),prize_done boolean NOT NULL DEFAULT false)`;
   await sql`CREATE TABLE IF NOT EXISTS kart_room_members (room_id bigint NOT NULL REFERENCES kart_rooms(id) ON DELETE CASCADE,player_id uuid NOT NULL REFERENCES players(id),invited_at timestamptz NOT NULL DEFAULT now(),joined boolean NOT NULL DEFAULT false,time_ms integer,PRIMARY KEY(room_id,player_id))`;
+  await sql`ALTER TABLE kart_room_members ADD COLUMN IF NOT EXISTS declined boolean NOT NULL DEFAULT false`;   // "Agora não": o convite não volta
   await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;
   await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
 }
@@ -99,7 +100,7 @@ export async function kart(sql, me, per, b, res) {
       SELECT a.id::text AS id,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick,p.name AS pet FROM f JOIN players a ON a.id=f.id JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL ORDER BY nick LIMIT 50`;
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM kart_runs WHERE owner_id=${me.id} AND reward>0 AND finished_at>(${per.day}::date AT TIME ZONE 'America/Sao_Paulo')`;
     const live = await sql`SELECT r.id::text AS id,r.track,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick FROM kart_room_members m JOIN kart_rooms r ON r.id=m.room_id JOIN players a ON a.id=r.host_id
-      WHERE m.player_id=${me.id} AND NOT m.joined AND r.status='open' AND r.created_at>now()-interval '10 minutes' ORDER BY r.created_at DESC LIMIT 5`;
+      WHERE m.player_id=${me.id} AND NOT m.joined AND NOT m.declined AND r.status='open' AND r.created_at>now()-interval '10 minutes' ORDER BY r.created_at DESC LIMIT 5`;
     return res.json({ week, track: gpTrack, gp, challenges, results, friends, prize, live, liveOn: !!process.env.ABLY_API_KEY, me: String(me.id), coinsLeft: Math.max(0, KART_DAILY - n) });
   }
   if (action === 'kart_start') {
@@ -211,6 +212,14 @@ export async function kart(sql, me, per, b, res) {
     const r = await liveRoom(sql, me, id); if (!r) return res.status(404).json({ error: 'Sala não encontrada' });
     if (action === 'kart_live_join') { if (r.status !== 'open' || r.age > 600) return res.status(409).json({ error: 'Essa corrida já começou ou expirou' }); await sql`UPDATE kart_room_members SET joined=true WHERE room_id=${id} AND player_id=${me.id}`; }
     return res.json({ room: r, me: String(me.id), token: await ablyToken(String(me.id), 'kart:live:' + id) });
+  }
+  if (action === 'kart_live_decline') {   // convidado tocou em "Agora não": some de vez para ele
+    const id = Number(b.roomId); if (!Number.isSafeInteger(id)) return res.status(400).json({ error: 'Sala inválida' });
+    await sql`UPDATE kart_room_members SET declined=true WHERE room_id=${id} AND player_id=${me.id} AND NOT joined`; return res.json({ ok: true });
+  }
+  if (action === 'kart_live_leave') {   // quem abriu a sala saiu antes de começar (ou não conectou): a sala fecha e os convites somem
+    const id = Number(b.roomId); if (!Number.isSafeInteger(id)) return res.status(400).json({ error: 'Sala inválida' });
+    await sql`UPDATE kart_rooms SET status='closed' WHERE id=${id} AND host_id=${me.id} AND status='open'`; return res.json({ ok: true });
   }
   if (action === 'kart_live_start') {   // o dono da sala começa: ninguém mais entra
     const id = Number(b.roomId); await sql`UPDATE kart_rooms SET status='racing' WHERE id=${id} AND host_id=${me.id} AND status='open'`; return res.json({ ok: true });
