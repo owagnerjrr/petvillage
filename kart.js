@@ -1,4 +1,4 @@
-// Corrida de kart da Pet Village: pista em perspectiva (estilo "modo 7"), 3 voltas, botões na tela.
+// Corrida de kart da Pet Village: pista em perspectiva (estilo "modo 7"), botões na tela.
 // Modos: Grande Prêmio da semana (contra os "fantasmas" dos amigos), desafios entre amigos e corrida livre.
 // Pistas e personagens são originais da Pet Village. O servidor confere cada corrida antes de valer.
 import { drawPet } from './sprites.js';
@@ -404,7 +404,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
   // Derrapagem (só o seu kart): segure a curva em velocidade, o kart dá um pulinho e escorrega; ao soltar, ganha um miniturbo
   // (azul depois de 0,7 s, laranja depois de 1,5 s). Também há "escorregada": o kart aponta para um lado e anda um pouco para o outro.
-  const driftLvl = t => t > 2.3 ? 3 : t > 1.3 ? 2 : t > .55 ? 1 : 0;   // tempo de derrapagem para cada cor de faísca
+  const driftLvl = t => t > 1.9 ? 3 : t > 1.1 ? 2 : t > .5 ? 1 : 0;   // tempo de derrapagem para cada cor de faísca
   function drift(r, dt, off) {
     const inp = Math.abs(r.inp) === 1 ? r.inp : 0;
     r.idleT = inp ? 0 : (r.idleT || 0) + dt;
@@ -414,7 +414,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       return null;
     }
     // continua derrapando enquanto algum botão estiver apertado: para dentro fecha a curva, para fora abre; soltando, sai o turbo
-    if (r.idleT > .12 || r.v < VMAX * .4 || off || r.spin > 0) {
+    if (r.idleT > .25 || r.v < VMAX * .35 || r.spin > 0) {   // passar um pouco da zebra não corta a derrapagem
       const lvl = driftLvl(r.drift); r.drift = 0; r.holdT = 0;
       if (lvl && !off) {   // miniturbo: azul (curto), laranja (médio) e roxo (super, derrapando bastante)
         r.boost = Math.max(r.boost, [0, .7, 1.25, 1.9][lvl]); r.boostK = [0, .75, 1, 1.15][lvl]; if (r === race.player || Math.hypot(r.x - race.player.x, r.y - race.player.y) < 220) { (sound?.miniturbo || sound?.boost)?.(); if (lvl === 3 && r === race.player) sound?.boost?.(); } emote(r, ['', '💨', '🔥', '🚀'][lvl]);
@@ -423,7 +423,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       return null;
     }
     const before = r.drift; r.drift += dt; if (r === race.player && driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
-    return inp === r.dDir ? r.dDir * 1.35 : inp ? r.dDir * .3 : r.dDir * .8;
+    return inp === r.dDir ? r.dDir * .52 : inp ? r.dDir * .16 : r.dDir * .4;   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
   }
   // ---------- itens ----------
   const ITEMS = { banana: '🍌', bolinha: '🎾', abelha: '🐝', trovoada: '⛈️', cenoura: '🥕', bolha: '🫧' };
@@ -514,7 +514,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.tr.step(r.x, r.y);
     const lat = lateral(tr, r);
     if (Math.abs(lat) > WALL) {   // cerca na beira da pista: o kart pula e, se vier rápido, rodopia
-      const p = tr.pts[r.tr.i], k = Math.sign(lat) * WALL; r.x = p.x - Math.sin(p.a) * k; r.y = p.y + Math.cos(p.a) * k; r.tr.step(r.x, r.y);
+      const p = tr.pts[r.tr.i], ex = lat - Math.sign(lat) * WALL; r.x += Math.sin(p.a) * ex; r.y -= Math.cos(p.a) * ex; r.tr.step(r.x, r.y);   // empurra só para o lado (não "anda" junto da cerca)
       r.mv = r.a; r.drift = 0; if ((r.bumpT || 0) <= 0) { const hard = r.v > VMAX * .8 && Math.abs(angDiff(p.a, r.a)) > .45; r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); }
     }
     r.bumpT = Math.max(0, (r.bumpT || 0) - dt);
@@ -537,6 +537,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   // Piloto automático que derrapa (só para os testes automáticos).
   function driftBot(r, tr) {
     const a = cpuSteer(r, tr), k = curvature(tr)[(r.tr.i + 25) % tr.m];
+    if (globalThis.__pvKartAuto === 'hold') { const k2 = curvature(tr)[(r.tr.i + 8) % tr.m]; return Math.abs(k) > 1 / 360 || (r.drift && Math.abs(k2) > 1 / 500) ? Math.sign(r.drift ? r.dDir : k) : a; }   // como uma pessoa: só segura o botão a curva toda
     if (!r.drift) return Math.abs(k) > 1 / 330 && a * Math.sign(k) > -.2 ? Math.sign(k) : a;
     if (Math.abs(k) < 1 / 700) return 0;
     return a * r.dDir > .25 ? r.dDir : -r.dDir;
@@ -552,7 +553,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       race.acc -= DT;
       if (race.cd > 0) { race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
-      const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, globalThis.__pvKartAuto === 'drift' && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
+      const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, (globalThis.__pvKartAuto === 'drift' || globalThis.__pvKartAuto === 'hold') && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
       player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5); player.steer += (want - player.steer) * Math.min(1, DT * 16);
       if (race.done && player.hop <= 0 && player.hv <= 0 && Math.random() < DT * 2) player.hv = 70;   // comemora pulando
       stepKart(player, player.steer, DT, tr);

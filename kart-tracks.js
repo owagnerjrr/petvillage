@@ -7,7 +7,7 @@ export const HW = 100;                 // meia largura da pista (pista larga, bo
 export const VMAX = 340;              // velocidade máxima na pista (unidades/s)
 export const VBOOST = 470;            // velocidade com turbo
 export const VOFF = 170;              // velocidade máxima fora da pista
-export const LAPS = 3;
+export const LAPS = 2;   // pistas longas: 2 voltas (cerca de 1 min e meio por corrida)
 export const SAMPLE_MS = 100;         // o fantasma guarda a posição a cada 100 ms
 export const START_BACK = 60;         // o grid de largada fica um pouco antes da linha
 
