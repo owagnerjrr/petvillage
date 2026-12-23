@@ -357,6 +357,10 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
       const vi = await call(visits, 'KF', 'GET'); ok(vi.body.kartInvite?.id === roomId && vi.body.kartInvite.track === 'neve', 'ao vivo: convite chega no jardim (aviso na hora)');
       const vh = await call(visits, 'B', 'GET'); ok(!vh.body.kartInvite, 'ao vivo: quem criou a sala não recebe convite');
       let hk = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); ok(hk.body.liveOn && hk.body.live.some(x => x.id === roomId), 'ao vivo: amigo vê o convite');
+      { const lv2 = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [kf.id] }); const r2 = lv2.body.room.id;
+        await call(rewards, 'KF', 'POST', { action: 'kart_live_decline', roomId: r2 }); const v2 = await call(visits, 'KF', 'GET'); ok(v2.body.kartInvite?.id !== r2, 'ao vivo: "Agora não" faz o convite sumir');
+        const lv3 = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [kf.id] }); await call(rewards, 'B', 'POST', { action: 'kart_live_leave', roomId: lv3.body.room.id });
+        const v3 = await call(visits, 'KF', 'GET'); ok(v3.body.kartInvite?.id !== lv3.body.room.id, 'ao vivo: sala fechada por quem abriu some dos convites'); }
       let jn = await call(rewards, 'KX', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 404, 'ao vivo: quem não foi chamado não entra');
       jn = await call(rewards, 'KF', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 200 && jn.body.room.members.length === 2, 'ao vivo: amigo entra');
       await call(rewards, 'B', 'POST', { action: 'kart_live_start', roomId });

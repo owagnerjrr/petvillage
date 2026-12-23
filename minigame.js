@@ -17,7 +17,7 @@ export function openMinigame({ pet, kind, onStart, onFinish, sound, loadRank }) 
   let st = 'intro', raf = 0, t0 = 0, last = 0, score = 0, items = [], spawnAt = 0, px = W / 2, tx = W / 2, dir = 1, stunUntil = 0, pops = [], playId = null, closed = false, moved = 0;
   const groundY = () => cv.height - 568 + GROUND;
   const env = { ts: timeState(), cls: 'clear', season: season(new Date()), t: 0 };
-  const close = () => { closed = true; cancelAnimationFrame(raf); removeEventListener('resize', fit); box.remove(); };
+  const close = () => { closed = true; cancelAnimationFrame(raf); removeEventListener('resize', fit); removeEventListener('keydown', kd); box.remove(); };
   const btn = (txt, fn, main) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; if (main) b.style.cssText = 'background:#5aa55a;color:#fff;font-weight:700;flex:1'; return b; };
   function show(title, text, buttons) {
     panel.replaceChildren(); panel.hidden = false;
@@ -45,7 +45,8 @@ export function openMinigame({ pet, kind, onStart, onFinish, sound, loadRank }) 
   const toX = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width * W; };
   cv.addEventListener('pointerdown', e => { tx = toX(e); cv.setPointerCapture?.(e.pointerId); });
   cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') tx = toX(e); });
-  addEventListener('keydown', e => { if (e.key === 'ArrowLeft') tx = Math.max(20, px - 50); if (e.key === 'ArrowRight') tx = Math.min(W - 20, px + 50); });
+  const kd = e => { if (e.key === 'ArrowLeft') tx = Math.max(20, px - 50); if (e.key === 'ArrowRight') tx = Math.min(W - 20, px + 50); };
+  addEventListener('keydown', kd);
 
   function drawItem(it) {
     const { x, y } = it; c.save(); c.translate(x, y); c.rotate(it.spin);

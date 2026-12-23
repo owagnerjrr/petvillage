@@ -33,6 +33,8 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
       clearTimeout(t); report('brave'); const e = new Error('brave'); e.brave = true; fail(e); } });
     client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); report(st.current); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
   }).catch(e => { try { client.close(); } catch { } throw e; });
+  // Relógio da Ably (o mesmo para todos): a largada é marcada nele, então todos largam juntos mesmo com o relógio do celular diferente.
+  let offset = 0; try { const a = Date.now(), srv = await Promise.race([client.time(), new Promise((_, f) => setTimeout(f, 4000))]), b = Date.now(); if (Number.isFinite(srv)) offset = srv - (a + b) / 2; } catch { }
   const ch = client.channels.get(channelName);
   const msgCbs = [], presCbs = [];
   await ch.subscribe(m => { for (const f of msgCbs) f(m.name, m.data, m.clientId); });
@@ -42,6 +44,7 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
   emitPresence();
   return {
     publish: (name, data) => { try { ch.publish(name, data); } catch { } },
+    serverNow: () => Date.now() + offset,
     onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emitPresence(); },
     close: () => { try { ch.presence.leave(); } catch { } try { client.close(); } catch { } },
   };
@@ -56,5 +59,5 @@ function localTransport(name, me, info) {
     if (t === 'bye') { peers.delete(from); emit(); return; }
     for (const f of msgCbs) f(d.name, d.data, from); };
   send('hello', info); const iv = setInterval(() => send('here', info), 1000);
-  return { publish: (n, data) => send('m', { name: n, data }), onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emit(); }, close: () => { clearInterval(iv); send('bye'); bc.close(); } };
+  return { serverNow: () => Date.now(), publish: (n, data) => send('m', { name: n, data }), onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emit(); }, close: () => { clearInterval(iv); send('bye'); bc.close(); } };
 }

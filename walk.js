@@ -3,7 +3,8 @@
 // O que foi coletado vai para a "Coleção dos passeios"; as moedas são decididas pelo servidor.
 import { drawPet } from './sprites.js';
 
-const W = 320, SECONDS = 60, SPEED = .045, R = 2;   // px/ms do mundo; R = resolução dobrada (traços mais lisos)
+const W = 320, SECONDS = 60, SPEED = .045;   // px/ms do mundo
+let R = 2;   // resolução dobrada (traços mais lisos); celulares mais lentos caem para 1,5 ou 1 sozinhos
 export const WALK_ITEMS = {
   parque: { folha: ['🍂', 'Folha de outono'], flor: ['🌼', 'Flor do campo'], pinha: ['🌰', 'Pinha'], pena: ['🪶', 'Pena colorida'], trevo: ['🍀', 'Trevo de quatro folhas', true] },
   praia: { concha: ['🐚', 'Concha'], estrela: ['⭐', 'Estrela-do-mar'], pedra: ['🪨', 'Pedrinha lisa'], caracol: ['🌀', 'Conchinha caracol'], perola: ['⚪', 'Pérola', true] },
@@ -20,6 +21,7 @@ export function openWalk({ pet, kind, onStart, onFinish, sound }) {
   // Botão de voltar durante o passeio
   const back = document.createElement('button'); back.className = 'mgback'; back.textContent = '← Voltar'; back.hidden = true; box.append(back);
   back.onclick = () => { if (st !== 'walk') return; const was = pause, stopAt = performance.now(); pause = 1e15; st = 'ask'; show('Voltar para casa?', `${pet.name} leva para casa o que já coletou. As moedas do passeio só valem quando ele vai até o fim.`, [btn('Continuar passeio', () => { panel.hidden = true; st = 'walk'; const now = performance.now(); t0 += now - stopAt; nextItem += now - stopAt; nextNpc += now - stopAt; pause = was; last = now; }), btn('Voltar agora', () => finish(true), true)]); };
+  let slow = 16.7, slowN = 0;
   let st = 'intro', place = 'parque', raf = 0, closed = false, t0 = 0, last = 0, wx = 0, items = [], npcs = [], got = [], pops = [], nextItem = 0, nextNpc = 0, pause = 0, greet = null, walkId = null, crabs = [], gulls = [];
   const H = () => LH, G = () => Math.round(H() * .64);   // linha do chão (pés): um pouco abaixo do meio, com céu e chão equilibrados
   const close = () => { closed = true; cancelAnimationFrame(raf); removeEventListener('resize', fit); box.remove(); };
@@ -122,7 +124,9 @@ export function openWalk({ pet, kind, onStart, onFinish, sound }) {
 
   function frame(t) {
     raf = requestAnimationFrame(frame); if (closed) return;
-    const dt = Math.min(50, t - (last || t)); last = t; const g = G();
+    const raw = t - (last || t), dt = Math.min(50, raw); last = t; const g = G();
+    // Qualidade automática: se o celular não acompanha (quadros lentos seguidos), desenha com menos pixels.
+    if (st === 'walk' && raw > 0 && raw < 200) { slow = slow * .95 + raw * .05; if (++slowN > 90 && slow > 21 && R > 1) { R = R > 1.5 ? 1.5 : 1; fit(); slowN = 0; slow = 16.7; } }
     const moving = st === 'walk' && t > pause && !greet;
     if (moving) wx += dt * SPEED;
     (place === 'praia' ? drawBeach : drawPark)(t);
@@ -132,7 +136,8 @@ export function openWalk({ pet, kind, onStart, onFinish, sound }) {
       if (t > nextNpc) { nextNpc = t + 14000 + Math.random() * 9000; const pool = NPC.filter(n => n[0] !== kind), [sp, fur] = pool[Math.floor(Math.random() * pool.length)]; npcs.push({ sp, fur, x: wx + W + 40, y: g - 8, met: false }); }
       if (place === 'praia' && Math.random() < .004 && crabs.length < 2) crabs.push({ x: wx + W + 10, y: g + 20 + Math.random() * 30, v: -.03 - Math.random() * .03 });
       if (place === 'praia' && Math.random() < .003 && gulls.length < 2) gulls.push({ x: -20, y: 60 + Math.random() * 80, v: .05 + Math.random() * .04 });
-      for (const n of npcs) { n.x -= dt * .03; if (!n.met && n.x - wx < 160 + 72) { n.met = true; greet = { n, at: t }; sound?.tweet?.(); pops.push({ x: 160 + 24, y: g - 80, t0: t, txt: '💗' }); } }
+      for (const n of npcs) { if (greet?.n !== n) { n.x -= dt * .03; n.walked = (n.walked || 0) + dt * .03; }   // parado enquanto cumprimenta   // passos contam o quanto ele andou (antes a perna girava ao contrário)
+        if (!n.met && n.x - wx < 160 + 72) { n.met = true; greet = { n, at: t }; sound?.tweet?.(); pops.push({ x: 160 + 24, y: g - 80, t0: t, txt: '💗' }); } }
       if (greet && t - greet.at > 1600) greet = null;
       for (const k of crabs) k.x += k.v * dt; for (const k of gulls) k.x += k.v * dt;
       crabs = crabs.filter(k => k.x - wx > -30); gulls = gulls.filter(k => k.x < W + 30); npcs = npcs.filter(n => n.x - wx > -60); items = items.filter(i => (!i.taken || t - i.taken < 300) && i.x - wx > -30);
@@ -144,7 +149,7 @@ export function openWalk({ pet, kind, onStart, onFinish, sound }) {
     for (const k of gulls) drawGull(k.x, k.y, t);
     for (const it of items) if (!it.taken) drawItem(it, it.x - wx);
     for (const k of crabs) drawCrab(k.x - wx, k.y, t);
-    for (const n of npcs) drawPet(c, { species: n.sp, fur: n.fur, age: 2, x: n.x - wx, y: n.y - 44, dir: -1, facing: 'side', pose: greet?.n === n ? 'sit' : 'walk', elapsed: t, distance: n.x * 1.4, mood: 'happy' });
+    for (const n of npcs) drawPet(c, { species: n.sp, fur: n.fur, age: 2, x: n.x - wx, y: n.y - 44, dir: -1, facing: 'side', pose: greet?.n === n ? 'sit' : 'walk', elapsed: t, distance: (n.walked || 0) * 1.4, mood: 'happy' });
     if (st !== 'intro') drawPet(c, { ...pet.look, species: kind, fur: pet.fur, acc: pet.acc, age: pet.age, x: 160, y: g - 52, dir: 1, facing: 'side', pose: moving ? 'walk' : t < pause ? 'crouch' : 'sit', elapsed: t, distance: wx * 1.4, mood: 'happy' });
     pops = pops.filter(q => t - q.t0 < 900);
     for (const q of pops) { const u = (t - q.t0) / 900; c.globalAlpha = 1 - u; c.font = '20px system-ui,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; c.textAlign = 'center'; c.fillText(q.txt, q.x, q.y - u * 34); c.globalAlpha = 1; }

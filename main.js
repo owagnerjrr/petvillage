@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-26';let reported=0;
+const VERSION='2026-12-27';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -259,7 +259,7 @@ function ensureX(sec){if(sec.dataset.locked==='1'){sec.querySelector(':scope>.sh
 let backArmed=false;
 function armBack(){if(backArmed)return;backArmed=true;try{history.pushState({pvLayer:1},'')}catch{}}
 addEventListener('popstate',()=>{backArmed=false;const el=topLayer();if(el){closeLayer(el);if(topLayer())armBack()}else history.back()});
-new MutationObserver(()=>{for(const sec of document.querySelectorAll('section:not([hidden])'))ensureX(sec);if(topLayer())armBack()}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
+let layerQueued=false;new MutationObserver(()=>{if(layerQueued)return;layerQueued=true;queueMicrotask(()=>{layerQueued=false;for(const sec of document.querySelectorAll('section:not([hidden])'))ensureX(sec);if(topLayer())armBack()})}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden']});
 
 // ---------- Horta ----------
 function openHorta(){if(!p||p.died)return;$('items').hidden=true;if(!(social?.online()&&p.id)){toast('Entre com sua conta Google para usar a horta 🥕',3500);return}
@@ -646,7 +646,9 @@ let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','c
 // Celular mais fraco: se desenhar em alta definição pesar, volta sozinho para a definição normal.
 let qSum=0,qN=0;function quality(ms){if(K<2)return;qSum+=ms;if(++qN<180)return;const avg=qSum/qN;qSum=qN=0;if(avg>12){lowRes=true;try{localStorage.setItem('pv-sd','1')}catch{}fitCanvas()}}
 function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
-function frame(t){const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{const a=performance.now();drawFrame(t);quality(performance.now()-a)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
+// Com um minijogo/corrida em tela cheia por cima, o jardim de trás não é desenhado (economiza bateria e evita travadas).
+const fullLayers=document.getElementsByClassName('mgbox');
+function frame(t){if(fullLayers.length){lastDraw=t;requestAnimationFrame(frame);return}const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{const a=performance.now();drawFrame(t);quality(performance.now()-a)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
 function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.max(0,t-lastT));lastT=t;
  const scene=sceneName(),ts=timeState(),cls=weatherClass(weather.code),env={t,ts,cls,foodFresh:p&&Date.now()-p.food<2*H,season:season(new Date(),coords?.lat),luxBed:hasDecor('camaluxo'),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),rug:hasDecor('tapete'),flowers:hasDecor('flores'),xmas:isXmas(),gift:isXmas()&&giftDay()&&!!p&&!p.ach?.[giftKey()],fw:fwNow(),carnival:isCarnival(new Date(Date.now()+fwShift)),layout:(applyLayout(),appliedLayout),glayout:appliedGarden,lightsOff:lightFade,room:hostDecor?null:{wall:p?.layout?.wall,floor:p?.layout?.floor}};
  giftSpot=env.gift&&scene==='house'?{x:env.layout.tree.x-22,y:env.layout.tree.y-2}:null;{const B=!hostDecor&&bdayInfo();cakeSpot=B?(scene==='house'?{x:env.layout.carpet.x-44,y:env.layout.carpet.y+18}:{x:96,y:456}):null}Sound.setFestive(env.xmas);Sound.setCarnival(env.carnival);fireworkTick(env.fw,scene);carnivalTick(env.carnival,t);
@@ -714,15 +716,16 @@ function updateHud(){if(!p)return;const n=Date.now(),age=ageDays(),elapsed=k=>Ma
 
 // ---------- Convite para a corrida ao vivo ----------
 // Aparece na hora (o jardim consulta o servidor a cada 30 s) e também quando a pessoa toca na notificação do celular.
-const seenKartInv=new Set();let kartInvBox=null;
-function kartInvite(inv){if(!inv||!p||p.died||seenKartInv.has(inv.id)||document.querySelector('.mgbox'))return;seenKartInv.add(inv.id);kartInvBox?.remove();
+const seenKartInv=new Set((()=>{try{return JSON.parse(localStorage.getItem('pv-kart-inv')||'[]')}catch{return[]}})());let kartInvBox=null;
+const kartInvSeen=id=>{seenKartInv.add(String(id));try{localStorage.setItem('pv-kart-inv',JSON.stringify([...seenKartInv].slice(-30)))}catch{}};
+function kartInvite(inv){if(!inv||!p||p.died||seenKartInv.has(String(inv.id))||document.querySelector('.mgbox'))return;kartInvSeen(inv.id);kartInvBox?.remove();
  const box=document.createElement('div');box.className='nickbox helpbox';const d=document.createElement('div');const h=document.createElement('h2');h.textContent='🔴 Corrida ao vivo!';
  const t=document.createElement('p');t.textContent=`${inv.nick} te chamou para correr agora${inv.track?' na pista '+({jardim:'Jardim',praia:'Praia',horta:'Horta',neve:'Neve'}[inv.track]||inv.track):''}. Entre na sala para correrem juntos!`;
  const go=document.createElement('button');go.textContent='🏎️ Entrar na corrida';go.style.cssText='background:#d9534f;color:#fff;font-weight:700';go.onclick=()=>{box.remove();kartInvBox=null;openKartUI(inv.id)};
- const no=document.createElement('button');no.textContent='Agora não';no.onclick=()=>{box.remove();kartInvBox=null};
+ const no=document.createElement('button');no.textContent='Agora não';no.onclick=()=>{box.remove();kartInvBox=null;social?.call('rewards',{action:'kart_live_decline',roomId:inv.id}).catch(()=>{})};
  d.append(h,t,go,no);box.append(d);document.body.append(box);kartInvBox=box;Sound.sfx.go?.();if(navigator.vibrate)try{navigator.vibrate([120,60,120])}catch{}}
-function kartFromLink(){const id=new URLSearchParams(location.search).get('corrida');if(!/^\d+$/.test(id||''))return;history.replaceState(null,'',location.pathname);seenKartInv.add(id);setTimeout(()=>openKartUI(id),600)}
-navigator.serviceWorker?.addEventListener('message',e=>{const id=e.data?.corrida;if(/^\d+$/.test(String(id||''))&&authenticated){seenKartInv.add(String(id));kartInvBox?.remove();if(!document.querySelector('.mgbox'))openKartUI(String(id))}});
+function kartFromLink(){const id=new URLSearchParams(location.search).get('corrida');if(!/^\d+$/.test(id||''))return;history.replaceState(null,'',location.pathname);kartInvSeen(id);setTimeout(()=>openKartUI(id),600)}
+navigator.serviceWorker?.addEventListener('message',e=>{const id=e.data?.corrida;if(/^\d+$/.test(String(id||''))&&authenticated){kartInvSeen(id);kartInvBox?.remove();if(!document.querySelector('.mgbox'))openKartUI(String(id))}});
 social=setupSocial({onReactions:(list,myId,on)=>{$('reactbar').hidden=!on;for(const r of list){const k=r.owner_id+'|'+r.at;if(seenReacts.has(k))continue;seenReacts.add(k);if(r.owner_id===myId)continue;bubbles.set(r.owner_id,{emoji:r.emoji,t0:performance.now()});Sound.sfx.tap()}},onDecor:d=>{hostDecor=d},giftOptions:sp=>['petisco','laco','chapeu','cachecol','coroa','bone','flor','gravata','bandana',...customIds('accessory'),...customIds('consumable'),...Object.keys(TOY_FOR),...customIds('toy')].filter(k=>CATALOG[k]&&!hiddenItems.has(k)&&(!sp||toyOk(k,sp==='cockatiel'?'bird':sp))).map(id=>[id,CATALOG[id][0],CATALOG[id][1],CATALOG[id][3]]),
  onEvent:(e,x)=>{if(e==='visit')unlock('visitou_amigo');if(e==='accept')unlock('amigo_novo');if(e==='error')toast(x);
   if(e==='gift'&&p){p.coins=x.coins;save();Sound.sfx.coin();toast('🎁 '+x.name+' enviado para '+x.to+'!',3500);clearTimeout(missionT);missionT=setTimeout(loadMissions,1500)}
