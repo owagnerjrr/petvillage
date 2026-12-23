@@ -3,7 +3,7 @@
 
 export const WORLD = 3072;            // tamanho do mundo (unidades); os traçados abaixo são desenhados em 0..1024 e ampliados
 const SCALE = WORLD / 1024;
-export const HW = 80;                 // meia largura da pista (pista larga, boa para ultrapassar)
+export const HW = 100;                 // meia largura da pista (pista larga, boa para ultrapassar)
 export const VMAX = 340;              // velocidade máxima na pista (unidades/s)
 export const VBOOST = 470;            // velocidade com turbo
 export const VOFF = 170;              // velocidade máxima fora da pista

@@ -345,7 +345,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const cpuN = cfg.mode === 'free' ? 5 : cfg.mode === 'duel' ? 2 : Math.max(0, 3 - racers.length);
     for (let k = 0; k < cpuN; k++) {
       const [name, sp, fur] = CPU[k], g = gridSpot(tr, k);
-      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.92, .89, .87, .85, .83][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (14 + k * 8), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
+      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.92, .89, .87, .85, .83][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (18 + k * 10), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
     }
     const g0 = gridSpot(tr, cpuN);
     const player = { kind: 'me', name: pet.name, owner: me, x: g0.x, y: g0.y, a: g0.a, v: 0, steer: 0, boost: 0, bumpT: 0, sprites: kartSprites({ species: pet.kind, fur: pet.fur, ...pet.look, acc: pet.acc, age: pet.age }, KART_COL[0]) };
