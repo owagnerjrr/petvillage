@@ -442,7 +442,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       return null;
     }
     const before = r.drift; r.drift += dt; if (r === race.player && driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
-    return inp === r.dDir ? r.dDir * .52 : inp ? (r.kind === 'cpu' ? r.dDir * .16 : -r.dDir * .45) : r.dDir * .4;   // apertar o outro lado contraesterça e corrige a direção   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
+    return inp === r.dDir ? r.dDir * .56 : inp ? (r.kind === 'cpu' ? r.dDir * .16 : -r.dDir * .45) : r.dDir * .4;   // apertar o outro lado contraesterça e corrige a direção   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
   }
   // ---------- itens ----------
   const ITEMS = { banana: '🍌', bolinha: '🎾', abelha: '🐝', trovoada: '⛈️', cenoura: '🥕', bolha: '🫧' };
@@ -518,12 +518,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
     const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 30 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 6; });
-    if (r.kind !== 'ghost') { const d = drift(r, dt, off); if (d != null) steer = d; }   // jogador e bichinhos da vila derrapam
+    if (r.kind !== 'ghost') { const d = drift(r, dt, off); if (d != null) { r.dSt = (r.dSt ?? d) + (d - (r.dSt ?? d)) * Math.min(1, dt * 9); steer = r.dSt; } else r.dSt = null; }   // jogador e bichinhos da vila derrapam (volante suave, sem trancos)
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
     let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; if (!r.drift) { const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); } }   // sem derrapar, a vila freia antes das curvas fechadas
     if (r.scared > 0) top *= .6; if (!r.drift) top *= 1 - .06 * Math.abs(steer);
-    r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 420 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
+    r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 440 : 235) * dt) : -Math.min(r.v - top, 360 * dt);
     const grip = r.drift ? 1 : 1 - .55 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
     r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
@@ -571,6 +571,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     race.acc += dt;
     while (race.acc >= DT) {
       race.acc -= DT;
+      for (const r of racers) { r.px = r.x; r.py = r.y; r.pa = r.a; }   // estado anterior, para desenhar entre dois passos (movimento liso em telas de 90/120 Hz)
       if (race.cd > 0) { race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
       const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, (globalThis.__pvKartAuto === 'drift' || globalThis.__pvKartAuto === 'hold') && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
@@ -624,7 +625,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       const dz = CAMH * F / (y - HZ), k = dz / F, step = k / TS, lv = step < 1.5 ? 0 : step < 3 ? 1 : step < 6 ? 2 : 3, { data, n, k: tk } = mips[lv];
       let wx = (cam.x + fx * dz - rx * k * MW / 2) * tk, wy = (cam.y + fy * dz - ry * k * MW / 2) * tk; const sx = rx * k * tk, sy = ry * k * tk;
       let o = y * MW;
-      if (step < .9) {   // perto da câmera: filtro bilinear (sem "quadradões" no asfalto)
+      if (step < .7) {   // perto da câmera: filtro bilinear (sem "quadradões" no asfalto)
         for (let x = 0; x < MW; x++, wx += sx, wy += sy) {
           const tx = wx - .5 | 0, ty = wy - .5 | 0;
           if ((tx >>> 0) >= n - 1 || (ty >>> 0) >= n - 1) { buf[o++] = out; continue; }
@@ -686,8 +687,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const dt = Math.min(.05, (now - race.last) / 1000); race.last = now;
     if (st === 'race') simulate(dt);
     const { player, tr, T } = race;
-    race.camA += angDiff(race.camA, player.a) * Math.min(1, dt * 8);
-    const cam = { x: player.x - Math.cos(race.camA) * CAMD, y: player.y - Math.sin(race.camA) * CAMD, a: race.camA };
+    const al = st === 'race' ? Math.min(1, race.acc / DT) : 1, ip = r => r.px == null ? [r.x, r.y, r.a] : [r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pa + angDiff(r.pa, r.a) * al];
+    const [pxi, pyi, pai] = ip(player), camT = pai + angDiff(pai, player.mv ?? pai) * .55;   // a câmera olha para onde o kart está indo (mais estável na derrapagem)
+    race.camA += angDiff(race.camA, camT) * Math.min(1, dt * 6);
+    const cam = { x: pxi - Math.cos(race.camA) * CAMD, y: pyi - Math.sin(race.camA) * CAMD, a: race.camA };
     const SX = W / MW, SY = LH / MH, hzY = HZ * SY;
     race.shake = Math.max(0, race.shake - dt); c.save(); if (race.shake > 0) c.translate((Math.random() - .5) * 6 * race.shake / .3, (Math.random() - .5) * 6 * race.shake / .3);
     renderGround(cam);
@@ -700,7 +703,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (const b of race.boxes) if (b.on <= 0) { const p = proj(b.x, b.y); if (p) objs.push({ p, box: true }); }
     for (const t of race.things) { const p = proj(t.x, t.y); if (p) objs.push({ p, thing: t }); }
     for (const o of race.scen) { const p = proj(o.x, o.y); if (p && (o.kind === 'gantry' || p.sx > -80 && p.sx < W + 80)) { const im = race.scenSp[o.kind], wu = o.kind === 'gantry' ? (HW + 40) * 2 : SCEN_H[o.kind] * im.width / im.height; objs.push({ p, img: im, wu, hu: wu * im.height / im.width }); } }
-    for (const r of race.racers) { const p = proj(r.x, r.y); if (p) { const ph = Math.floor(r.odo / 7) % 2, yv = r.dVis || 0; let img;
+    for (const r of race.racers) { const [rx, ry] = ip(r), p = proj(rx, ry); if (p) { const ph = Math.floor(r.odo / 7) % 2, yv = r.dVis || 0; let img;
         if (Math.abs(yv) < .2) img = r.sprites[r.st < -.35 ? 0 : r.st > .35 ? 2 : 1][ph];
         else { let k = 0; for (let q = 1; q < DYAWS.length; q++) if (Math.abs(DYAWS[q] - yv) < Math.abs(DYAWS[k] - yv)) k = q; img = r.sprites.turned[k][ph]; }
         objs.push({ p, img, wu: KART_W * img.width / 128, hu: KART_H, r }); } }
@@ -743,7 +746,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     c.restore();
     if (race.flash > 0) { c.fillStyle = `rgba(255,255,230,${race.flash * 1.2})`; c.fillRect(0, 0, W, LH); }   // clarão da trovoada
     // linhas de velocidade quando o kart está no turbo
-    if (player.boost > 0 && st === 'race') { c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 2; for (let i = 0; i < 7; i++) { const side = i % 2 ? 1 : -1, y = LH * (.35 + Math.random() * .55), x0 = W / 2 + side * (W * .32 + Math.random() * 40); c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + side * 40, y + (y - LH * .45) * .25); c.stroke(); } }
+    if ((player.boost > 0 || player.v > VMAX * .93) && st === 'race') { c.strokeStyle = player.boost > 0 ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.2)'; c.lineWidth = 2; for (let i = 0; i < (player.boost > 0 ? 7 : 3); i++) { const side = i % 2 ? 1 : -1, y = LH * (.35 + Math.random() * .55), x0 = W / 2 + side * (W * .32 + Math.random() * 40); c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + side * 40, y + (y - LH * .45) * .25); c.stroke(); } }
     // aparelho lento: reduz a resolução do chão (e lembra para a próxima vez)
     if (!lowQ && st === 'race') { slowT = dt > .028 ? slowT + dt : Math.max(0, slowT - dt * .5); if (slowT > 2.5) { lowQ = true; try { localStorage.setItem('pv-kart-lq', '1'); } catch { } fit(); } }
     hud(now);
