@@ -13,14 +13,14 @@ const SPOTS = [
 
 export function openHideSeek({ pet, kind, onStart, onFinish, sound, loadRank }) {
   const box = document.createElement('div'); box.className = 'mgbox';
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = 568; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  const cv = document.createElement('canvas'); cv.className = 'hd'; const c = cv.getContext('2d'); let LH = 568;   // desenho em 2x: nítido nas telas de celular
   const panel = document.createElement('div'); panel.className = 'mgpanel';
   box.append(cv, panel); document.body.append(box);
-  const fit = () => { const r = box.getBoundingClientRect(); cv.height = Math.min(900, Math.max(568, Math.round(W * r.height / Math.max(1, r.width)))); c.imageSmoothingEnabled = false; };   // mesmo formato da tela (sem esticar)
+  const fit = () => { const r = box.getBoundingClientRect(); LH = Math.min(900, Math.max(568, Math.round(W * r.height / Math.max(1, r.width)))); cv.width = W * 2; cv.height = LH * 2; c.setTransform(2, 0, 0, 2, 0, 0); c.imageSmoothingEnabled = false; };   // mesmo formato da tela (sem esticar)
   fit(); addEventListener('resize', fit);
   const env = { ts: timeState(), cls: 'clear', season: season(new Date()), t: 0 };
   let st = 'intro', raf = 0, closed = false, round = 0, tries = 0, score = 0, hide = -1, phaseAt = 0, clue = null, clueAt = 0, decoy = null, shake = { i: -1, at: 0 }, found = null, playId = null, last = 0, msg = '';
-  const off = () => cv.height - 568;
+  const off = () => LH - 568;
   const close = () => { closed = true; cancelAnimationFrame(raf); removeEventListener('resize', fit); box.remove(); };
   const btn = (txt, fn, main) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; if (main) b.style.cssText = 'background:#5aa55a;color:#fff;font-weight:700;flex:1'; return b; };
   function show(title, text, buttons) {
@@ -46,7 +46,7 @@ export function openHideSeek({ pet, kind, onStart, onFinish, sound, loadRank }) 
     catch (e) { m = e.message || 'Não foi possível salvar a partida.'; }
     if (!closed) show(`${score} ${score === 1 ? 'ponto' : 'pontos'}! 🎉`, m, [btn('Sair', close), btn('Jogar de novo', begin, true)]);
   }
-  const toXY = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * cv.height }; };
+  const toXY = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * LH }; };
   cv.addEventListener('pointerdown', e => {
     if (st !== 'seek') return; const q = toXY(e), t = performance.now(), o = off();
     const i = SPOTS.findIndex(s => Math.abs(q.x - s.x) < s.w * SC / 2 + 6 && q.y > s.y + o - s.h * SC - 14 && q.y < s.y + o + 10);

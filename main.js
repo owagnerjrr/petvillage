@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-30';let reported=0;
+const VERSION='2026-12-31';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -674,8 +674,9 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
   const rest=['nap','lie','roll'].includes(pose),ground=m.fy-r.jump*d;
   petTouch=m.hidden?{x:22,rx:20,top:200,bottom:250}:pose==='hang'?{x:m.fx,rx:30*scale,top:ground,bottom:ground+80*scale}:{x:m.fx+m.dir*4*scale,rx:43*scale,top:ground-(rest?43:84)*scale,bottom:ground+3*scale};
   for(const w of p.waste||[])if((w.scene||'garden')===scene)items.push({y:w.y-1,draw:()=>drawWaste(w,t)});
-  if(m.ball)items.push({y:m.ball.y-.2,draw:()=>(toyPhysics(m.ball,toyKind()),toyAt(m.ball,t,1,toyKind()))});
-  else if(m.toy&&t<m.toyUntil)items.push({y:m.toy.y-.2,draw:()=>(toyPhysics(m.toy,toyKind()),toyAt(m.toy,t,Math.min(1,(m.toyUntil-t)/800),toyKind()))});
+  // A bolinha é guardada aqui: o bichinho pode largar o brinquedo entre montar a lista e desenhar (antes dava erro).
+  if(m.ball){const b=m.ball,k=toyKind();items.push({y:b.y-.2,draw:()=>(toyPhysics(b,k),toyAt(b,t,1,k))})}
+  else if(m.toy&&t<m.toyUntil){const b=m.toy,k=toyKind(),a=Math.min(1,(m.toyUntil-t)/800);items.push({y:b.y-.2,draw:()=>(toyPhysics(b,k),toyAt(b,t,a,k))})}
   if(m.insect)items.push({y:m.insect.y,draw:()=>drawInsect(m.insect,t)});
   N.setObstacle('house','box',hasDecor('caixa')?{x:BOX.x,y:BOX.y-4,rx:26,ry:6}:null);   // a caixa é sólida: ninguém atravessa
   if(scene==='house'&&hasDecor('caixa')){items.push({y:BOX.y-9,draw:()=>drawBox(true)});items.push({y:BOX.y+.5,draw:()=>drawBox(false)})}
