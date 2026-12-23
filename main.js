@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-22e';let reported=0;
+const VERSION='2026-12-23';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -18,7 +18,7 @@ const lazy=(file,name)=>async(...a)=>(await import(file))[name](...a);
 const openMinigame=lazy('./minigame.js','openMinigame'),openHideSeek=lazy('./hide.js','openHideSeek'),hortaUI=lazy('./horta.js','openHorta');
 
 // ---------- Dados de adoção ----------
-const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'};
+const species={Gato:['Laranja','Cinza','Preto','Creme'],Cachorro:['Caramelo','Marrom','Preto','Branco'],Raposa:['Ruiva','Ártica'],Coelho:['Bege','Branco','Marrom'],Hamster:['Dourado','Cinza'],Calopsita:['Cinza','Lutino','Cara branca'],Morcego:['Grafite','Marrom','Preto']},colors={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940',Ártica:'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#a8aab3',Grafite:'#777080'};
 const KIND={Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'bird',Morcego:'bat'};
 const API_SPECIES={Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'};
 const look=k=>({light:k==='Calopsita'?'#f6e6a0':'#f8d69d',stripe:k==='Raposa'?'#a44d32':k==='Cachorro'?'#9d6637':'#b57c52'});
@@ -252,10 +252,10 @@ $('help').onclick=openHelp;
 // ---------- Fechar painéis de qualquer lugar ----------
 // Um "✕" fixo no topo de cada painel (mochila, amigos...), que acompanha a rolagem,
 // e o botão Voltar do Android também fecha o painel ou a janela aberta em vez de sair do jogo.
-const openSheets=()=>[...document.querySelectorAll('section:not([hidden]):not(#adopt):not(#farewell)')];
+const openSheets=()=>[...document.querySelectorAll('section:not([hidden]):not(#adopt):not(#farewell):not([data-locked="1"])')];
 function topLayer(){const boxes=[...document.querySelectorAll('.nickbox,.mgbox')];return boxes[boxes.length-1]||openSheets().pop()||null}
 function closeLayer(el){if(!el)return false;if(el.matches('section'))el.hidden=true;else{const c=[...el.querySelectorAll('button')].find(b=>/^(Cancelar|Fechar|Entendi|Voltar|Agora não)$/.test(b.textContent.trim())||b.classList.contains('mgback'));if(c)c.click();else el.remove()}return true}
-function ensureX(sec){if(sec.id==='adopt'||sec.id==='farewell'||sec.firstElementChild?.classList.contains('sheetbar'))return;const bar=document.createElement('div');bar.className='sheetbar';const x=document.createElement('button');x.className='sheetx';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Fechar');x.onclick=e=>{e.stopPropagation();sec.hidden=true};bar.append(x);sec.prepend(bar)}
+function ensureX(sec){if(sec.dataset.locked==='1'){sec.querySelector(':scope>.sheetbar')?.remove();return}if(sec.id==='adopt'||sec.id==='farewell'||sec.firstElementChild?.classList.contains('sheetbar'))return;const bar=document.createElement('div');bar.className='sheetbar';const x=document.createElement('button');x.className='sheetx';x.type='button';x.textContent='✕';x.setAttribute('aria-label','Fechar');x.onclick=e=>{e.stopPropagation();sec.hidden=true};bar.append(x);sec.prepend(bar)}
 let backArmed=false;
 function armBack(){if(backArmed)return;backArmed=true;try{history.pushState({pvLayer:1},'')}catch{}}
 addEventListener('popstate',()=>{backArmed=false;const el=topLayer();if(el){closeLayer(el);if(topLayer())armBack()}else history.back()});

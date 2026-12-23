@@ -1,5 +1,8 @@
+export const WHITEFACE='#a8aab3';
 // Canvas renderer: local coordinates, ground at y=44. No network dependencies.
 export function drawPet(c,{species='cat',fur='#e6b37a',light='#f8d69d',stripe='#b57c52',age=0,x=160,y=400,dir=1,pose='sit',elapsed=0,distance=0,jump=0,blanket=false,facing='side',mood='neutral',stuffed=0,ease=1,acc=null}={}){
+// Calopsita cara-branca: corpo cinza, cara e crista brancas, sem as bochechas laranja.
+const whiteface=species==='bird'&&fur===WHITEFACE;if(whiteface)light='#f8f6ef';
 const ink='#674939',cream='#fff0d4',baby=age===0,t=elapsed;
 const poly=(a,f,s=ink)=>{c.beginPath();a.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=2.5;c.stroke()}};
 const rect=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
@@ -57,7 +60,7 @@ if(species==='bird'||species==='bat'){
  else{const up=happy||air||flying||walk||mood==='happy'?1:nap||mood==='sad'||sick?0:.55;c.save();c.translate(2,-16);c.rotate(-(1-up)*.95);poly([[-9,0],[-2,-28],[7,-17],[13,-1]],light);poly([[-2,-28],[3,-34],[6,-20]],light);c.restore()}
  poly([[-23,-15],[-12,-25],[13,-25],[24,-12],[25,10],[12,20],[-14,20],[-25,8]],bat?fur:light);
  eye(-16,-10,closed,mood==='happy'&&!bat?light:null);eye(5,-10,closed,mood==='happy'&&!bat?light:null);
- if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53');poly([[-5,3],[7,3],[1,12]],'#bd9862')}
+ if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{if(!whiteface){oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53')}poly([[-5,3],[7,3],[1,12]],'#bd9862')}
  ACC(c,acc,0,-24,19,24);c.restore();
  if(eating)c.restore();
  if(hang){rect(-9,40,4,7,ink);rect(5,40,4,7,ink)}
