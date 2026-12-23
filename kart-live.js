@@ -2,8 +2,8 @@
 // Para os testes automáticos existe um modo local (BroadcastChannel) que troca mensagens entre abas do mesmo navegador.
 let ablyLoad = null;
 function loadAbly() {
-  if (globalThis.Ably) return Promise.resolve(globalThis.Ably);
-  return ablyLoad ??= new Promise((ok, fail) => { const s = document.createElement('script'); s.src = '/vendor/ably.min.js'; s.onload = () => ok(globalThis.Ably); s.onerror = () => { ablyLoad = null; fail(new Error('Não foi possível carregar a conexão ao vivo')); }; document.head.append(s); });
+  if (globalThis.AblyPubSub) return Promise.resolve(globalThis.AblyPubSub);
+  return ablyLoad ??= new Promise((ok, fail) => { const s = document.createElement('script'); s.src = '/vendor/ably.min.js'; s.onload = () => ok(globalThis.AblyPubSub); s.onerror = () => { ablyLoad = null; fail(new Error('Não foi possível carregar a conexão ao vivo')); }; document.head.append(s); });
 }
 
 // Retorna { publish(name, data), onMessage(cb), onPresence(cb), members(), close() }
@@ -12,7 +12,8 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
   if (globalThis.__pvLiveLocal) return localTransport(channelName, me, info);
   const Ably = await loadAbly();
   let first = token;
-  const client = new Ably.Realtime({
+  // Cliente de aparelho (@ably/pubsub-device 3.x): é o que a Ably exige nas contas novas.
+  const client = Ably.createClient({
     clientId: me, echoMessages: false, closeOnUnload: true,
     authCallback: async (_p, cb) => { try { if (first) { const t = first; first = null; return cb(null, t); } const r = await call('kart_live_token', { roomId }); cb(null, r.token); } catch (e) { cb(e.message || 'erro', null); } },
   });
