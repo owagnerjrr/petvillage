@@ -10,7 +10,8 @@ const liveTags = () => Promise.all(LIVE_FILES.map(u => fetch(u, { method: 'HEAD'
 const loadedTags = liveTags();
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
-const TEX = 1536, TS = WORLD / TEX, W = 320, R = 2;
+const TEX = 1536, TS = WORLD / TEX, W = 320;
+let R = 2;   // pixels por ponto da tela; aparelhos lentos usam 1,5
 let MW = 240, F = MW * .95;   // resolução do chão (cai para 160 em aparelhos lentos)
 const CAMH = 44, CAMD = 84, WALL = HW + 16, RUNOFF = 160, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
 const DUST = { grass: '#8fbf6a', sand: '#e9d29c', farm: '#a88458', snow: '#ffffff' };
@@ -201,6 +202,10 @@ function kartSprites(look, col, ghost) {
 }
 // Itens desenhados uma vez numa imagem (assim nunca saem transparentes, qualquer que seja a cor de preenchimento atual).
 const EMO = {};
+// Nome do piloto em cima do kart: desenhado uma vez (em 3x) e reaproveitado.
+const TAGS = {};
+function nameTag(name, ghost) { const k = (ghost ? 'g|' : 'n|') + name; if (TAGS[k]) return TAGS[k]; const cv = document.createElement('canvas'), c = cv.getContext('2d'); c.font = '700 30px system-ui';
+  cv.width = Math.ceil(c.measureText(name).width + 18); cv.height = 42; c.font = '700 30px system-ui'; c.textAlign = 'center'; c.lineWidth = 9; c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(name, cv.width / 2, 33); c.fillStyle = ghost ? '#cfe4ff' : '#fff'; c.fillText(name, cv.width / 2, 33); return (TAGS[k] = cv); }
 function emoji(ch) { if (EMO[ch]) return EMO[ch]; const cv = document.createElement('canvas'); cv.width = cv.height = 72; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.font = '58px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 36, 40); return (EMO[ch] = cv); }
 // Caixa-surpresa: cubinho colorido com uma patinha, brilhando.
 function boxSprite() {
@@ -297,7 +302,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   let LH = 568, MH = 284, HZ = 96, img = null, buf = null, lowQ = (() => { try { return localStorage.getItem('pv-kart-lq') === '1'; } catch { return false; } })(), slowT = 0;
   const fit = () => {
     const r = box.getBoundingClientRect(); LH = Math.min(900, Math.max(480, Math.round(W * r.height / Math.max(1, r.width))));
-    cv.width = W * R; cv.height = LH * R; c.setTransform(R, 0, 0, R, 0, 0);
+    R = lowQ ? 1.5 : 2; cv.width = Math.round(W * R); cv.height = Math.round(LH * R); c.setTransform(R, 0, 0, R, 0, 0);
     MW = lowQ ? 160 : 240; F = MW * .95; MH = Math.round(LH * MW / W); HZ = Math.round(MH * .28); m7.width = MW; m7.height = MH; img = mc.createImageData(MW, MH); buf = new Uint32Array(img.data.buffer);
   };
   fit(); addEventListener('resize', fit);
@@ -414,7 +419,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       const list = el('div'); list.className = 'mgrank'; list.append(el('b', `${TRACKS[room.track].icon} ${TRACKS[room.track].name}`));
       for (const m of room.members) { const on = present.includes(m.id) || m.id === myId, l = el('div'); l.append(el('span', `${on ? '🟢' : '⏳'} ${m.id === myId ? 'Você' : m.nick} · ${m.pet}`), el('b', on ? 'na sala' : 'chamado')); list.append(l); }
       const n = new Set([...present, myId]).size, buttons = [];
-      if (isHost) { const b = btn(n >= 2 ? `Começar (${n} pilotos)` : 'Esperando amigos…', () => { if (n < 2) return; const order = room.members.map(m => m.id).filter(id => id === myId || present.includes(id)); call('kart_live_start', { roomId: room.id }).catch(() => { }); const at = liveNet.serverNow() + 7000; liveNet.publish('start', { order, at }); begin(order, at); }, true); b.disabled = n < 2; buttons.push(b); }
+      if (isHost) { const b = btn(n >= 2 ? `Começar (${n} pilotos)` : 'Esperando amigos…', () => { if (n < 2) return; const order = room.members.map(m => m.id).filter(id => id === myId || present.includes(id)); call('kart_live_start', { roomId: room.id }).catch(() => { }); const at = liveNet.serverNow() + 5000; liveNet.publish('start', { order, at }); begin(order, at); }, true); b.disabled = n < 2; buttons.push(b); }
       buttons.push(btn('Sair da sala', () => { liveNet?.close(); liveNet = null; leaveRoom(); menu(); }));
       show('🔴 Sala ao vivo', isHost ? 'Quando seus amigos aparecerem com 🟢, toque em Começar.' : 'Esperando quem abriu a sala começar…', buttons, list);
     };
@@ -679,7 +684,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     while (race.acc >= DT) {
       race.acc -= DT;
       for (const r of racers) { r.px = r.x; r.py = r.y; r.pa = r.a; }   // estado anterior, para desenhar entre dois passos (movimento liso em telas de 90/120 Hz)
-      if (race.cd > 0) { if (race.live?.at && liveNet) race.cd = Math.max(0, (race.live.at - liveNet.serverNow()) / 1000); else race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
+      if (race.cd > 0) { race.cdT = (race.cdT || 0) + DT * 1000; if (race.live?.at && liveNet) race.cd = Math.max(0, (race.live.at - liveNet.serverNow()) / 1000); else race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
       const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, (globalThis.__pvKartAuto === 'drift' || globalThis.__pvKartAuto === 'hold') && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
       player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5);
@@ -702,7 +707,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         } else if (r.kind === 'ghost') { const [x, y, a] = ghostAt(r, race.t); r.st += (Math.max(-1, Math.min(1, angDiff(r.a, a) / DT / 2.3)) - r.st) * Math.min(1, DT * 10); r.odo += Math.hypot(x - r.x, y - r.y); r.x = x; r.y = y; r.a = a; r.tr.step(x, y); }
       }
       stepItems(DT);
-      for (const o of racers) if (o.kind === 'remote') { const dx = player.x - o.x, dy = player.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / d; player.x += dx * k; player.y += dy * k; if ((player.bumpT || 0) <= 0) { player.v *= .92; player.bumpT = .3; bump(player, false); } } }   // encostou no kart do amigo
+      for (const o of racers) if (o.kind === 'remote') { const dx = player.x - o.x, dy = player.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / d * .5; player.x += dx * k; player.y += dy * k; if ((player.bumpT || 0) <= 0) { player.v *= .95; player.bumpT = .9; bump(player, false); race.shake = .06; } } }   // encostou no kart do amigo: empurrão suave (a posição dele chega com atraso), sem sacudir a tela a cada instante
       for (const r of racers) if (r.kind === 'cpu') {                          // batidinhas entre karts
         for (const o of racers) if (o !== r && o.kind !== 'ghost') { const dx = r.x - o.x, dy = r.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / 2 / d; r.x += dx * k; r.y += dy * k; o.x -= dx * k; o.y -= dy * k; if ((o.bumpT || 0) <= 0) { o.v *= .9; o.bumpT = .3; r.bumpT = .3; bump(o, false); r.hv = Math.max(r.hv, 14); } } }
       }
@@ -832,7 +837,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         const r = o.r;
         c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(0, -h * .015, w * .5, w * .085, 0, 0, 7); c.fill();   // sombra colada no chão
         if (r.kind === 'ghost') c.globalAlpha = .55;
-        const vib = race.cd > 0 ? Math.sin(performance.now() / 22 + r.odo) * .5 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // motor tremendo, chão irregular
+        const vib = race.cd > 0 ? 0 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // parado antes da largada; trepida só na grama
         c.translate(0, -r.hop * o.p.s + vib);
         const sq = r.squash > 0 ? 1 - r.squash * .9 : 1; if (sq !== 1) c.scale(1 / Math.sqrt(sq), sq);
         if (r.scared > 0) { c.scale(.72, .72); }   // encolhido de medo do trovão
@@ -845,14 +850,14 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       } else c.drawImage(o.img, -w / 2, -h, w, h);
       if (o.r?.zap > 0) { const top = -o.p.sy - 10; c.save(); c.strokeStyle = '#fff6a0'; c.shadowColor = '#ffd34d'; c.shadowBlur = 10; c.lineWidth = Math.max(2, w * .06); c.beginPath(); let y = top, x = 0; c.moveTo(x, y); while (y < -h * .6) { y += 16 + Math.random() * 14; x = (Math.random() - .5) * w * .6; c.lineTo(x, Math.min(y, -h * .6)); } c.stroke(); c.restore(); }   // raio do trovão caindo no kart
       if (o.r?.emo && race.t - o.r.emo.t < 1300 && o.p.z < 700) bubbles.push({ x: o.p.sx, y: o.p.sy - (h + o.r.hop * o.p.s), e: o.r.emo, w });
-      if (o.r && o.r !== player && o.p.z < 520) { c.globalAlpha = 1; c.rotate(0); c.font = '700 10px system-ui'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(o.r.name, 0, -h - 4); c.fillStyle = o.r.kind === 'ghost' ? '#cfe4ff' : '#fff'; c.fillText(o.r.name, 0, -h - 4); }
+      if (o.r && o.r !== player && o.p.z < 520) { c.globalAlpha = 1; c.rotate(0); const lb = nameTag(o.r.name, o.r.kind === 'ghost'); c.drawImage(lb, -lb.width / 6, -h - 4 - 11, lb.width / 3, lb.height / 3); }
       c.restore();
     }
     for (const b of bubbles) {   // balõezinhos com a reação de cada piloto
       const age = (race.t - b.e.t) / 1300, pop = age < .12 ? age / .12 : 1, fs = Math.max(11, Math.min(20, b.w * .45)) * (0.6 + .4 * pop), y = b.y - 4 - fs * .7 - age * 6;
       c.globalAlpha = age > .8 ? (1 - age) / .2 : 1; c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x, y, fs * .78, 0, 7); c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(58,42,34,.6)'; c.stroke();
       c.beginPath(); c.moveTo(b.x - 3, y + fs * .7); c.lineTo(b.x, y + fs * .7 + 5); c.lineTo(b.x + 3, y + fs * .7); c.fill();
-      c.font = `${fs}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.e.txt, b.x, y + 1); c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
+      { const im = emoji(b.e.txt), z = fs * 1.24; c.drawImage(im, b.x - z / 2, y + 1 - z * 40 / 72, z, z); } c.globalAlpha = 1;   // emoji desenhado uma vez e reaproveitado (texto de emoji a cada quadro pesa no celular)
     }
     c.restore();
     if (race.flash > 0) { c.fillStyle = `rgba(255,255,230,${race.flash * 1.2})`; c.fillRect(0, 0, W, LH); }   // clarão da trovoada
