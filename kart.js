@@ -283,7 +283,7 @@ function placeScenery(tr, theme) {
 }
 
 // ---------- jogo ----------
-export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, onInventory, sound, engine }) {
+export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, onInventory, sound, engine, liveRoom }) {
   const box = document.createElement('div'); box.className = 'mgbox';
   const cv = document.createElement('canvas'); cv.className = 'hd'; const c = cv.getContext('2d');
   const panel = document.createElement('div'); panel.className = 'mgpanel'; box.append(cv, panel); document.body.append(box);
@@ -935,6 +935,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
 
   raf = requestAnimationFrame(frame);
-  menu();
+  // Aberto por um convite da corrida ao vivo (aviso no jogo ou notificação): vai direto para a sala.
+  if (online && liveRoom) joinLive(String(liveRoom)); else menu();
   return { close, _debug: () => race };
 }

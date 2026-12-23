@@ -1,5 +1,5 @@
 import {drawPet} from './sprites.js';
-export function setupSocial({onReactions=()=>{},onDecor=()=>{},giftOptions=()=>[],getPet,onPet,onVisitors,onCareTarget,onLogin,onLogout=()=>{},onAccountDeleted=()=>{},onEvent=()=>{}}){
+export function setupSocial({onReactions=()=>{},onDecor=()=>{},giftOptions=()=>[],getPet,onPet,onVisitors,onCareTarget,onLogin,onLogout=()=>{},onAccountDeleted=()=>{},onEvent=()=>{},onKartInvite=()=>{}}){
 const sheet=document.createElement('section');sheet.hidden=true;document.querySelector('main').append(sheet);
 // Sessão que dura: depois de entrar com o Google uma vez, a chave fica salva neste aparelho
 // e o jogo entra sozinho. Ela só é apagada quando a pessoa toca em "Sair da conta".
@@ -28,13 +28,13 @@ function askNickname(force){return new Promise(done=>{if(document.querySelector(
  box.append(card);document.body.append(box);setTimeout(()=>input.focus(),50)})}
 async function afterLogin(initial){let j=await api('pet');me=j.player;if(!j.pet&&getPet()&&!getPet().id){let p=getPet();j=await api('pet',{name:p.name,species:({Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'})[p.species],color:p.color})}if(j.pet)onPet(j.pet);else onPet(null);onLogin?.();if(!me.nickname)askNickname(false);if(initial)api('friends').then(g=>{if(g.gifts?.length)onEvent('gifts',g.gifts)}).catch(()=>{});if(initial)sheet.hidden=true;else await list();await sync();loop()}
 // Consulta o jardim com calma para poupar o banco: a cada 15 s durante uma visita (ou com visitantes em casa),
-// a cada 60 s quando está sozinho, e para de vez com a tela escondida ou sem toque há 5 minutos.
+// a cada 30 s quando está sozinho (para o convite da corrida ao vivo chegar logo), e para de vez com a tela escondida ou sem toque há 5 minutos.
 let lastInput=Date.now(),company=false,paused=false;
-function loop(){clearTimeout(timer);if(!token||!me)return;const idle=Date.now()-lastInput>300000;if(document.hidden||idle){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},company||(host&&host!==me.id)?15000:60000)}
+function loop(){clearTimeout(timer);if(!token||!me)return;const idle=Date.now()-lastInput>300000;if(document.hidden||idle){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},company||(host&&host!==me.id)?15000:30000)}
 function wake(){lastInput=Date.now();if(paused&&token&&me){paused=false;sync().catch(()=>{}).finally(loop)}}
 for(const ev of ['pointerdown','keydown','touchstart'])addEventListener(ev,wake,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else loop()});
-async function sync(){if(!token)return;if(host&&host!==me.id)await api('visits',{action:'join',hostId:host});let j=await api('visits');host=j.hostId;const others=j.pets.filter(p=>p.owner_id!==me.id);company=others.length>0;onVisitors(others);onReactions(j.reactions||[],me.id,host!==me.id||company);onDecor(j.hostId!==me.id?(j.decor||[]):null);onCareTarget(host===me.id?null:j.pets.find(p=>p.owner_id===host)||null)}
+async function sync(){if(!token)return;if(host&&host!==me.id)await api('visits',{action:'join',hostId:host});let j=await api('visits');host=j.hostId;const others=j.pets.filter(p=>p.owner_id!==me.id);company=others.length>0;onVisitors(others);onReactions(j.reactions||[],me.id,host!==me.id||company);onDecor(j.hostId!==me.id?(j.decor||[]):null);onCareTarget(host===me.id?null:j.pets.find(p=>p.owner_id===host)||null);onKartInvite(j.kartInvite||null)}
 // Tela de amigos: seu código, convite, convites recebidos e cartões com o retrato de cada animal.
 const KIND={cockatiel:'bird'},COLORS={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940','Ártica':'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'},SPECIES={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};
 function portrait(f){const cv=document.createElement('canvas');cv.width=64;cv.height=64;cv.className='pf';if(f.species){const k=KIND[f.species]||f.species,cx=cv.getContext('2d');cx.translate(32,36);cx.scale(.52,.52);cx.translate(-32,-36);drawPet(cx,{species:k,fur:COLORS[f.color]||'#e6b37a',light:k==='bird'?'#f6e6a0':'#f8d69d',stripe:k==='fox'?'#a44d32':k==='dog'?'#9d6637':'#b57c52',age:2,x:32,y:8,pose:'sit',facing:'front',mood:'happy',elapsed:500})}else{cv.getContext('2d').font='34px system-ui';cv.getContext('2d').fillText('🥚',14,46)}return cv}
