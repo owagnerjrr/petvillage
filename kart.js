@@ -4,7 +4,7 @@
 import { drawPet } from './sprites.js';
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
-const W = 320, R = 2, MW = 160, F = MW * .95, CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
+const TS = 2, TEX = WORLD / TS, W = 320, R = 2, MW = 160, F = MW * .95, CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
 const DUST = { grass: '#8fbf6a', sand: '#e9d29c', farm: '#a88458', snow: '#ffffff' };
 const THEMES = {
   grass: { sky: ['#7cc8f2', '#d6f0ff'], hill: '#5d9e4a', hill2: '#7dbb5c', g1: '#6db24e', g2: '#66a948', out: '#5a9a41', road: '#8d8f98', line: '#e9e9ef', curb: '#d94b3f', scen: ['tree', 'tree', 'bush', 'flowerbush'] },
@@ -20,15 +20,15 @@ const angDiff = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI;
 
 // ---------- textura do chão (vista de cima) ----------
 function buildTexture(tr, theme) {
-  const T = THEMES[theme], cv = document.createElement('canvas'); cv.width = cv.height = WORLD; const c = cv.getContext('2d');
+  const T = THEMES[theme], cv = document.createElement('canvas'); cv.width = cv.height = TEX; const c = cv.getContext('2d'); c.scale(1 / TS, 1 / TS);   // 1 pixel da textura = 2 unidades do mundo
   c.fillStyle = T.g1; c.fillRect(0, 0, WORLD, WORLD);
-  c.fillStyle = T.g2; for (let y = 0; y < WORLD; y += 64) c.fillRect(0, y, WORLD, 32);           // faixas de grama aparada / areia
+  c.fillStyle = T.g2; for (let y = 0; y < WORLD; y += 128) c.fillRect(0, y, WORLD, 64);           // faixas de grama aparada / areia
   let h = 7; const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
-  if (theme === 'farm') { c.strokeStyle = 'rgba(110,80,40,.35)'; c.lineWidth = 6; for (let x = 0; x < WORLD; x += 22) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WORLD); c.stroke(); } }
-  for (let i = 0; i < 3000; i++) {                                                                 // pontinhos: flores, conchas, brilhos de neve
+  if (theme === 'farm') { c.strokeStyle = 'rgba(110,80,40,.35)'; c.lineWidth = 10; for (let x = 0; x < WORLD; x += 36) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WORLD); c.stroke(); } }
+  for (let i = 0; i < 7000; i++) {                                                                 // pontinhos: flores, conchas, brilhos de neve
     const x = rnd() * WORLD, y = rnd() * WORLD;
     c.fillStyle = theme === 'grass' ? ['#fff6a8', '#ffffff', '#f7a8c4', '#4f9a3c'][i % 4] : theme === 'sand' ? ['#fff3d6', '#e2c07e', '#f7c9b0'][i % 3] : theme === 'farm' ? ['#6e9e43', '#a7cf6e', '#7a5a36'][i % 3] : ['#ffffff', '#cfe0f2'][i % 2];
-    c.fillRect(x, y, 3, 3);
+    c.fillRect(x, y, 5, 5);
   }
   const path = () => { c.beginPath(); tr.pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); };
   c.lineJoin = c.lineCap = 'round';
@@ -43,19 +43,19 @@ function buildTexture(tr, theme) {
   }
   c.lineCap = 'round';
   path(); c.strokeStyle = T.road; c.lineWidth = HW * 2; c.stroke();
-  for (let i = 0; i < 600; i++) { const p = tr.pts[(rnd() * tr.m) | 0], o = (rnd() - .5) * HW * 1.7; c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(p.x - Math.sin(p.a) * o, p.y + Math.cos(p.a) * o, 5, 5); }
+  for (let i = 0; i < 1600; i++) { const p = tr.pts[(rnd() * tr.m) | 0], o = (rnd() - .5) * HW * 1.7; c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(p.x - Math.sin(p.a) * o, p.y + Math.cos(p.a) * o, 5, 5); }
   path(); c.strokeStyle = T.line; c.globalAlpha = .55; c.lineWidth = 2; c.setLineDash([24, 30]); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   // linha de chegada quadriculada
   const s = tr.pts[0]; c.save(); c.translate(s.x, s.y); c.rotate(s.a);
   for (let k = 0; k < 2; k++) for (let j = -6; j < 6; j++) { c.fillStyle = (j + k + 12) % 2 ? '#222' : '#fff'; c.fillRect(-8 + k * 8, j * HW / 6, 8, HW / 6); }
   c.restore();
   // turbos: setas amarelas no meio da pista
-  for (const p of pads(tr)) { const q = tr.pts[p]; c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.fillStyle = '#ffcf3a'; c.fillRect(-16, -18, 32, 36); c.fillStyle = '#ff7b22'; for (const dx of [-12, 1]) { c.beginPath(); c.moveTo(dx, -14); c.lineTo(dx + 11, 0); c.lineTo(dx, 14); c.lineTo(dx + 4, 0); c.closePath(); c.fill(); } c.restore(); }
-  const data = new Uint32Array(c.getImageData(0, 0, WORLD, WORLD).data.buffer);
+  for (const p of pads(tr)) { const q = tr.pts[p]; c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.scale(1.4, 1.4); c.fillStyle = '#ffcf3a'; c.fillRect(-16, -18, 32, 36); c.fillStyle = '#ff7b22'; for (const dx of [-12, 1]) { c.beginPath(); c.moveTo(dx, -14); c.lineTo(dx + 11, 0); c.lineTo(dx, 14); c.lineTo(dx + 4, 0); c.closePath(); c.fill(); } c.restore(); }
+  const data = new Uint32Array(c.getImageData(0, 0, TEX, TEX).data.buffer);
   const o = document.createElement('canvas').getContext('2d'); o.fillStyle = T.out; o.fillRect(0, 0, 1, 1);
   return { data, out: new Uint32Array(o.getImageData(0, 0, 1, 1).data.buffer)[0] };
 }
-const pads = tr => [.2, .5, .78].map(f => Math.round(tr.m * f));
+const pads = tr => [.14, .36, .58, .8].map(f => Math.round(tr.m * f));
 // Curvatura (1/raio, com sinal: positivo = curva para a direita) em cada ponto da linha central.
 const curvCache = new WeakMap();
 function curvature(tr) {
@@ -219,15 +219,15 @@ function placeScenery(tr, theme) {
   let lastD = -1e9;
   for (let i = 0; i < tr.m; i += 2) {
     const k = curv[i]; if (Math.abs(k) < 1 / 260) continue;
-    const p = tr.pts[i]; if (p.d - lastD < 70) continue; lastD = p.d;
+    const p = tr.pts[i]; if (p.d - lastD < 110) continue; lastD = p.d;
     const side = k > 0 ? -1 : 1, d = WALL + 14, x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
     if (nearest(tr, x, y).dist < WALL + 6) continue;
     list.push({ x, y, kind: k > 0 ? 'chevR' : 'chevL' });
   }
   { const p = tr.pts[0]; list.push({ x: p.x, y: p.y, kind: 'gantry', a: p.a }); }   // pórtico da largada
   let h = 99; const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
-  for (let k = 0, base = list.length; k < 300 && list.length < base + 120; k++) {
-    const i = (rnd() * tr.m) | 0, p = tr.pts[i], side = rnd() < .5 ? -1 : 1, d = WALL + 30 + rnd() * 150;
+  for (let k = 0, base = list.length; k < 900 && list.length < base + 320; k++) {
+    const i = (rnd() * tr.m) | 0, p = tr.pts[i], side = rnd() < .5 ? -1 : 1, d = WALL + 30 + rnd() * 240;
     const x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
     if (x < 20 || y < 20 || x > WORLD - 20 || y > WORLD - 20 || nearest(tr, x, y).dist < WALL + 16) continue;
     if (list.some(s => Math.hypot(s.x - x, s.y - y) < 55) || nearest(tr, x, y).dist < WALL + 24) continue;
@@ -345,13 +345,13 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const cpuN = cfg.mode === 'free' ? 5 : cfg.mode === 'duel' ? 2 : Math.max(0, 3 - racers.length);
     for (let k = 0; k < cpuN; k++) {
       const [name, sp, fur] = CPU[k], g = gridSpot(tr, k);
-      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.92, .89, .87, .85, .83][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (10 + k * 5), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
+      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.92, .89, .87, .85, .83][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (14 + k * 8), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
     }
     const g0 = gridSpot(tr, cpuN);
     const player = { kind: 'me', name: pet.name, owner: me, x: g0.x, y: g0.y, a: g0.a, v: 0, steer: 0, boost: 0, bumpT: 0, sprites: kartSprites({ species: pet.kind, fur: pet.fur, ...pet.look, acc: pet.acc, age: pet.age }, KART_COL[0]) };
     racers.unshift(player);
     for (const r of racers) Object.assign(r, { tr: progressTracker(tr, r.x, r.y), st: 0, odo: 0, hop: 0, hv: 0, spin: 0, squash: 0, v: r.v || 0 });
-    const mini = document.createElement('canvas'); mini.width = mini.height = 140; { const m = mini.getContext('2d'); m.scale(140 / WORLD, 140 / WORLD); m.beginPath(); tr.pts.forEach((p, i) => i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)); m.closePath(); m.lineJoin = 'round'; m.strokeStyle = 'rgba(40,30,20,.55)'; m.lineWidth = 110; m.stroke(); m.strokeStyle = '#fff'; m.lineWidth = 60; m.stroke(); }
+    const mini = document.createElement('canvas'); mini.width = mini.height = 140; { const m = mini.getContext('2d'); m.scale(140 / WORLD, 140 / WORLD); m.beginPath(); tr.pts.forEach((p, i) => i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)); m.closePath(); m.lineJoin = 'round'; m.strokeStyle = 'rgba(40,30,20,.55)'; m.lineWidth = WORLD * .07; m.stroke(); m.strokeStyle = '#fff'; m.lineWidth = WORLD * .038; m.stroke(); }
     race = { cfg, tr, theme, T: THEMES[theme], tex, scen, scenSp, racers, player, raceId, mini, t: 0, cd: 3.6, acc: 0, last: performance.now(), samples: [[+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]], camA: player.a, done: false, doneAt: 0, beeped: 4, padSet: new Set(pads(tr)), fx: [], shake: 0, puffT: 0 };
     panel.hidden = true; back.hidden = false; st = 'race'; touches.clear();
   }
@@ -391,7 +391,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
-    const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 24 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 4; });
+    const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 30 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 6; });
     if (r.kind === 'me') { const d = drift(r, dt, off); if (d != null) steer = d; }
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
@@ -488,7 +488,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       const dz = CAMH * F / (y - HZ), k = dz / F;
       let wx = cam.x + fx * dz - rx * k * MW / 2, wy = cam.y + fy * dz - ry * k * MW / 2; const sx = rx * k, sy = ry * k;
       let o = y * MW;
-      for (let x = 0; x < MW; x++, wx += sx, wy += sy) { const tx = wx | 0, ty = wy | 0; buf[o++] = (tx >>> 0) < WORLD && (ty >>> 0) < WORLD ? data[ty * WORLD + tx] : out; }
+      for (let x = 0; x < MW; x++, wx += sx, wy += sy) { const tx = (wx * .5) | 0, ty = (wy * .5) | 0; buf[o++] = (tx >>> 0) < TEX && (ty >>> 0) < TEX ? data[ty * TEX + tx] : out; }
     }
     mc.putImageData(img, 0, 0, 0, HZ + 1, MW, MH - HZ - 1);
   }

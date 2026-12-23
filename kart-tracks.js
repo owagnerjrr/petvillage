@@ -1,21 +1,21 @@
 // Pistas da corrida de kart (traçados originais da Pet Village) e regras compartilhadas
 // entre o jogo e o servidor. O servidor usa este mesmo arquivo para conferir os tempos.
 
-export const WORLD = 1536;            // tamanho do mundo (unidades); os traçados abaixo são desenhados em 0..1024 e ampliados
+export const WORLD = 3072;            // tamanho do mundo (unidades); os traçados abaixo são desenhados em 0..1024 e ampliados
 const SCALE = WORLD / 1024;
-export const HW = 58;                 // meia largura da pista (pista larga, boa para ultrapassar)
-export const VMAX = 300;              // velocidade máxima na pista (unidades/s)
-export const VBOOST = 420;            // velocidade com turbo
-export const VOFF = 150;              // velocidade máxima fora da pista
+export const HW = 80;                 // meia largura da pista (pista larga, boa para ultrapassar)
+export const VMAX = 340;              // velocidade máxima na pista (unidades/s)
+export const VBOOST = 470;            // velocidade com turbo
+export const VOFF = 170;              // velocidade máxima fora da pista
 export const LAPS = 3;
 export const SAMPLE_MS = 100;         // o fantasma guarda a posição a cada 100 ms
 export const START_BACK = 60;         // o grid de largada fica um pouco antes da linha
 
 export const TRACKS = {
-  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', pts: [[150, 780], [140, 500], [180, 250], [300, 140], [430, 150], [480, 290], [490, 450], [540, 575], [660, 575], [710, 450], [720, 290], [780, 160], [890, 180], [930, 360], [900, 600], [850, 810], [680, 900], [450, 890], [260, 880]] },
-  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', pts: [[160, 700], [150, 400], [260, 200], [500, 140], [760, 160], [900, 290], [870, 430], [700, 450], [560, 490], [530, 580], [600, 660], [760, 670], [870, 720], [880, 850], [600, 910], [360, 900], [220, 840]] },
-  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', pts: [[150, 850], [140, 600], [260, 480], [160, 340], [200, 170], [400, 130], [510, 230], [620, 250], [700, 160], [860, 170], [910, 380], [770, 520], [880, 690], [820, 880], [620, 910], [510, 800], [390, 800], [280, 900]] },
-  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', pts: [[200, 860], [140, 620], [160, 380], [260, 180], [470, 140], [570, 300], [500, 460], [600, 600], [760, 520], [750, 360], [790, 220], [880, 170], [960, 280], [950, 540], [880, 760], [700, 900], [520, 920], [350, 900]] },
+  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', pts: [[160, 880], [140, 600], [160, 320], [260, 150], [420, 140], [480, 300], [420, 460], [470, 600], [640, 640], [780, 560], [800, 380], [720, 240], [800, 120], [930, 200], [950, 480], [900, 760], [760, 900], [520, 930], [320, 940]] },
+  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', pts: [[140, 700], [160, 420], [300, 260], [300, 120], [470, 110], [540, 260], [700, 180], [880, 160], [920, 330], [800, 460], [880, 600], [900, 820], [700, 900], [560, 780], [420, 900], [240, 900]] },
+  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', pts: [[140, 880], [130, 520], [140, 200], [330, 140], [360, 330], [520, 360], [560, 160], [760, 140], [900, 260], [880, 480], [700, 520], [700, 700], [900, 720], [900, 900], [600, 920], [420, 760], [300, 900]] },
+  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', pts: [[180, 900], [130, 650], [230, 520], [140, 380], [220, 180], [420, 140], [520, 300], [680, 200], [860, 150], [930, 340], [800, 450], [860, 600], [880, 820], [680, 880], [560, 720], [400, 860]] },
 };
 export const TRACK_IDS = Object.keys(TRACKS);
 
@@ -52,7 +52,7 @@ export function buildTrack(id) {
     }
   }
   // Reamostra a cada 4 unidades e suaviza (média móvel) para as curvas ficarem redondas, sem "quinas".
-  raw = smooth(resample(raw, 4), 24, 3);
+  raw = smooth(resample(raw, 4), 40, 3);
   let d = 0;
   for (let i = 0; i < raw.length; i++) { if (i) d += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); raw[i].d = d; }
   const len = d + Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].y - raw[raw.length - 1].y);
@@ -90,7 +90,7 @@ export function progressTracker(tr, x, y) {
 export function gridSpot(tr, slot) {
   const row = Math.floor(slot / 2), side = slot % 2 ? 1 : -1, back = START_BACK + row * 36;
   let k = tr.m - 1; while (k > 0 && tr.len - tr.pts[k].d < back) k--;
-  const p = tr.pts[k], ox = -Math.sin(p.a) * side * 22, oy = Math.cos(p.a) * side * 22;
+  const p = tr.pts[k], ox = -Math.sin(p.a) * side * 30, oy = Math.cos(p.a) * side * 30;
   return { x: p.x + ox, y: p.y + oy, a: p.a };
 }
 
@@ -107,7 +107,7 @@ export function weekTrack(week) { const n = Math.round(Date.parse(week + 'T00:00
 export function checkGhost(trackId, ghost, timeMs) {
   const tr = TRACKS[trackId] && buildTrack(trackId);
   if (!tr) return 'Pista desconhecida';
-  if (!Array.isArray(ghost) || ghost.length < 20 || ghost.length > 3000) return 'Percurso inválido';
+  if (!Array.isArray(ghost) || ghost.length < 20 || ghost.length > 4000) return 'Percurso inválido';
   if (!Number.isFinite(timeMs) || timeMs < 10000 || timeMs > 600000) return 'Tempo inválido';
   if (Math.abs(ghost.length - 1 - timeMs / SAMPLE_MS) > 12) return 'Tempo não confere com o percurso';
   for (const s of ghost) if (!Array.isArray(s) || s.length !== 3 || !s.every(Number.isFinite)) return 'Percurso inválido';
@@ -118,7 +118,7 @@ export function checkGhost(trackId, ghost, timeMs) {
     const [x, y] = ghost[k], [px, py] = ghost[k - 1];
     const mv = Math.hypot(x - px, y - py);
     if (mv > maxStep) return 'Velocidade impossível';
-    if (mv > fastStep && ++fast > LAPS * 95) return 'Turbo demais';     // turbos das setas e das derrapagens (no máximo ~9,5 s por volta)
+    if (mv > fastStep && ++fast > LAPS * 170) return 'Turbo demais';     // turbos das setas e das derrapagens (no máximo ~9,5 s por volta)
     const delta = pt.step(x, y);
     if (delta > maxStep * 1.3) return 'Cortou caminho';
     if (pt.dist > HW * 3) return 'Saiu demais da pista';
