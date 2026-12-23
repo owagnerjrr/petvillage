@@ -1,15 +1,37 @@
 // Corrida de kart: grava as corridas (com o "fantasma" do percurso), o Grande Prêmio da semana entre amigos
 // e os desafios. Chamado pela rota /api/rewards (ações kart_*). Tabelas novas, criadas na primeira chamada.
 import { notifyFriend } from './_push.js';
+import { createHmac, randomBytes } from 'node:crypto';
 import { TRACKS, LAPS, checkGhost, weekTrack, prevWeek } from '../kart-tracks.js';
 
 const KART_DAILY = 3, KART_COINS = 4;                       // moedas por corrida terminada (até 3 por dia)
 const PRIZE = { 1: 'capacete_ouro', 2: 'oculos', 3: 'oculos' }, DUEL_PRIZE = 'capacete';
 
+// ---------- corrida ao vivo (Ably) ----------
+// A chave fica só no servidor (ABLY_API_KEY). O jogo recebe um "pedido de token" assinado, válido só para a sala dele.
+function ablyTokenRequest(clientId, channel) {
+  const key = process.env.ABLY_API_KEY || ''; const i = key.indexOf(':'); if (i < 1) return null;
+  const keyName = key.slice(0, i), secret = key.slice(i + 1), ttl = 60 * 60 * 1000, capability = JSON.stringify({ [channel]: ['publish', 'subscribe', 'presence'] });
+  const timestamp = Date.now(), nonce = randomBytes(16).toString('hex');
+  const mac = createHmac('sha256', secret).update([keyName, ttl, capability, clientId, timestamp, nonce, ''].join('\n')).digest('base64');
+  return { keyName, ttl, capability, clientId, timestamp, nonce, mac };
+}
+const LIVE_MAX = 6;
+async function liveRoom(sql, me, roomId) {
+  const [room] = await sql`SELECT r.id::text AS id,r.host_id::text AS host,r.track,r.status,extract(epoch FROM now()-r.created_at)::float AS age FROM kart_rooms r JOIN kart_room_members m ON m.room_id=r.id AND m.player_id=${me.id} WHERE r.id=${roomId}`;
+  if (!room) return null;
+  room.members = await sql`SELECT m.player_id::text AS id,m.joined,m.time_ms AS time,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick,p.name AS pet,p.species,p.color
+    FROM kart_room_members m JOIN players a ON a.id=m.player_id JOIN pets p ON p.owner_id=m.player_id AND p.died_at IS NULL WHERE m.room_id=${roomId} ORDER BY m.invited_at,m.player_id`;
+  const eq = await sql`SELECT owner_id::text AS o,item FROM inventory WHERE equipped AND qty>0 AND owner_id = ANY(${room.members.map(x => x.id)}::uuid[])`;
+  for (const x of room.members) x.acc = eq.filter(e => e.o === x.id).map(e => e.item);
+  return room;
+}
 async function ensure(sql) {
   await sql`CREATE TABLE IF NOT EXISTS kart_runs (id bigserial PRIMARY KEY,owner_id uuid NOT NULL REFERENCES players(id),track text NOT NULL,week date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,time_ms integer,ghost jsonb,reward integer NOT NULL DEFAULT 0)`;
   await sql`CREATE INDEX IF NOT EXISTS kart_runs_week ON kart_runs(week,track,owner_id)`;
   await sql`CREATE TABLE IF NOT EXISTS kart_challenges (id bigserial PRIMARY KEY,from_id uuid NOT NULL REFERENCES players(id),to_id uuid NOT NULL REFERENCES players(id),track text NOT NULL,run_id bigint NOT NULL,from_time integer NOT NULL,status text NOT NULL DEFAULT 'pending',to_time integer,winner uuid,created_at timestamptz NOT NULL DEFAULT now(),done_at timestamptz)`;
+  await sql`CREATE TABLE IF NOT EXISTS kart_rooms (id bigserial PRIMARY KEY,host_id uuid NOT NULL REFERENCES players(id),track text NOT NULL,status text NOT NULL DEFAULT 'open',created_at timestamptz NOT NULL DEFAULT now(),prize_done boolean NOT NULL DEFAULT false)`;
+  await sql`CREATE TABLE IF NOT EXISTS kart_room_members (room_id bigint NOT NULL REFERENCES kart_rooms(id) ON DELETE CASCADE,player_id uuid NOT NULL REFERENCES players(id),invited_at timestamptz NOT NULL DEFAULT now(),joined boolean NOT NULL DEFAULT false,time_ms integer,PRIMARY KEY(room_id,player_id))`;
   await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;
   await sql`CREATE TABLE IF NOT EXISTS achievements (owner_id uuid NOT NULL REFERENCES players(id),id text NOT NULL,unlocked_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,id))`;
 }
@@ -61,7 +83,9 @@ export async function kart(sql, me, per, b, res) {
     const friends = await sql`WITH f AS (SELECT CASE WHEN requester=${me.id} THEN recipient ELSE requester END AS id FROM friendships WHERE status='accepted' AND ${me.id} IN (requester,recipient))
       SELECT a.id::text AS id,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick,p.name AS pet FROM f JOIN players a ON a.id=f.id JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL ORDER BY nick LIMIT 50`;
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM kart_runs WHERE owner_id=${me.id} AND reward>0 AND finished_at>(${per.day}::date AT TIME ZONE 'America/Sao_Paulo')`;
-    return res.json({ week, track: gpTrack, gp, challenges, results, friends, prize, coinsLeft: Math.max(0, KART_DAILY - n) });
+    const live = await sql`SELECT r.id::text AS id,r.track,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Amigo') AS nick FROM kart_room_members m JOIN kart_rooms r ON r.id=m.room_id JOIN players a ON a.id=r.host_id
+      WHERE m.player_id=${me.id} AND NOT m.joined AND r.status='open' AND r.created_at>now()-interval '10 minutes' ORDER BY r.created_at DESC LIMIT 5`;
+    return res.json({ week, track: gpTrack, gp, challenges, results, friends, prize, live, liveOn: !!process.env.ABLY_API_KEY, me: String(me.id), coinsLeft: Math.max(0, KART_DAILY - n) });
   }
   if (action === 'kart_start') {
     const track = Object.hasOwn(TRACKS, b.track) ? b.track : gpTrack;
@@ -100,6 +124,20 @@ export async function kart(sql, me, per, b, res) {
     if (run.track === gpTrack && run.week === week) {
       const gp = await board(sql, me.id, week, gpTrack); out.gpPos = gp.findIndex(r => r.me) + 1; out.gpCount = gp.length;
     }
+    // Corrida ao vivo: guarda o tempo na sala; quando todos que correram terminarem (ou 3 min depois), o 1º leva o capacete.
+    const rid = Number(b.roomId);
+    if (Number.isSafeInteger(rid)) {
+      const upd = await sql`UPDATE kart_room_members m SET time_ms=${time} FROM kart_rooms r WHERE r.id=m.room_id AND m.room_id=${rid} AND m.player_id=${me.id} AND m.joined AND m.time_ms IS NULL AND r.track=${run.track} RETURNING m.room_id`;
+      if (upd.length) {
+        const mem = await sql`SELECT player_id,time_ms FROM kart_room_members WHERE room_id=${rid} AND joined`;
+        const done = mem.filter(m => m.time_ms != null);
+        if (mem.length >= 2 && done.length === mem.length) {
+          const win = done.sort((a, b) => a.time_ms - b.time_ms)[0];
+          const claim = await sql`UPDATE kart_rooms SET prize_done=true,status='done' WHERE id=${rid} AND NOT prize_done RETURNING id`;
+          if (claim.length) { const pz = await grant(sql, win.player_id, DUEL_PRIZE); if (win.player_id === me.id) out.livePrize = pz; }
+        }
+      }
+    }
     // Desafio aceito: compara com o tempo de quem desafiou; o vencedor leva o capacete de corrida.
     const cid = Number(b.challengeId);
     if (Number.isSafeInteger(cid)) {
@@ -135,6 +173,37 @@ export async function kart(sql, me, per, b, res) {
       await notifyFriend(sql, to, `🏎️ ${nm.nick} te desafiou para uma corrida!`, `${TRACKS[run.track].name} em ${(run.time_ms / 1000).toFixed(2)} s. Consegue ganhar? Quem vencer leva o capacete de corrida.`, 'kart');
     } catch { }
     return res.json({ ok: true });
+  }
+  if (action === 'kart_live_create') {
+    if (!process.env.ABLY_API_KEY) return res.status(503).json({ error: 'A corrida ao vivo ainda não foi ativada' });
+    const ids = [...new Set((Array.isArray(b.friendIds) ? b.friendIds : []).filter(x => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)))].slice(0, LIVE_MAX - 1);
+    if (!ids.length) return res.status(400).json({ error: 'Escolha pelo menos um amigo' });
+    const ok = await sql`SELECT CASE WHEN requester=${me.id} THEN recipient ELSE requester END::text AS id FROM friendships WHERE status='accepted' AND ${me.id} IN (requester,recipient)`;
+    const friends = new Set(ok.map(r => r.id)); if (!ids.every(x => friends.has(x))) return res.status(403).json({ error: 'Só dá para chamar amigos' });
+    const [{ recent }] = await sql`SELECT count(*)::int AS recent FROM kart_rooms WHERE host_id=${me.id} AND created_at>now()-interval '1 hour'`;
+    if (recent >= 20) return res.status(429).json({ error: 'Muitas salas criadas. Tente daqui a pouco.' });
+    const track = Object.hasOwn(TRACKS, b.track) ? b.track : gpTrack;
+    const [room] = await sql`INSERT INTO kart_rooms(host_id,track) VALUES(${me.id},${track}) RETURNING id`;
+    await sql`INSERT INTO kart_room_members(room_id,player_id,joined) VALUES(${room.id},${me.id},true)`;
+    for (const f of ids) await sql`INSERT INTO kart_room_members(room_id,player_id,invited_at) VALUES(${room.id},${f}::uuid,now()+interval '1 millisecond')`;
+    try { const [nm] = await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick FROM players a WHERE a.id=${me.id}`;
+      for (const f of ids) await notifyFriend(sql, f, `🔴 ${nm.nick} te chamou para correr ao vivo!`, `${TRACKS[track].name}. Abra a Corrida de kart para entrar na sala.`, 'kart'); } catch { }
+    const r = await liveRoom(sql, me, room.id);
+    return res.json({ room: r, me: String(me.id), token: ablyTokenRequest(String(me.id), 'kart:live:' + room.id) });
+  }
+  if (action === 'kart_live_join' || action === 'kart_live_token') {
+    const id = Number(b.roomId); if (!Number.isSafeInteger(id)) return res.status(400).json({ error: 'Sala inválida' });
+    const r = await liveRoom(sql, me, id); if (!r) return res.status(404).json({ error: 'Sala não encontrada' });
+    if (action === 'kart_live_join') { if (r.status !== 'open' || r.age > 600) return res.status(409).json({ error: 'Essa corrida já começou ou expirou' }); await sql`UPDATE kart_room_members SET joined=true WHERE room_id=${id} AND player_id=${me.id}`; }
+    return res.json({ room: r, me: String(me.id), token: ablyTokenRequest(String(me.id), 'kart:live:' + id) });
+  }
+  if (action === 'kart_live_start') {   // o dono da sala começa: ninguém mais entra
+    const id = Number(b.roomId); await sql`UPDATE kart_rooms SET status='racing' WHERE id=${id} AND host_id=${me.id} AND status='open'`; return res.json({ ok: true });
+  }
+  if (action === 'kart_live_result') {
+    const id = Number(b.roomId); if (!Number.isSafeInteger(id)) return res.status(400).json({ error: 'Sala inválida' });
+    const r = await liveRoom(sql, me, id); if (!r) return res.status(404).json({ error: 'Sala não encontrada' });
+    return res.json({ room: r });
   }
   return res.status(400).json({ error: 'Ação inválida' });
 }

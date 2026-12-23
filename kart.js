@@ -2,6 +2,7 @@
 // Modos: Grande Prêmio da semana (contra os "fantasmas" dos amigos), desafios entre amigos e corrida livre.
 // Pistas e personagens são originais da Pet Village. O servidor confere cada corrida antes de valer.
 import { drawPet } from './sprites.js';
+import { connectLive } from './kart-live.js';
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
 const TEX = 1536, TS = WORLD / TEX, W = 320, R = 2;
@@ -297,8 +298,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   fit(); addEventListener('resize', fit);
   const back = document.createElement('button'); back.className = 'mgback'; back.textContent = '✕ Sair'; back.hidden = true;
   back.style.cssText = 'top:calc(env(safe-area-inset-top) + 10px);bottom:auto;left:10px'; box.append(back);
+  let liveNet = null;
   let st = 'menu', raf = 0, closed = false, home = null, race = null, keys = { l: 0, r: 0 }, touches = new Map();
-  const close = () => { closed = true; if (toastEl) toastEl.style.visibility = ''; cancelAnimationFrame(raf); engine?.(-1); removeEventListener('resize', fit); removeEventListener('keydown', kd); removeEventListener('keyup', ku); box.remove(); };
+  const close = () => { closed = true; try { liveNet?.close(); } catch { } liveNet = null; if (toastEl) toastEl.style.visibility = ''; cancelAnimationFrame(raf); engine?.(-1); removeEventListener('resize', fit); removeEventListener('keydown', kd); removeEventListener('keyup', ku); box.remove(); };
   const btn = (txt, fn, main) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; if (main) b.style.cssText = 'background:#5aa55a;color:#fff;font-weight:700;flex:1'; return b; };
   const el = (tag, txt, css) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; return e; };
   function show(title, text, buttons, extra) {
@@ -325,6 +327,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
 
   // ----- menu -----
   async function menu() {
+    if (liveNet) { liveNet.close(); liveNet = null; }
     st = 'menu'; back.hidden = true; race = null; drawIdle();
     if (online) {
       show('🏎️ Corrida de Kart', 'Carregando…', []);
@@ -343,6 +346,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       extra.append(card('#ffe1dc', `<strong>⚔️ Desafios${n ? ' (' + n + ')' : ''}</strong><small>${n ? 'Tem amigo te esperando na pista!' : 'Termine uma corrida e desafie um amigo'} · quem vencer leva o capacete de corrida</small>`, () => duelScreen()));
       if (home.results?.length) { const r = home.results[0]; extra.append(el('small', `${r.won ? '🏆 Você venceu' : '🏁 Você perdeu'} o desafio contra ${r.nick} (${fmt(r.from_time)} × ${fmt(r.to_time)}).`, 'color:#6b5540')); }
     }
+    if (home?.liveOn) {
+      for (const inv of home.live || []) extra.append(card('#ffd9d9', `<strong>🔴 ${esc(inv.nick)} te chamou para correr ao vivo!</strong><small>${TRACKS[inv.track]?.icon || ''} ${esc(TRACKS[inv.track]?.name || '')} · toque para entrar na sala</small>`, () => joinLive(inv.id)));
+      extra.append(card('#ffe9e9', `<strong>🔴 Corrida ao vivo</strong><small>Chame amigos e corram juntos agora, ao mesmo tempo</small>`, () => liveScreen()));
+    }
     extra.append(card('#e6f4dc', `<strong>🏁 Corrida livre</strong><small>Escolha a pista e corra contra os bichinhos da vila</small>`, () => freeScreen()));
     show('🏎️ Corrida de Kart', online ? (home ? (home.coinsLeft ? `Cada corrida terminada vale ${4} 🪙 (mais ${home.coinsLeft} hoje).` : 'As moedas de hoje já saíram, mas os tempos continuam valendo.') : 'Sem conexão agora: só a corrida livre.') : 'Entre com sua conta para correr contra os amigos.', [btn('Voltar para casa', close)], extra);
   }
@@ -360,6 +367,61 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     show('🏆 Grande Prêmio da semana', `Corra contra os ${n ? 'fantasmas dos melhores tempos' : 'bichinhos da vila'}. Na segunda-feira, o 1º lugar ganha o Capacete dourado e o 2º e o 3º ganham os Óculos de piloto (com pelo menos 2 amigos correndo).`,
       [btn('Correr!', () => start({ mode: 'gp', track: home.track, ghostsOf: home.gp.slice(0, 5) }), true), btn('Voltar', menu)], list);
   }
+  // ---------- corrida ao vivo: sala de espera ----------
+  function liveScreen() {
+    const wrap = el('div', null, 'display:grid;gap:8px'), sel = new Set(); let track = home.track;
+    const tl = el('div', null, 'display:flex;gap:6px;flex-wrap:wrap');
+    const drawT = () => { tl.replaceChildren(); for (const id of TRACK_IDS) { const b = el('button', `${TRACKS[id].icon} ${TRACKS[id].name}`, `padding:6px 10px;border-radius:12px;font-size:13px;${id === track ? 'background:#ffd9a8;font-weight:700' : ''}`); b.onclick = () => { track = id; drawT(); }; tl.append(b); } };
+    drawT(); wrap.append(el('b', 'Pista'), tl, el('b', 'Quem você quer chamar? (até 5)'));
+    const list = el('div', null, 'display:grid;gap:6px;max-height:34vh;overflow:auto');
+    for (const f of home.friends || []) { const b = el('button', `⬜ ${f.nick} · ${f.pet}`, 'text-align:left;padding:9px 12px;border-radius:12px'); b.onclick = () => { if (sel.has(f.id)) sel.delete(f.id); else if (sel.size < 5) sel.add(f.id); b.textContent = `${sel.has(f.id) ? '✅' : '⬜'} ${f.nick} · ${f.pet}`; }; list.append(b); }
+    if (!home.friends?.length) list.append(el('p', 'Você ainda não tem amigos no jogo. Adicione amigos na tela de Amigos.'));
+    const err = el('p', '', 'color:#b3402f;margin:0'); wrap.append(list, err);
+    const go = btn('Chamar e abrir a sala', async () => { if (!sel.size) { err.textContent = 'Escolha pelo menos um amigo.'; return; } go.disabled = true; go.textContent = 'Abrindo…';
+      try { lobby(await call('kart_live_create', { friendIds: [...sel], track })); } catch (e) { err.textContent = e.message || 'Não foi possível abrir a sala.'; go.disabled = false; go.textContent = 'Chamar e abrir a sala'; } }, true);
+    show('🔴 Corrida ao vivo', 'Seus amigos recebem um aviso e entram na sala. Quando todos estiverem prontos, você começa a corrida.', [go, btn('Voltar', menu)], wrap);
+  }
+  async function joinLive(roomId) {
+    show('🔴 Entrando na sala…', 'Só um instante.', []);
+    try { lobby(await call('kart_live_join', { roomId })); } catch (e) { show('Não deu para entrar', e.message || 'A sala não está mais disponível.', [btn('Menu', menu, true)]); }
+  }
+  async function lobby(resp) {
+    const { room, me: myId } = resp; let present = [], started = false;
+    show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []);
+    try { liveNet = await connectLive({ roomId: room.id, me: myId, token: resp.token, info: { pet: pet.name }, call }); }
+    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Menu', menu, true)]); return; }
+    if (closed) { liveNet.close(); return; }
+    const isHost = room.host === myId, byId = Object.fromEntries(room.members.map(m => [m.id, m]));
+    const render = () => {
+      if (started || st !== 'lobby') return;
+      const list = el('div'); list.className = 'mgrank'; list.append(el('b', `${TRACKS[room.track].icon} ${TRACKS[room.track].name}`));
+      for (const m of room.members) { const on = present.includes(m.id) || m.id === myId, l = el('div'); l.append(el('span', `${on ? '🟢' : '⏳'} ${m.id === myId ? 'Você' : m.nick} · ${m.pet}`), el('b', on ? 'na sala' : 'chamado')); list.append(l); }
+      const n = new Set([...present, myId]).size, buttons = [];
+      if (isHost) { const b = btn(n >= 2 ? `Começar (${n} pilotos)` : 'Esperando amigos…', () => { if (n < 2) return; const order = room.members.map(m => m.id).filter(id => id === myId || present.includes(id)); call('kart_live_start', { roomId: room.id }).catch(() => { }); liveNet.publish('start', { order }); begin(order); }, true); b.disabled = n < 2; buttons.push(b); }
+      buttons.push(btn('Sair da sala', () => { liveNet?.close(); liveNet = null; menu(); }));
+      show('🔴 Sala ao vivo', isHost ? 'Quando seus amigos aparecerem com 🟢, toque em Começar.' : 'Esperando quem abriu a sala começar…', buttons, list);
+    };
+    const begin = order => { if (started) return; started = true; start({ mode: 'live', track: room.track, live: { room, myId, order, byId } }); };
+    liveNet.onPresence(list => { present = list.map(p => p.id); render(); });
+    liveNet.onMessage((name, data) => { if (name === 'start' && !started) begin(data.order || []); else if (race?.cfg?.mode === 'live') liveMsg(name, data); });
+    st = 'lobby'; render();
+  }
+  // mensagens durante a corrida ao vivo
+  function liveMsg(name, d, from) {
+    if (!race) return;
+    if (name === 'p') { const r = race.byId?.[d[12]]; if (r) { (r.buf ??= []).push({ at: performance.now(), d }); if (r.buf.length > 40) r.buf.shift(); } return; }
+    if (name === 'fin') { const r = race.byId?.[d.id]; if (r && !r.ftime) { r.ftime = d.time; emote(r, '😁', true); } return; }
+    if (name === 'ev') {
+      const src = race.byId?.[d.from];
+      if (d.k === 'hit' && d.to === race.live.myId) hitKart(race.player, d.how, true);
+      else if (d.k === 'banana') race.things.push({ kind: 'banana', id: d.id, x: d.x, y: d.y, owner: src, safe: 0 });
+      else if (d.k === 'nob') { for (const t of race.things) if (t.id === d.id) t.dead = true; }
+      else if (d.k === 'thunder') { race.flash = .5; (sound?.thunder || sound?.firework)?.(); const pl = race.player; if (!pl.ftime) { if (pl.shield > 0) hitKart(pl, 'trovoada', true); else { pl.scared = 3.2; pl.zap = .45; pl.drift = 0; emote(pl, '😱', true); } } for (const o of race.racers) if (o.kind === 'remote' && o !== src) o.zap = .45; }
+      else if (d.k === 'shot' && src) { const tg = race.byId?.[d.target] || (d.target === race.live.myId ? race.player : null); race.things.push({ kind: d.kind, owner: src, target: tg, prog: src.tr.prog + 14, lat: 0, life: d.kind === 'abelha' ? 25 : 9, speed: d.kind === 'abelha' ? 640 : 560, x: src.x, y: src.y, h: d.kind === 'abelha' ? 16 : 3, visual: true }); }
+      if (src && d.emo) emote(src, d.emo, true);
+    }
+  }
+  const livePub = (name, data) => { if (race?.cfg?.mode === 'live' && liveNet) liveNet.publish(name, data); };
   function duelScreen() {
     const list = el('div', null, 'display:grid;gap:8px');
     if (!home.challenges.length) list.append(el('p', 'Nenhum desafio por enquanto. Termine uma corrida e toque em "Desafiar amigo" para mandar o seu tempo.'));
@@ -391,19 +453,26 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       const lk = petLook(info.species, info.color, info.acc);
       racers.push({ kind: 'ghost', name: info.me ? 'Seu recorde' : info.pet, owner: info.me ? 'Você' : info.nick, samples: g.ghost, time: g.time, x: g.ghost[0][0], y: g.ghost[0][1], a: g.ghost[0][2], sprites: kartSprites(lk, '#8fb7e8', true) });
     }
-    const cpuN = cfg.mode === 'free' ? 5 : cfg.mode === 'duel' ? 2 : Math.max(0, 3 - racers.length);
+    let mySlot = null;
+    if (cfg.mode === 'live') {   // os amigos da sala entram no grid na ordem da sala
+      const { order, byId, myId } = cfg.live;
+      order.forEach((id, k) => { if (id === myId) { mySlot = k; return; } const m = byId[id]; if (!m) return; const g = gridSpot(tr, k), lk = petLook(m.species, m.color, m.acc);
+        racers.push({ kind: 'remote', id, name: m.pet, owner: m.nick, x: g.x, y: g.y, a: g.a, v: 0, boost: 0, sprites: kartSprites(lk, KART_COL[(k + 1) % KART_COL.length]) }); });
+    }
+    const cpuN = cfg.mode === 'live' ? 0 : cfg.mode === 'free' ? 5 : cfg.mode === 'duel' ? 2 : Math.max(0, 3 - racers.length);
     for (let k = 0; k < cpuN; k++) {
       const [name, sp, fur] = CPU[k], g = gridSpot(tr, k);
       racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.9, .87, .85, .83, .81][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (18 + k * 10), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
     }
-    const g0 = gridSpot(tr, cpuN);
+    const g0 = gridSpot(tr, mySlot ?? cpuN);
     const player = { kind: 'me', name: pet.name, owner: me, x: g0.x, y: g0.y, a: g0.a, v: 0, steer: 0, boost: 0, bumpT: 0, sprites: kartSprites({ species: pet.kind, fur: pet.fur, ...pet.look, acc: pet.acc, age: pet.age }, KART_COL[0]) };
     racers.unshift(player);
     for (const r of racers) Object.assign(r, { tr: progressTracker(tr, r.x, r.y), st: 0, odo: 0, hop: 0, hv: 0, spin: 0, squash: 0, v: r.v || 0 });
     const mini = document.createElement('canvas'); mini.width = mini.height = 140; { const m = mini.getContext('2d'); m.scale(140 / WORLD, 140 / WORLD); m.beginPath(); tr.pts.forEach((p, i) => i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)); m.closePath(); m.lineJoin = 'round'; m.strokeStyle = 'rgba(40,30,20,.55)'; m.lineWidth = WORLD * .07; m.stroke(); m.strokeStyle = '#fff'; m.lineWidth = WORLD * .038; m.stroke(); }
     // caixas-surpresa: 3 fileiras de 5 por volta
     const boxes = []; for (const f of [.07, .44, .7]) { const i = Math.round(tr.m * f), q = tr.pts[i]; for (const l of [-.66, -.33, 0, .33, .66]) boxes.push({ x: q.x - Math.sin(q.a) * l * HW, y: q.y + Math.cos(q.a) * l * HW, on: 0 }); }
-    race = { boxes, things: [], boxSp: boxSprite(), flash: 0, cfg, tr, theme, T: THEMES[theme], tex, scen, scenSp, racers, player, raceId, mini, t: 0, cd: 3.6, acc: 0, last: performance.now(), samples: [[+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]], camA: player.a, done: false, doneAt: 0, beeped: 4, padSet: new Set(pads(tr)), fx: [], shake: 0, puffT: 0 };
+    const byId = {}; for (const r of racers) if (r.kind === 'remote') byId[r.id] = r;
+    race = { byId, live: cfg.live, boxes, things: [], boxSp: boxSprite(), flash: 0, cfg, tr, theme, T: THEMES[theme], tex, scen, scenSp, racers, player, raceId, mini, t: 0, cd: 3.6, acc: 0, last: performance.now(), samples: [[+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]], camA: player.a, done: false, doneAt: 0, beeped: 4, padSet: new Set(pads(tr)), fx: [], shake: 0, puffT: 0 };
     panel.hidden = true; back.hidden = false; st = 'race'; touches.clear();
   }
 
@@ -455,8 +524,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const f = place(r), tab = f < .34 ? { banana: 35, bolha: 25, cenoura: 25, bolinha: 15 } : f < .67 ? { bolinha: 30, banana: 20, cenoura: 25, bolha: 15, abelha: 5, trovoada: 5 } : { cenoura: 30, bolinha: 25, abelha: 20, trovoada: 15, bolha: 10 };
     let x = Math.random() * Object.values(tab).reduce((a, b) => a + b, 0); for (const [k, w] of Object.entries(tab)) if ((x -= w) < 0) return k; return 'cenoura';
   }
-  function hitKart(r, how) {
+  function hitKart(r, how, fromNet) {
     if (r.kind === 'ghost' || r.ftime) return false;
+    if (r.kind === 'remote') { livePub('ev', { k: 'hit', to: r.id, how, from: race.live.myId }); emote(r, how === 'abelha' ? '😭' : '😵', true); if (Math.hypot(r.x - race.player.x, r.y - race.player.y) < 300) sound?.splat?.(); return true; }   // quem decide a batida no amigo é o celular dele
     if (r.shield > 0) { r.shield = 0; for (let k = 0; k < 8; k++) puff(r.x, r.y, 'rgba(200,235,255,.9)', 2, .4, 30, 50); if (r === race.player) sound?.pop?.(); return false; }   // a bolha estoura no lugar
     (race.log ??= []).push(['hit', r.name, how, Math.round(race.t)]); r.spin = how === 'abelha' ? 1.2 : .9; r.v *= how === 'abelha' ? .3 : .45; r.drift = 0; r.hv = 26; r.hop = Math.max(r.hop, .2);
     emote(r, how === 'abelha' ? '😭' : how === 'banana' ? '😵‍💫' : '😵', true);
@@ -466,17 +536,18 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function useItem(r) {
     const it = r.item; if (!it || r.rolling > 0) return; r.item = null; (race.log ??= []).push(['use', r.name, it, Math.round(race.t)]);
     const tr = race.tr, lat = lateral(tr, r);
-    if (it === 'banana') { if (r === race.player) sound?.splat?.(); } if (it === 'banana') race.things.push({ kind: 'banana', x: r.x - Math.cos(r.a) * 16, y: r.y - Math.sin(r.a) * 16, owner: r, safe: .6 });
+    if (it === 'banana') { if (r === race.player) sound?.splat?.(); const bn = { kind: 'banana', id: Math.random().toString(36).slice(2, 9), x: r.x - Math.cos(r.a) * 16, y: r.y - Math.sin(r.a) * 16, owner: r, safe: .6 }; race.things.push(bn); if (r === race.player) livePub('ev', { k: 'banana', id: bn.id, x: +bn.x.toFixed(1), y: +bn.y.toFixed(1), from: race.live?.myId }); }
     else if (it === 'bolinha' || it === 'abelha') {
       let target = null;
       const rivals = race.racers.filter(o => o !== r && o.kind !== 'ghost' && !o.ftime);
       if (it === 'abelha') { const S = rivals.slice().sort((a, b) => b.tr.prog - a.tr.prog); target = S[0] || null; }
       else target = rivals.filter(o => o.tr.prog > r.tr.prog).sort((a, b) => a.tr.prog - b.tr.prog)[0] || null;
+      if (r === race.player) livePub('ev', { k: 'shot', kind: it, target: target?.kind === 'remote' ? target.id : null, from: race.live?.myId });
       race.things.push({ kind: it, owner: r, target, prog: r.tr.prog + 14, lat, life: it === 'abelha' ? 25 : 9, speed: it === 'abelha' ? 640 : 560, x: r.x, y: r.y, h: it === 'abelha' ? 16 : 3 });
       if (Math.hypot(r.x - race.player.x, r.y - race.player.y) < 400) (it === 'abelha' ? sound?.bee : sound?.throw)?.();
     } else if (it === 'trovoada') {
-      race.flash = .5; (sound?.thunder || sound?.firework)?.();
-      for (const o of race.racers) if (o !== r && o.kind !== 'ghost' && !o.ftime) { if (o.shield > 0) { hitKart(o, 'trovoada'); continue; } o.scared = 3.2; o.zap = .45; o.drift = 0; emote(o, '😱', true); }
+      race.flash = .5; (sound?.thunder || sound?.firework)?.(); if (r === race.player) livePub('ev', { k: 'thunder', from: race.live?.myId });
+      for (const o of race.racers) if (o !== r && o.kind !== 'ghost' && o.kind !== 'remote' && !o.ftime) { if (o.shield > 0) { hitKart(o, 'trovoada'); continue; } o.scared = 3.2; o.zap = .45; o.drift = 0; emote(o, '😱', true); }
     } else if (it === 'cenoura') { r.boost = Math.max(r.boost, 1.3); r.boostK = 1; if (r === race.player) sound?.boost?.(); emote(r, '🥕'); }
     else if (it === 'bolha') { r.shield = 10; if (r === race.player) sound?.shield?.(); }
   }
@@ -489,6 +560,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (r.kind === 'ghost') continue;
       r.shield = Math.max(0, (r.shield || 0) - dt); r.scared = Math.max(0, (r.scared || 0) - dt); r.zap = Math.max(0, (r.zap || 0) - dt);
       if (r.rolling > 0) { const before = r.rolling; r.rolling -= dt; if (r === race.player && Math.floor(before * 14) !== Math.floor(r.rolling * 14)) sound?.tick?.(); if (r.rolling <= 0 && r === race.player) sound?.coin?.(); }
+      if (r.kind === 'remote') { for (const b of race.boxes) if (b.on <= 0 && Math.hypot(b.x - r.x, b.y - r.y) < 16) b.on = 3; continue; }   // o amigo pegou a caixa (o item dele é sorteado no celular dele)
       if (!r.item && !r.ftime) for (const b of race.boxes) if (b.on <= 0 && Math.hypot(b.x - r.x, b.y - r.y) < 16) {   // pegou a caixa-surpresa
         b.on = 3; r.item = rollItem(r); r.rolling = r === race.player ? 1.1 : .3; if (r === race.player) sound?.itemGet?.(); r.cpuUse = 1 + Math.random() * 3;
         for (let k = 0; k < 6; k++) puff(b.x, b.y, ['#ffd34d', '#7fd6ff', '#ff8fb1'][k % 3], 1.8, .5, 40, 50); if (r === race.player) sound?.tap?.(); break;
@@ -500,7 +572,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (const t of race.things) {
       if (t.kind === 'banana') {
         t.safe = Math.max(0, t.safe - dt);
-        for (const r of race.racers) if (r.kind !== 'ghost' && !(r === t.owner && t.safe > 0) && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'banana'); t.dead = true; break; }
+        for (const r of race.racers) if (r.kind !== 'ghost' && r.kind !== 'remote' && !(r === t.owner && t.safe > 0) && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'banana'); t.dead = true; if (t.id) livePub('ev', { k: 'nob', id: t.id, from: race.live?.myId }); break; }
         continue;
       }
       t.life -= dt; if (t.life <= 0) { t.dead = true; continue; }
@@ -509,10 +581,11 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (t.target) {
         const tl = lateral(tr, t.target), gap = t.target.tr.prog - t.prog;
         t.lat += (tl - t.lat) * Math.min(1, dt * (gap < 220 ? 7 : 2));
-        if (gap < 8) { if (Math.abs(tl - t.lat) < 22 || t.kind === 'abelha') { hitKart(t.target, t.kind); if (t.kind === 'abelha') for (const o of race.racers) if (o !== t.target && o !== t.owner && Math.hypot(o.x - t.target.x, o.y - t.target.y) < 30) hitKart(o, 'abelha'); t.dead = true; } else t.target = null; }
+        if (gap < 8 && t.visual) t.dead = true;   // tiro de um amigo: só aparece; quem decide se acertou é o celular de quem atirou
+        else if (gap < 8) { if (Math.abs(tl - t.lat) < 22 || t.kind === 'abelha') { hitKart(t.target, t.kind); if (t.kind === 'abelha') for (const o of race.racers) if (o !== t.target && o !== t.owner && Math.hypot(o.x - t.target.x, o.y - t.target.y) < 30) hitKart(o, 'abelha'); t.dead = true; } else t.target = null; }
       }
       [t.x, t.y] = atProg(t.prog, t.lat);
-      if (t.kind === 'bolinha' && !t.dead) for (const r of race.racers) if (r !== t.owner && r.kind !== 'ghost' && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'bolinha'); t.dead = true; break; }   // acerta quem estiver no caminho
+      if (t.kind === 'bolinha' && !t.dead && !t.visual) for (const r of race.racers) if (r !== t.owner && r.kind !== 'ghost' && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'bolinha'); t.dead = true; break; }   // acerta quem estiver no caminho
       if (t.kind === 'bolinha' && !t.dead) for (const b of race.things) if (b.kind === 'banana' && !b.dead && Math.hypot(b.x - t.x, b.y - t.y) < 12) { b.dead = t.dead = true; }
     }
     race.things = race.things.filter(t => !t.dead);
@@ -573,6 +646,19 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function simulate(dt) {
     const { tr, player, racers } = race, total = LAPS * tr.len;
     race.acc += dt;
+    if (race.cfg.mode === 'live') {   // karts dos amigos: posição recebida pela rede, desenhada ~150 ms atrás (movimento liso)
+      const now = performance.now() - 150;
+      for (const r of racers) if (r.kind === 'remote' && r.buf?.length) {
+        let i = r.buf.length - 1; while (i > 0 && r.buf[i - 1].at > now) i--;
+        const B = r.buf[i], A = r.buf[Math.max(0, i - 1)], u = B.at === A.at ? 1 : Math.max(0, Math.min(1, (now - A.at) / (B.at - A.at)));
+        const a = A.d, b = B.d; r.px = r.x = a[1] + (b[1] - a[1]) * u; r.py = r.y = a[2] + (b[2] - a[2]) * u; r.pa = r.a = a[3] + angDiff(a[3], b[3]) * u;
+        r.st = b[4]; r.drift = b[5] ? Math.abs(b[5]) : 0; r.dDir = Math.sign(b[5]) || r.dDir; const f = b[6]; r.boost = f & 1 ? .2 : 0; r.spin = f & 2 ? .3 : 0; r.shield = f & 4 ? 3 : 0; r.scared = f & 8 ? .3 : 0;
+        r.dVis = (r.dVis || 0) + ((r.spin > 0 ? Math.sin(performance.now() / 60) * .62 : r.drift ? r.dDir * .5 : 0) - (r.dVis || 0)) * Math.min(1, dt * 12);
+        r.odo += Math.hypot(b[1] - a[1], b[2] - a[2]) * dt * 10; r.tr.step(r.x, r.y);
+      }
+      if (race.cd <= 0 && !race.done && race.t - (race.sentT ?? -1e9) >= 70) { race.sentT = race.t; const p = player;   // manda a minha posição ~14 vezes por segundo
+        livePub('p', [Math.round(race.t), +p.x.toFixed(1), +p.y.toFixed(1), +p.a.toFixed(3), +p.st.toFixed(2), p.drift ? +(p.dDir * p.drift).toFixed(2) : 0, (p.boost > 0) | (p.spin > 0) << 1 | (p.shield > 0) << 2 | (p.scared > 0) << 3, 0, 0, 0, 0, 0, race.live.myId]); }
+    }
     while (race.acc >= DT) {
       race.acc -= DT;
       for (const r of racers) { r.px = r.x; r.py = r.y; r.pa = r.a; }   // estado anterior, para desenhar entre dois passos (movimento liso em telas de 90/120 Hz)
@@ -599,6 +685,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         } else if (r.kind === 'ghost') { const [x, y, a] = ghostAt(r, race.t); r.st += (Math.max(-1, Math.min(1, angDiff(r.a, a) / DT / 2.3)) - r.st) * Math.min(1, DT * 10); r.odo += Math.hypot(x - r.x, y - r.y); r.x = x; r.y = y; r.a = a; r.tr.step(x, y); }
       }
       stepItems(DT);
+      for (const o of racers) if (o.kind === 'remote') { const dx = player.x - o.x, dy = player.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / d; player.x += dx * k; player.y += dy * k; if ((player.bumpT || 0) <= 0) { player.v *= .92; player.bumpT = .3; bump(player, false); } } }   // encostou no kart do amigo
       for (const r of racers) if (r.kind === 'cpu') {                          // batidinhas entre karts
         for (const o of racers) if (o !== r && o.kind !== 'ghost') { const dx = r.x - o.x, dy = r.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / 2 / d; r.x += dx * k; r.y += dy * k; o.x -= dx * k; o.y -= dy * k; if ((o.bumpT || 0) <= 0) { o.v *= .9; o.bumpT = .3; r.bumpT = .3; bump(o, false); r.hv = Math.max(r.hv, 14); } } }
       }
@@ -610,7 +697,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       race.fx = race.fx.filter(f => f.life > 0);
       if (!race.done) {
         while (race.samples.length - 1 < Math.floor(race.t / SAMPLE_MS)) race.samples.push([+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]);
-        if (player.tr.prog >= total) { race.done = true; race.doneAt = race.t; player.ftime = Math.round(race.t); emote(player, '🎉', true); race.samples.push([+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]); sound?.finish?.(); }
+        if (player.tr.prog >= total) { race.done = true; race.doneAt = race.t; player.ftime = Math.round(race.t); livePub('fin', { id: race.live?.myId, time: player.ftime }); emote(player, '🎉', true); race.samples.push([+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]); sound?.finish?.(); }
       }
     }
   }
@@ -805,17 +892,28 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     S.forEach((s, i) => { const l = el('div'); l.append(el('span', `${['🥇', '🥈', '🥉'][i] || ord(i + 1)} ${s.r.name}${s.r.kind === 'ghost' ? ' 👻 ' + s.r.owner : s.r.kind === 'cpu' ? ' · vila' : ''}`), el('b', fmt(s.ft ?? s.est))); if (s.r === player) l.style.fontWeight = '700'; list.append(l); });
     show(pos === 1 ? '🏆 Você venceu!' : `${ord(pos)} lugar!`, 'Salvando o seu tempo…', [], list);
     let r = null, msg = '';
-    if (race.raceId) { try { r = await call('kart_finish', { raceId: race.raceId, time: player.ftime, ghost: race.samples, ...(cfg.challenge ? { challengeId: cfg.challenge.id } : {}) }); } catch (e) { msg = e.message || 'Não foi possível salvar o tempo.'; } }
+    if (race.raceId) { try { r = await call('kart_finish', { raceId: race.raceId, time: player.ftime, ghost: race.samples, ...(cfg.challenge ? { challengeId: cfg.challenge.id } : {}), ...(cfg.live ? { roomId: cfg.live.room.id } : {}) }); } catch (e) { msg = e.message || 'Não foi possível salvar o tempo.'; } }
     if (closed) return;
     if (r) {
       if (Number.isFinite(r.coins)) onCoins?.(r.coins);
       const bits = [`Seu tempo: ${fmt(r.time)}${r.record ? ' · novo recorde nesta pista! 🎉' : ''}`];
       if (r.reward) bits.push(`+${r.reward} 🪙`);
+      if (r.livePrize?.item) { bits.push('Você venceu a corrida ao vivo e ganhou o Capacete de corrida ⛑️!'); onInventory?.(); } else if (r.livePrize?.coins) bits.push(`Você venceu a corrida ao vivo! +${r.livePrize.coins} 🪙`);
       if (r.gpPos) bits.push(`GP da semana: você está em ${ord(r.gpPos)} de ${r.gpCount}.`);
       if (r.duel) { bits.push(r.duel.won ? `Você venceu o desafio (${fmt(r.time)} × ${fmt(r.duel.theirTime)})!` : `Não foi dessa vez: o tempo do seu amigo foi ${fmt(r.duel.theirTime)}.`); if (r.duel.won && r.duel.prize?.item) { bits.push('Ganhou o Capacete de corrida ⛑️! Está na mochila.'); onInventory?.(); } else if (r.duel.won && r.duel.prize?.coins) bits.push(`Você já tinha o capacete: +${r.duel.prize.coins} 🪙.`); }
       msg = bits.join(' ');
     } else if (!msg) msg = online ? 'Corrida terminada!' : `Seu tempo: ${fmt(player.ftime)}. Entre com sua conta para guardar os tempos e desafiar amigos.`;
     if (race.driftCount) msg += ` 💨 ${race.driftCount} ${race.driftCount > 1 ? 'miniturbos' : 'miniturbo'} na corrida${race.superCount ? ` (${race.superCount} super 🚀)` : ''}.`;
+    if (cfg.mode === 'live') {   // corrida ao vivo: mostra a classificação da sala e vai atualizando até todos chegarem
+      const box = el('div'); box.className = 'mgrank';
+      const draw = room => { box.replaceChildren(el('b', '🔴 Corrida ao vivo')); const ms = (room?.members || []).filter(m => m.joined).sort((a, b) => (a.time ?? 1e12) - (b.time ?? 1e12));
+        ms.forEach((m, i) => { const l = el('div'); l.append(el('span', `${m.time != null ? ['🥇', '🥈', '🥉'][i] || ord(i + 1) : '⏳'} ${m.id === cfg.live.myId ? 'Você' : m.nick} · ${m.pet}`), el('b', m.time != null ? fmt(m.time) : 'correndo…')); if (m.id === cfg.live.myId) l.style.fontWeight = '700'; box.append(l); }); };
+      draw(null); const tries = { n: 0 };
+      const poll = async () => { if (closed || st !== 'results' || race?.cfg !== cfg) return; try { const rr = await call('kart_live_result', { roomId: cfg.live.room.id }); draw(rr.room); if (rr.room.members.some(m => m.joined && m.time == null) && ++tries.n < 45) setTimeout(poll, 2000); } catch { } };
+      if (online) poll();
+      show(pos === 1 ? '🏆 Você chegou primeiro!' : `${ord(pos)} lugar!`, msg, [btn('Menu', menu, true), btn('Voltar para casa', close)], box);
+      return;
+    }
     const again = btn('Correr de novo', () => start(cfg), true), buttons = [again];
     if (r?.runId && home?.friends?.length) buttons.push(btn('⚔️ Desafiar amigo', () => pickFriend(r.runId, r.time, cfg.track)));
     buttons.push(btn('Menu', menu), btn('Voltar para casa', close));

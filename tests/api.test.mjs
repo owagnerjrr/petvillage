@@ -348,6 +348,21 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     const inv = await q`SELECT item FROM inventory WHERE owner_id=${b.id} AND item='capacete' AND qty>0`; ok(inv.length === 1, 'kart: quem venceu o desafio ganha o capacete');
     const sh = await load('shop.js'); let bu = await call(sh, 'KF', 'POST', { action: 'buy', item: 'capacete' }); ok(bu.code === 400, 'kart: capacete não está à venda');
     bu = await call(sh, 'B', 'POST', { action: 'equip', item: 'capacete' }); ok(bu.code === 200 && bu.body.items.some(i => i.item === 'capacete' && i.equipped), 'kart: veste o capacete');
+    // Corrida ao vivo: sala só com amigos, token assinado só para a sala, capacete para quem chega primeiro
+    { let lv = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [kf.id] }); ok(lv.code === 503, 'ao vivo: desligado sem a chave da Ably');
+      process.env.ABLY_API_KEY = 'app.key:segredo';
+      lv = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [cpx.id] }); ok(lv.code === 403, 'ao vivo: só chama amigos');
+      lv = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [kf.id], track: 'neve' }); ok(lv.code === 200 && lv.body.room.track === 'neve' && lv.body.token.keyName === 'app.key' && JSON.parse(lv.body.token.capability)['kart:live:' + lv.body.room.id] && !JSON.stringify(lv.body).includes('segredo'), 'ao vivo: sala criada e token sem o segredo');
+      const roomId = lv.body.room.id;
+      let hk = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); ok(hk.body.liveOn && hk.body.live.some(x => x.id === roomId), 'ao vivo: amigo vê o convite');
+      let jn = await call(rewards, 'KX', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 404, 'ao vivo: quem não foi chamado não entra');
+      jn = await call(rewards, 'KF', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 200 && jn.body.room.members.length === 2, 'ao vivo: amigo entra');
+      await call(rewards, 'B', 'POST', { action: 'kart_live_start', roomId });
+      const r1 = drive('neve', 200), r2 = drive('neve', 180);
+      for (const [who, rr] of [['B', r1], ['KF', r2]]) { const s2 = await call(rewards, who, 'POST', { action: 'kart_start', track: 'neve' }); await q`UPDATE kart_runs SET started_at=now()-interval '9 minutes' WHERE id=${Number(s2.body.raceId)}`;
+        const ff = await call(rewards, who, 'POST', { action: 'kart_finish', raceId: s2.body.raceId, time: rr.time, ghost: rr.ghost, roomId }); ok(ff.code === 200, 'ao vivo: tempo de ' + who + ' salvo'); }
+      const res2 = await call(rewards, 'KF', 'POST', { action: 'kart_live_result', roomId }); ok(res2.body.room.members.every(m => m.time != null) && res2.body.room.status === 'done', 'ao vivo: resultado com os dois tempos');
+      delete process.env.ABLY_API_KEY; }
     // GP da semana passada: pódio entre amigos recebe o prêmio uma vez
     await q`UPDATE kart_runs SET week=week-7, track=${KT.weekTrack(KT.prevWeek(h.body.week))} WHERE time_ms IS NOT NULL`;
     h = await call(rewards, 'B', 'POST', { action: 'kart_home' }); ok(h.body.prize && h.body.prize.place === 1 && h.body.prize.item === 'capacete_ouro', 'kart: 1º do GP passado ganha o capacete dourado');
