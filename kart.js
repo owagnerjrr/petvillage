@@ -428,13 +428,16 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const inp = Math.abs(r.inp) === 1 ? r.inp : 0;
     r.idleT = inp ? 0 : (r.idleT || 0) + dt;
     if (!r.drift) {
-      r.holdT = inp && inp === r.holdDir ? (r.holdT || 0) + dt : 0; r.holdDir = inp;
+      r.holdT = inp && inp === r.holdDir ? (r.holdT || 0) + dt : 0; r.holdDir = inp;   // (depois de cancelar uma derrapagem, holdT começa negativo: é preciso segurar mais para emendar outra)
       if (inp && r.holdT > .12 && r.v > VMAX * .4 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; }
       return null;
     }
-    // continua derrapando enquanto algum botão estiver apertado: para dentro fecha a curva, para fora abre; soltando, sai o turbo
-    if (r.idleT > .25 || r.v < VMAX * .35 || r.spin > 0) {   // passar um pouco da zebra não corta a derrapagem
-      const lvl = driftLvl(r.drift); r.drift = 0; r.holdT = 0;
+    // continua derrapando enquanto o lado da curva estiver apertado; soltando, sai o turbo.
+    // Mudou de ideia? Apertar o outro lado contraesterça na hora e, segurando um instante, sai da derrapagem
+    // (com o turbo que já tinha juntado) e o kart vira livre para o outro lado — dá até para emendar outra derrapagem.
+    const opp = r.kind !== 'cpu' && inp === -r.dDir; r.oppT = opp ? (r.oppT || 0) + dt : 0;
+    if (r.idleT > .25 || r.oppT > .14 || r.v < VMAX * .35 || r.spin > 0) {   // passar um pouco da zebra não corta a derrapagem
+      const lvl = driftLvl(r.drift); if (r.oppT > .14) r.recover = .7; r.drift = 0; r.holdT = r.oppT > .14 ? -.3 : 0; r.oppT = 0; r.holdDir = inp; r.mv = r.a + angDiff(r.a, r.mv ?? r.a) * .4;   // recupera a aderência rápido
       if (lvl && !off) {   // miniturbo: azul (curto), laranja (médio) e roxo (super, derrapando bastante)
         r.boost = Math.max(r.boost, [0, .7, 1.25, 1.9][lvl]); r.boostK = [0, .75, 1, 1.15][lvl]; if (r === race.player || Math.hypot(r.x - race.player.x, r.y - race.player.y) < 220) { (sound?.miniturbo || sound?.boost)?.(); if (lvl === 3 && r === race.player) sound?.boost?.(); } emote(r, ['', '💨', '🔥', '🚀'][lvl]);
         if (r === race.player) { race.banner = { txt: ['', 'Miniturbo!', 'Turbo!', 'SUPER TURBO!'][lvl], t: race.t, lvl }; race.driftScore = (race.driftScore || 0) + lvl; race.driftCount = (race.driftCount || 0) + 1; race.superCount = (race.superCount || 0) + (lvl === 3 ? 1 : 0); }
@@ -442,7 +445,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       return null;
     }
     const before = r.drift; r.drift += dt; if (r === race.player && driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
-    return inp === r.dDir ? r.dDir * .56 : inp ? (r.kind === 'cpu' ? r.dDir * .16 : -r.dDir * .45) : r.dDir * .4;   // apertar o outro lado contraesterça e corrige a direção   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
+    return inp === r.dDir ? r.dDir * .56 : inp ? (r.kind === 'cpu' ? r.dDir * .16 : -r.dDir * .9) : r.dDir * .4;   // apertar o outro lado contraesterça e corrige a direção   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
   }
   // ---------- itens ----------
   const ITEMS = { banana: '🍌', bolinha: '🎾', abelha: '🐝', trovoada: '⛈️', cenoura: '🥕', bolha: '🫧' };
@@ -518,13 +521,14 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
     const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 30 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 6; });
-    if (r.kind !== 'ghost') { const d = drift(r, dt, off); if (d != null) { r.dSt = (r.dSt ?? d) + (d - (r.dSt ?? d)) * Math.min(1, dt * 9); steer = r.dSt; } else r.dSt = null; }   // jogador e bichinhos da vila derrapam (volante suave, sem trancos)
+    if (r.kind !== 'ghost') { const d = drift(r, dt, off); if (d != null) { r.dSt = (r.dSt ?? d) + (d - (r.dSt ?? d)) * Math.min(1, dt * (d * (r.dSt ?? d) < 0 ? 16 : 9)); steer = r.dSt; } else r.dSt = null; }   // jogador e bichinhos da vila derrapam (volante suave, sem trancos)
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
     let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; if (!r.drift) { const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); } }   // sem derrapar, a vila freia antes das curvas fechadas
     if (r.scared > 0) top *= .6; if (!r.drift) top *= 1 - .06 * Math.abs(steer);
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 440 : 235) * dt) : -Math.min(r.v - top, 360 * dt);
-    const grip = r.drift ? 1 : 1 - .55 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
+    r.recover = Math.max(0, (r.recover || 0) - dt);
+    const grip = r.drift || r.recover > 0 ? 1 : 1 - .5 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // logo depois de desistir da derrapagem, o kart vira com tudo para corrigir   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
     r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
