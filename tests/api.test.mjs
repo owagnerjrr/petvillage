@@ -330,10 +330,10 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     const track = h.body.track, run = drive(track);
     let s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); ok(s.code === 200 && s.body.raceId, 'kart: corrida começa');
     let f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 400, 'kart: tempo menor que o tempo real recusado');
-    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '5 minutes' WHERE id=${Number(s.body.raceId)}`;
+    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '9 minutes' WHERE id=${Number(s.body.raceId)}`;
     const fake = run.ghost.filter((_, i) => i % 2 === 0);
     f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: (fake.length - 1) * 100, ghost: fake }); ok(f.code === 400, 'kart: percurso acelerado recusado');
-    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '5 minutes' WHERE id=${Number(s.body.raceId)}`;
+    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '9 minutes' WHERE id=${Number(s.body.raceId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 200 && f.body.reward === 4 && f.body.record && f.body.gpPos === 1, 'kart: corrida válida vale moedas e entra no GP');
     f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 409, 'kart: não termina a mesma corrida duas vezes');
     const myRun = f.body?.runId || (await q`SELECT id FROM kart_runs WHERE id=${Number(s.body.raceId)}`)[0].id;
@@ -343,7 +343,7 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     let c = await call(rewards, 'B', 'POST', { action: 'kart_challenge', runId: String(myRun), friendId: cpx.id }); ok(c.code === 403, 'kart: só desafia amigos');
     c = await call(rewards, 'B', 'POST', { action: 'kart_challenge', runId: String(myRun), friendId: kf.id }); ok(c.code === 200, 'kart: desafio enviado');
     h = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); const ch = h.body.challenges[0]; ok(ch && ch.time === run.time && h.body.gp.length === 1, 'kart: amigo recebe o desafio e vê o GP');
-    const slow = drive(ch.track, 180); s = await call(rewards, 'KF', 'POST', { action: 'kart_start', track: ch.track }); await q`UPDATE kart_runs SET started_at=now()-interval '5 minutes' WHERE id=${Number(s.body.raceId)}`;
+    const slow = drive(ch.track, 180); s = await call(rewards, 'KF', 'POST', { action: 'kart_start', track: ch.track }); await q`UPDATE kart_runs SET started_at=now()-interval '9 minutes' WHERE id=${Number(s.body.raceId)}`;
     f = await call(rewards, 'KF', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: slow.time, ghost: slow.ghost, challengeId: ch.id }); ok(f.code === 200 && f.body.duel && !f.body.duel.won, 'kart: desafio perdido');
     const inv = await q`SELECT item FROM inventory WHERE owner_id=${b.id} AND item='capacete' AND qty>0`; ok(inv.length === 1, 'kart: quem venceu o desafio ganha o capacete');
     const sh = await load('shop.js'); let bu = await call(sh, 'KF', 'POST', { action: 'buy', item: 'capacete' }); ok(bu.code === 400, 'kart: capacete não está à venda');

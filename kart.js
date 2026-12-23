@@ -4,7 +4,7 @@
 import { drawPet } from './sprites.js';
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
-const TS = 2, TEX = WORLD / TS, W = 320, R = 2;
+const TEX = 1536, TS = WORLD / TEX, W = 320, R = 2;
 let MW = 240, F = MW * .95;   // resolução do chão (cai para 160 em aparelhos lentos)
 const CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
 const DUST = { grass: '#8fbf6a', sand: '#e9d29c', farm: '#a88458', snow: '#ffffff' };
@@ -375,7 +375,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const cpuN = cfg.mode === 'free' ? 5 : cfg.mode === 'duel' ? 2 : Math.max(0, 3 - racers.length);
     for (let k = 0; k < cpuN; k++) {
       const [name, sp, fur] = CPU[k], g = gridSpot(tr, k);
-      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.92, .89, .87, .85, .83][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (18 + k * 10), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
+      racers.push({ kind: 'cpu', name, owner: 'Vila', x: g.x, y: g.y, a: g.a, v: 0, skill: [.9, .87, .85, .83, .81][k] - (cfg.mode === 'free' ? 0 : .02), lane: (k % 2 ? 1 : -1) * (18 + k * 10), boost: 0, sprites: kartSprites({ species: sp, fur, age: 2, light: '#f8d69d', stripe: '#b57c52' }, KART_COL[(k + 1) % KART_COL.length]) });
     }
     const g0 = gridSpot(tr, cpuN);
     const player = { kind: 'me', name: pet.name, owner: me, x: g0.x, y: g0.y, a: g0.a, v: 0, steer: 0, boost: 0, bumpT: 0, sprites: kartSprites({ species: pet.kind, fur: pet.fur, ...pet.look, acc: pet.acc, age: pet.age }, KART_COL[0]) };
@@ -417,12 +417,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (r.idleT > .12 || r.v < VMAX * .4 || off || r.spin > 0) {
       const lvl = driftLvl(r.drift); r.drift = 0; r.holdT = 0;
       if (lvl && !off) {   // miniturbo: azul (curto), laranja (médio) e roxo (super, derrapando bastante)
-        r.boost = Math.max(r.boost, [0, .7, 1.25, 1.9][lvl]); r.boostK = [0, .75, 1, 1.15][lvl]; (sound?.miniturbo || sound?.boost)?.(); if (lvl === 3) sound?.boost?.(); emote(r, ['', '💨', '🔥', '🚀'][lvl]);
+        r.boost = Math.max(r.boost, [0, .7, 1.25, 1.9][lvl]); r.boostK = [0, .75, 1, 1.15][lvl]; if (r === race.player || Math.hypot(r.x - race.player.x, r.y - race.player.y) < 220) { (sound?.miniturbo || sound?.boost)?.(); if (lvl === 3 && r === race.player) sound?.boost?.(); } emote(r, ['', '💨', '🔥', '🚀'][lvl]);
         if (r === race.player) { race.banner = { txt: ['', 'Miniturbo!', 'Turbo!', 'SUPER TURBO!'][lvl], t: race.t, lvl }; race.driftScore = (race.driftScore || 0) + lvl; race.driftCount = (race.driftCount || 0) + 1; race.superCount = (race.superCount || 0) + (lvl === 3 ? 1 : 0); }
       }
       return null;
     }
-    const before = r.drift; r.drift += dt; if (driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
+    const before = r.drift; r.drift += dt; if (r === race.player && driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
     return inp === r.dDir ? r.dDir * 1.35 : inp ? r.dDir * .3 : r.dDir * .8;
   }
   // ---------- itens ----------
@@ -499,13 +499,13 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
     const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 30 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 6; });
-    if (r.kind === 'me') { const d = drift(r, dt, off); if (d != null) steer = d; }
+    if (r.kind !== 'ghost') { const d = drift(r, dt, off); if (d != null) steer = d; }   // jogador e bichinhos da vila derrapam
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
-    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); }   // a vila freia antes das curvas fechadas (não derrapa)
+    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; if (!r.drift) { const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); } }   // sem derrapar, a vila freia antes das curvas fechadas
     if (r.scared > 0) top *= .6; if (!r.drift) top *= 1 - .06 * Math.abs(steer);
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 420 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
-    const grip = r.drift ? 1 : 1 - .45 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
+    const grip = r.drift ? 1 : 1 - .55 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
     r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
@@ -560,7 +560,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         if (r.kind === 'cpu') {
           const rub = (player.tr.prog - r.tr.prog) / 600;                       // ajuda quem ficou para trás, um pouco
           r.skill = Math.max(.8, Math.min(.99, r.skill + Math.max(-.02, Math.min(.02, rub * .02)) * DT * 2));
-          stepKart(r, cpuSteer(r, tr), DT, tr);
+          { // a vila também derrapa: segura o lado da curva, controla abrindo/fechando e solta no fim para o turbo
+            const a = cpuSteer(r, tr), cv = curvature(tr), kIn = cv[(r.tr.i + 22) % tr.m], kNow = cv[(r.tr.i + 6) % tr.m];
+            if (!r.drift) r.inp = Math.abs(kIn) > 1 / 360 && r.v > VMAX * .45 && Math.sign(kIn) * a > -.2 ? Math.sign(kIn) : 0;
+            else r.inp = Math.abs(kNow) < 1 / 650 && Math.abs(kIn) < 1 / 650 ? 0 : a * r.dDir > .35 ? r.dDir : -r.dDir;
+            stepKart(r, a, DT, tr);
+          }
           if (!r.ftime && r.tr.prog >= total) { r.ftime = race.t; emote(r, '😁', true); }
         } else if (r.kind === 'ghost') { const [x, y, a] = ghostAt(r, race.t); r.st += (Math.max(-1, Math.min(1, angDiff(r.a, a) / DT / 2.3)) - r.st) * Math.min(1, DT * 10); r.odo += Math.hypot(x - r.x, y - r.y); r.x = x; r.y = y; r.a = a; r.tr.step(x, y); }
       }
@@ -757,7 +762,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (lapNow > (race.lapShown ?? 0) && lapNow < LAPS) { race.lapShown = lapNow; race.lapAt = race.t; }
     if (race.lapAt != null && race.t - race.lapAt < 1500) { c.font = '900 26px system-ui'; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = 'rgba(30,24,20,.6)'; const t = race.lapShown === LAPS - 1 ? 'Última volta!' : `Volta ${race.lapShown + 1}`; c.strokeText(t, W / 2, LH * .3); c.fillStyle = '#fff'; c.fillText(t, W / 2, LH * .3); }
     if (race.done) { c.font = '900 40px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText('Chegada!', W / 2, LH * .36); c.fillStyle = '#ffd34d'; c.fillText('Chegada!', W / 2, LH * .36); }
-    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST), { drift: player.drift ? Math.max(.5, Math.min(2, driftLvl(player.drift))) : 0, off: player.tr.dist > HW, boost: player.boost > 0 }); else engine?.(-1);
+    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST), { drift: player.drift ? Math.max(.5, driftLvl(player.drift)) : 0, near: race.racers.reduce((m, r) => r.kind === 'cpu' && r.drift ? Math.max(m, 1 - Math.hypot(r.x - player.x, r.y - player.y) / 260) : m, 0), off: player.tr.dist > HW, boost: player.boost > 0 }); else engine?.(-1);
   }
 
   // ----- fim da corrida -----

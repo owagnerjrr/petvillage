@@ -1,7 +1,7 @@
 // Pistas da corrida de kart (traçados originais da Pet Village) e regras compartilhadas
 // entre o jogo e o servidor. O servidor usa este mesmo arquivo para conferir os tempos.
 
-export const WORLD = 3072;            // tamanho do mundo (unidades); os traçados abaixo são desenhados em 0..1024 e ampliados
+export const WORLD = 4096;            // tamanho do mundo (unidades); os traçados abaixo são desenhados em 0..1024 e ampliados
 const SCALE = WORLD / 1024;
 export const HW = 100;                 // meia largura da pista (pista larga, boa para ultrapassar)
 export const VMAX = 340;              // velocidade máxima na pista (unidades/s)
@@ -11,13 +11,13 @@ export const LAPS = 3;
 export const SAMPLE_MS = 100;         // o fantasma guarda a posição a cada 100 ms
 export const START_BACK = 60;         // o grid de largada fica um pouco antes da linha
 
-// Traçados feitos de retas e curvas (raio em unidades do mundo): muitas curvas de raio 170–220, boas para derrapar,
-// grampos (180°) e chicanes. Todos começam subindo (para o norte) e fecham a volta exatamente.
+// Traçados feitos de retas e curvas (raio em unidades do mundo). Curvas longas de raio 260–300 e grampos de 180°:
+// dá tempo de derrapar até a faísca roxa. Todos começam subindo (para o norte) e fecham a volta exatamente.
 export const TRACKS = {
-  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', start: [450, 2400], cmds: [['S', 900], ['R', 200, 90], ['S', 300], ['L', 170, 90], ['S', 500], ['R', 170, 180], ['S', 700], ['L', 170, 180], ['S', 700], ['R', 200, 90], ['S', 300], ['R', 200, 90], ['S', 850], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 600], ['R', 220, 90], ['S', 1629], ['R', 200, 90], ['S', 180]] },
-  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', start: [500, 2300], cmds: [['S', 800], ['R', 220, 90], ['S', 200], ['L', 170, 90], ['S', 300], ['R', 170, 90], ['S', 300], ['R', 170, 90], ['S', 200], ['L', 170, 90], ['S', 300], ['L', 170, 90], ['S', 300], ['R', 200, 90], ['R', 200, 90], ['S', 1690], ['R', 200, 90], ['S', 300], ['L', 300, 30], ['R', 300, 60], ['L', 300, 30], ['S', 969], ['R', 200, 90], ['S', 100]] },
-  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', start: [450, 2400], cmds: [['S', 1350], ['R', 200, 90], ['S', 650], ['R', 170, 180], ['S', 300], ['L', 170, 180], ['S', 1150], ['L', 170, 90], ['S', 500], ['R', 200, 90], ['R', 200, 90], ['S', 1600], ['R', 200, 90], ['S', 600], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 790], ['R', 200, 90], ['S', 61]] },
-  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', start: [500, 2300], cmds: [['S', 500], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 400], ['R', 200, 90], ['S', 600], ['R', 170, 180], ['S', 250], ['L', 170, 180], ['S', 800], ['L', 170, 90], ['S', 300], ['R', 200, 90], ['R', 200, 90], ['S', 600], ['R', 170, 60], ['L', 170, 120], ['R', 170, 60], ['S', 500], ['R', 200, 90], ['S', 1519], ['R', 200, 90], ['S', 318]] },
+  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', start: [500, 3300], cmds: [['S', 1500], ['R', 300, 90], ['S', 200], ['L', 260, 90], ['S', 400], ['R', 260, 180], ['S', 400], ['L', 260, 90], ['S', 300], ['L', 280, 90], ['S', 500], ['R', 300, 180], ['S', 500], ['R', 300, 45], ['L', 300, 90], ['R', 300, 45], ['S', 291], ['R', 300, 90], ['L', 260, 180], ['R', 260, 180], ['S', 2119], ['R', 300, 90], ['S', 100]] },
+  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', start: [500, 3300], cmds: [['S', 1300], ['R', 300, 90], ['S', 400], ['L', 300, 90], ['S', 300], ['R', 280, 90], ['S', 900], ['R', 300, 180], ['S', 300], ['L', 300, 180], ['S', 400], ['R', 300, 90], ['S', 1079], ['R', 300, 90], ['S', 600], ['R', 260, 45], ['L', 260, 90], ['R', 260, 45], ['S', 645], ['R', 300, 90], ['S', 100]] },
+  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', start: [500, 3300], cmds: [['S', 2400], ['R', 300, 90], ['S', 420], ['R', 260, 180], ['S', 100], ['L', 260, 180], ['S', 1180], ['L', 300, 90], ['S', 300], ['R', 300, 90], ['R', 300, 90], ['S', 1300], ['R', 300, 90], ['L', 260, 180], ['R', 260, 180], ['S', 2100], ['R', 300, 90], ['S', 80]] },
+  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', start: [500, 3300], cmds: [['S', 700], ['R', 260, 60], ['L', 260, 120], ['R', 260, 60], ['S', 500], ['R', 300, 90], ['S', 750], ['R', 280, 180], ['S', 300], ['L', 280, 180], ['S', 650], ['L', 280, 90], ['S', 200], ['R', 300, 180], ['S', 600], ['R', 260, 120], ['L', 260, 120], ['S', 810], ['R', 300, 90], ['S', 900], ['R', 300, 90], ['S', 100]] },
 };
 export const TRACK_IDS = Object.keys(TRACKS);
 
