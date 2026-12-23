@@ -18,11 +18,15 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
     authCallback: async (_p, cb) => { try { if (first) { const t = first; first = null; return cb(null, t); } const r = await call('kart_live_token', { roomId }); cb(null, r.token); } catch (e) { cb(e.message || 'erro', null); } },
   });
   // Espera a conexão abrir; se a Ably recusar, mostra o motivo de verdade (código e mensagem).
-  client.connection.on(st => debug?.('ably:', st.current, st.reason ? st.reason.code + ' ' + st.reason.message : ''));
+  // Diário da conexão (estados e códigos da Ably, sem dados pessoais): se não conectar, vai para o log do servidor.
+  const t0 = Date.now(), diary = [], code = () => [...diary].reverse().find(d => d.c)?.c;
+  client.connection.on(st => { diary.push({ t: Date.now() - t0, s: st.current, c: st.reason?.code, m: st.reason?.message?.slice(0, 120) }); debug?.('ably:', st.current, st.reason ? st.reason.code + ' ' + st.reason.message : ''); });
+  const report = why => { try { const net = navigator.connection; fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ msg: 'ao vivo: ' + why, where: 'kart-live', url: location.pathname, v: 'diag', stack: JSON.stringify({ diary, transport: client.connection.transport?.shortName || client.connection?.connectionManager?.activeProtocol?.transport?.shortName, online: navigator.onLine, net: net ? [net.type, net.effectiveType] : null, tokenAge: token ? Date.now() - token.timestamp : null }).slice(0, 1400) }) }); } catch { } };
   await new Promise((ok, fail) => {
-    const t = setTimeout(() => { fail(new Error('A conexão ao vivo demorou demais. Confira a internet e tente de novo.')); }, 20000);
+    const t = setTimeout(() => { report('demorou'); fail(new Error('A conexão ao vivo demorou demais. Confira a internet e tente de novo.' + (code() ? ` (código ${code()})` : ''))); }, 25000);
     client.connection.on('connected', () => { clearTimeout(t); ok(); });
-    client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
+    client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); report(st.current); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
   }).catch(e => { try { client.close(); } catch { } throw e; });
   const ch = client.channels.get(channelName);
   const msgCbs = [], presCbs = [];

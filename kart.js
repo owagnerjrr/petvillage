@@ -397,7 +397,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       show('Atualização da corrida', 'Saiu uma versão nova da corrida ao vivo. Toque em Atualizar e você volta direto para a sala.', [btn('Atualizar', () => { location.href = '/?corrida=' + room.id; }, true), btn('Menu', menu)]); return; } } catch { }
     if (closed) return;
     try { liveNet = await connectLive({ roomId: room.id, me: myId, token: resp.token, info: { pet: pet.name }, call }); }
-    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Menu', menu, true)]); return; }
+    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)]); return; }
     if (closed) { liveNet.close(); return; }
     const isHost = room.host === myId, byId = Object.fromEntries(room.members.map(m => [m.id, m]));
     const render = () => {
