@@ -404,21 +404,25 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
   // Derrapagem (só o seu kart): segure a curva em velocidade, o kart dá um pulinho e escorrega; ao soltar, ganha um miniturbo
   // (azul depois de 0,7 s, laranja depois de 1,5 s). Também há "escorregada": o kart aponta para um lado e anda um pouco para o outro.
+  const driftLvl = t => t > 2.3 ? 3 : t > 1.3 ? 2 : t > .55 ? 1 : 0;   // tempo de derrapagem para cada cor de faísca
   function drift(r, dt, off) {
     const inp = Math.abs(r.inp) === 1 ? r.inp : 0;
     r.idleT = inp ? 0 : (r.idleT || 0) + dt;
     if (!r.drift) {
       r.holdT = inp && inp === r.holdDir ? (r.holdT || 0) + dt : 0; r.holdDir = inp;
-      if (inp && r.holdT > .2 && r.v > VMAX * .5 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; }
+      if (inp && r.holdT > .12 && r.v > VMAX * .4 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; }
       return null;
     }
     // continua derrapando enquanto algum botão estiver apertado: para dentro fecha a curva, para fora abre; soltando, sai o turbo
     if (r.idleT > .12 || r.v < VMAX * .4 || off || r.spin > 0) {
-      const lvl = r.drift > 1.5 ? 2 : r.drift > .7 ? 1 : 0; r.drift = 0; r.holdT = 0;
-      if (lvl && !off) { r.boost = Math.max(r.boost, lvl === 2 ? 1 : .55); r.boostK = lvl === 2 ? .9 : .6; (sound?.miniturbo || sound?.boost)?.(); emote(r, lvl === 2 ? '🔥' : '💨'); }
+      const lvl = driftLvl(r.drift); r.drift = 0; r.holdT = 0;
+      if (lvl && !off) {   // miniturbo: azul (curto), laranja (médio) e roxo (super, derrapando bastante)
+        r.boost = Math.max(r.boost, [0, .7, 1.25, 1.9][lvl]); r.boostK = [0, .75, 1, 1.15][lvl]; (sound?.miniturbo || sound?.boost)?.(); if (lvl === 3) sound?.boost?.(); emote(r, ['', '💨', '🔥', '🚀'][lvl]);
+        if (r === race.player) { race.banner = { txt: ['', 'Miniturbo!', 'Turbo!', 'SUPER TURBO!'][lvl], t: race.t, lvl }; race.driftScore = (race.driftScore || 0) + lvl; race.driftCount = (race.driftCount || 0) + 1; race.superCount = (race.superCount || 0) + (lvl === 3 ? 1 : 0); }
+      }
       return null;
     }
-    const before = r.drift; r.drift += dt; if ((before < .7 && r.drift >= .7) || (before < 1.5 && r.drift >= 1.5)) sound?.tap?.();
+    const before = r.drift; r.drift += dt; if (driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
     return inp === r.dDir ? r.dDir * 1.35 : inp ? r.dDir * .3 : r.dDir * .8;
   }
   // ---------- itens ----------
@@ -499,9 +503,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
     let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); }   // a vila freia antes das curvas fechadas (não derrapa)
-    if (r.scared > 0) top *= .6; top *= 1 - .06 * Math.abs(steer);
-    r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 340 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
-    const grip = r.drift ? 1 : 1 - .32 * Math.min(1, Math.max(0, (r.v - 200) / 140));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
+    if (r.scared > 0) top *= .6; if (!r.drift) top *= 1 - .06 * Math.abs(steer);
+    r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 420 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
+    const grip = r.drift ? 1 : 1 - .45 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
     r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
@@ -521,7 +525,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.puffT = (r.puffT || 0) - dt;
     if (r.puffT <= 0 && r.kind !== 'ghost' && r.v > 50) {
       const w = rearWheels(r);
-      if (r.drift) r.puffT = .05;
+      if (r.drift) { if (driftLvl(r.drift) >= 2) for (const [x, y] of w) puff(x, y, driftLvl(r.drift) === 3 ? '#c77dff' : '#ff9a3a', 1.1, .3, 25, 40); r.puffT = .05; }
       else if (off) { for (const [x, y] of w) puff(x, y, DUST[race.theme], 2.6, .5); r.puffT = .06; }
       else if (r.boost > 0) { for (const [x, y] of w) puff(x, y, Math.random() < .5 ? '#ffcf3a' : '#ff7b22', 1, .25, 10); r.puffT = .05; }
     }
@@ -643,8 +647,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   }
   // Raio de faísca (estrela pontuda) que pisca na roda: branco/amarelo no começo, azul depois de 0,7 s, laranja depois de 1,5 s.
   function sparkBurst(x, y, w, t) {
-    const lvl = t > 1.5 ? 2 : t > .7 ? 1 : 0, cols = [['#fff6c2', '#ffd34d'], ['#d8f0ff', '#4fa8ff'], ['#fff1b0', '#ff6a1a']][lvl];
-    const R = w * (.25 + lvl * .08) * (.8 + Math.random() * .45), n = 7 + lvl * 2, rot = Math.random() * 7;
+    const lvl = driftLvl(t), cols = [['#fff6c2', '#ffd34d'], ['#d8f0ff', '#4fa8ff'], ['#fff1b0', '#ff6a1a'], ['#ffd6ff', '#b44dff']][lvl];
+    const R = w * (.22 + lvl * .08) * (.8 + Math.random() * .45), n = 7 + lvl * 2, rot = Math.random() * 7;
     for (const [col, sc] of [[cols[1], 1], [cols[0], .55]]) {
       c.beginPath();
       for (let i = 0; i < n * 2; i++) { const a = rot + i / (n * 2) * Math.PI * 2, rr = i % 2 ? R * sc * .28 : R * sc * (.6 + Math.random() * .6); const px = x + Math.cos(a) * rr, py = y - Math.abs(Math.sin(a)) * rr * .9 + (Math.sin(a) > 0 ? rr * .2 : 0); i ? c.lineTo(px, py) : c.moveTo(px, py); }
@@ -745,11 +749,15 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       c.font = '900 64px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; const txt = n > 0 ? String(n) : 'JÁ!';
       if (race.cd > .6 || n === 0) { c.strokeText(txt, W / 2, LH * .4); c.fillStyle = n > 0 ? '#fff' : '#ffd34d'; c.fillText(txt, W / 2, LH * .4); }
     } else if (race.t < 700) { c.font = '900 64px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText('JÁ!', W / 2, LH * .4); c.fillStyle = '#ffd34d'; c.fillText('JÁ!', W / 2, LH * .4); }
+    if (race.banner && race.t - race.banner.t < 900) {   // aviso do miniturbo ao soltar a derrapagem
+      const b = race.banner, age = (race.t - b.t) / 900, sc = age < .15 ? .6 + age / .15 * .4 : 1; c.save(); c.translate(W / 2, LH * .73); c.scale(sc, sc); c.globalAlpha = age > .7 ? (1 - age) / .3 : 1;
+      c.font = `900 ${[0, 18, 22, 28][b.lvl]}px system-ui`; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText(b.txt, 0, 0); c.fillStyle = ['', '#7fd0ff', '#ffb347', '#d68cff'][b.lvl]; c.fillText(b.txt, 0, 0); c.restore();
+    }
     const lapNow = Math.floor(player.tr.prog / tr.len);
     if (lapNow > (race.lapShown ?? 0) && lapNow < LAPS) { race.lapShown = lapNow; race.lapAt = race.t; }
     if (race.lapAt != null && race.t - race.lapAt < 1500) { c.font = '900 26px system-ui'; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = 'rgba(30,24,20,.6)'; const t = race.lapShown === LAPS - 1 ? 'Última volta!' : `Volta ${race.lapShown + 1}`; c.strokeText(t, W / 2, LH * .3); c.fillStyle = '#fff'; c.fillText(t, W / 2, LH * .3); }
     if (race.done) { c.font = '900 40px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText('Chegada!', W / 2, LH * .36); c.fillStyle = '#ffd34d'; c.fillText('Chegada!', W / 2, LH * .36); }
-    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST), { drift: player.drift ? (player.drift > 1.5 ? 2 : player.drift > .7 ? 1 : .5) : 0, off: player.tr.dist > HW, boost: player.boost > 0 }); else engine?.(-1);
+    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST), { drift: player.drift ? Math.max(.5, Math.min(2, driftLvl(player.drift))) : 0, off: player.tr.dist > HW, boost: player.boost > 0 }); else engine?.(-1);
   }
 
   // ----- fim da corrida -----
@@ -770,6 +778,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (r.duel) { bits.push(r.duel.won ? `Você venceu o desafio (${fmt(r.time)} × ${fmt(r.duel.theirTime)})!` : `Não foi dessa vez: o tempo do seu amigo foi ${fmt(r.duel.theirTime)}.`); if (r.duel.won && r.duel.prize?.item) { bits.push('Ganhou o Capacete de corrida ⛑️! Está na mochila.'); onInventory?.(); } else if (r.duel.won && r.duel.prize?.coins) bits.push(`Você já tinha o capacete: +${r.duel.prize.coins} 🪙.`); }
       msg = bits.join(' ');
     } else if (!msg) msg = online ? 'Corrida terminada!' : `Seu tempo: ${fmt(player.ftime)}. Entre com sua conta para guardar os tempos e desafiar amigos.`;
+    if (race.driftCount) msg += ` 💨 ${race.driftCount} ${race.driftCount > 1 ? 'miniturbos' : 'miniturbo'} na corrida${race.superCount ? ` (${race.superCount} super 🚀)` : ''}.`;
     const again = btn('Correr de novo', () => start(cfg), true), buttons = [again];
     if (r?.runId && home?.friends?.length) buttons.push(btn('⚔️ Desafiar amigo', () => pickFriend(r.runId, r.time, cfg.track)));
     buttons.push(btn('Menu', menu), btn('Voltar para casa', close));
