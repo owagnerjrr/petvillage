@@ -303,7 +303,10 @@ function ceilingLamp(c, ts, on, t) {
   c.restore();
 }
 // Em telas mais altas que 568, estica a última faixa do chão até o fim da tela.
-function extend(c, L) { const FH = c.canvas.height / SCALE; if (FH > H) { c.save(); c.imageSmoothingEnabled = false; c.drawImage(L, 0, (H - 2) * SCALE, W * SCALE, 2 * SCALE, 0, H, W, FH - H); c.restore(); } }
+// Escala real deste desenho (o jardim usa SCALE; os minijogos desenham em 1x): antes usava SCALE sempre e,
+// nos minijogos, o fim da tela ficava sem fundo e os petiscos deixavam rastro.
+const ctxScale = c => { try { return c.getTransform().d || 1; } catch { return SCALE; } };
+function extend(c, L) { const FH = c.canvas.height / ctxScale(c); if (FH > H) { c.save(); c.imageSmoothingEnabled = false; c.drawImage(L, 0, (H - 2) * SCALE, W * SCALE, 2 * SCALE, 0, H, W, FH - H); c.restore(); } }
 // ---------- API principal ----------
 export function drawBackdrop(c, sceneName, t, env) {
   const { ts, cls } = env, bucket = Math.floor(ts.h * 6);   // refaz a cada 10 minutos
@@ -323,8 +326,8 @@ export function drawBackdrop(c, sceneName, t, env) {
 
 // Partículas de clima e iluminação geral (por cima de tudo).
 export function drawAtmosphere(c, sceneName, t, env) {
-  const FH = Math.max(H, c.canvas.height / SCALE);   // telas altas: a luz cobre até o fim
-  if (env.carnival) drawCarnival(c, sceneName, t, c.canvas.height / SCALE);
+  const FH = Math.max(H, c.canvas.height / ctxScale(c));   // telas altas: a luz cobre até o fim
+  if (env.carnival) drawCarnival(c, sceneName, t, c.canvas.height / ctxScale(c));
   const { ts, cls } = env;
   if (sceneName === 'garden') {
     if (isWet(cls)) {
