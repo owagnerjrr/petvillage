@@ -1,0 +1,33 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pet Village · teste da corrida</title>
+<style>
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;margin:0;background:#e5eadc;font:15px system-ui;color:#514637}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid #f8efd9;box-shadow:0 5px 0 #527a5033;background:#fff6df;border-radius:14px;padding:8px 16px}
+.mgbox{position:fixed;inset:0;z-index:65;background:#2b3a2a;touch-action:none}
+.mgbox canvas{width:100%;height:100%;object-fit:cover}
+.mgbox canvas.hd{image-rendering:auto;object-fit:fill}
+.mgback{position:absolute;left:12px;z-index:2;background:rgba(255,248,234,.95);border-radius:20px;padding:9px 16px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.mgback[hidden]{display:none}
+.mgpanel{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:rgba(40,30,20,.35)}
+.mgpanel[hidden]{display:none}
+.mgpanel>div{background:#fff8ea;border-radius:22px;padding:20px;max-width:340px;width:100%;display:grid;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.mgpanel h2{margin:0;font-size:21px}
+.mgpanel p{margin:0;font-size:14px;color:#7a6250;line-height:1.4}
+.mgrank{display:grid;gap:3px;font-size:13px}
+.mgrank b{font-size:13px;color:#4a3426}
+.mgrank div{display:flex;justify-content:space-between;background:#f3e6cc;border-radius:8px;padding:4px 8px}
+#pick{display:grid;gap:10px;place-items:center;height:100%;align-content:center;padding:20px;text-align:center}
+#pick div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+</style>
+<!-- Página só para testar a corrida de kart sem entrar com a conta (corrida livre, nada é salvo). -->
+<div id="pick"><h2>🏎️ Teste da corrida de kart</h2><p>Escolha o piloto (nada é salvo):</p><div id="sp"></div></div>
+<script type="module">
+import * as Sound from './audio.js';
+import { openKart } from './kart.js';
+const P = { Gato: ['cat', '#e6b37a'], Cachorro: ['dog', '#cf9650'], Raposa: ['fox', '#db7940'], Coelho: ['rabbit', '#e4ddd0'], Hamster: ['hamster', '#c99b69'], Calopsita: ['bird', '#eee3b8'], Morcego: ['bat', '#51505b'] };
+for (const [name, [kind, fur]] of Object.entries(P)) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { try { Sound.unlock?.(); } catch { } openKart({ pet: { name, kind, fur, look: { light: kind === 'bird' ? '#f6e6a0' : '#f8d69d', stripe: kind === 'fox' ? '#a44d32' : '#b57c52' }, acc: 'capacete', age: 2 }, online: false, petLook: () => ({}), sound: Sound.sfx, engine: Sound.engine }); };
+  document.getElementById('sp').append(b);
+}
+</script>
