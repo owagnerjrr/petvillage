@@ -193,6 +193,16 @@ function kartSprites(look, col, ghost) {
   flat.turned = DYAWS.map(y => [0, 1].map(ph => kartFrame3D(look, col, y, ph, ghost)));
   return flat;
 }
+// Caixa-surpresa: cubinho colorido com uma patinha, brilhando.
+function boxSprite() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 96; const c = cv.getContext('2d'), ink = '#3f3328';
+  const g = c.createLinearGradient(0, 8, 0, 88); g.addColorStop(0, '#ffe58a'); g.addColorStop(.5, '#ffb84d'); g.addColorStop(1, '#ff7fa8');
+  c.beginPath(); c.roundRect(8, 8, 80, 80, 16); c.fillStyle = g; c.fill(); c.lineWidth = 5; c.strokeStyle = ink; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.roundRect(16, 14, 64, 18, 8); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(48, 58, 15, 12, 0, 0, 7); c.fill(); for (const [x, y] of [[30, 38], [42, 32], [55, 32], [67, 38]]) { c.beginPath(); c.ellipse(x, y, 6, 7, 0, 0, 7); c.fill(); }   // patinha
+  c.fillStyle = '#e8463c'; c.font = '900 22px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 48, 60);
+  return cv;
+}
 function scenerySprite(kind) {
   const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const c = cv.getContext('2d'), ink = '#3f3328'; c.scale(2, 2);   // desenhado em resolução dobrada (mais nítido de perto)
   const ov = (x, y, rx, ry, f) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = f; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ink; c.stroke(); };
@@ -279,10 +289,14 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   };
   // ----- controles: metade esquerda/direita da tela (com botões desenhados) e setas do teclado -----
   const side = e => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / r.width < .5 ? 'l' : 'r'; };
-  cv.addEventListener('pointerdown', e => { if (st !== 'race') return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch { } touches.set(e.pointerId, side(e)); });
+  const itemBtn = () => [W / 2, LH - 74];
+  cv.addEventListener('pointerdown', e => { if (st !== 'race') return; e.preventDefault();
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * LH, [bx, by] = itemBtn();
+    if (Math.hypot(x - bx, y - by) < 40) { if (race) race.useItem = true; return; }   // botão do item, no meio embaixo
+    try { cv.setPointerCapture(e.pointerId); } catch { } touches.set(e.pointerId, side(e)); });
   cv.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) touches.set(e.pointerId, side(e)); });
   const up = e => touches.delete(e.pointerId); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  const kd = e => { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = 1; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = 1; };
+  const kd = e => { if ((e.key === ' ' || e.key === 'ArrowUp') && race) race.useItem = true; if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = 1; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = 1; };
   const ku = e => { if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = 0; if (e.key === 'ArrowRight' || e.key === 'd') keys.r = 0; };
   addEventListener('keydown', kd); addEventListener('keyup', ku);
   const input = () => { let l = keys.l, r = keys.r; for (const s of touches.values()) s === 'l' ? l = 1 : r = 1; return r - l; };
@@ -365,7 +379,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     racers.unshift(player);
     for (const r of racers) Object.assign(r, { tr: progressTracker(tr, r.x, r.y), st: 0, odo: 0, hop: 0, hv: 0, spin: 0, squash: 0, v: r.v || 0 });
     const mini = document.createElement('canvas'); mini.width = mini.height = 140; { const m = mini.getContext('2d'); m.scale(140 / WORLD, 140 / WORLD); m.beginPath(); tr.pts.forEach((p, i) => i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)); m.closePath(); m.lineJoin = 'round'; m.strokeStyle = 'rgba(40,30,20,.55)'; m.lineWidth = WORLD * .07; m.stroke(); m.strokeStyle = '#fff'; m.lineWidth = WORLD * .038; m.stroke(); }
-    race = { cfg, tr, theme, T: THEMES[theme], tex, scen, scenSp, racers, player, raceId, mini, t: 0, cd: 3.6, acc: 0, last: performance.now(), samples: [[+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]], camA: player.a, done: false, doneAt: 0, beeped: 4, padSet: new Set(pads(tr)), fx: [], shake: 0, puffT: 0 };
+    // caixas-surpresa: 3 fileiras de 5 por volta
+    const boxes = []; for (const f of [.07, .44, .7]) { const i = Math.round(tr.m * f), q = tr.pts[i]; for (const l of [-.66, -.33, 0, .33, .66]) boxes.push({ x: q.x - Math.sin(q.a) * l * HW, y: q.y + Math.cos(q.a) * l * HW, on: 0 }); }
+    race = { boxes, things: [], boxSp: boxSprite(), flash: 0, cfg, tr, theme, T: THEMES[theme], tex, scen, scenSp, racers, player, raceId, mini, t: 0, cd: 3.6, acc: 0, last: performance.now(), samples: [[+player.x.toFixed(1), +player.y.toFixed(1), +player.a.toFixed(2)]], camA: player.a, done: false, doneAt: 0, beeped: 4, padSet: new Set(pads(tr)), fx: [], shake: 0, puffT: 0 };
     panel.hidden = true; back.hidden = false; st = 'race'; touches.clear();
   }
 
@@ -402,13 +418,84 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const before = r.drift; r.drift += dt; if ((before < .7 && r.drift >= .7) || (before < 1.5 && r.drift >= 1.5)) sound?.tap?.();
     return inp === r.dDir ? r.dDir * 1.35 : inp ? r.dDir * .3 : r.dDir * .8;
   }
+  // ---------- itens ----------
+  const ITEMS = { banana: '🍌', bolinha: '🎾', abelha: '🐝', trovoada: '⛈️', cenoura: '🥕', bolha: '🫧' };
+  const ITEM_NAME = { banana: 'Casca de banana', bolinha: 'Bolinha teleguiada', abelha: 'Abelha', trovoada: 'Trovoada', cenoura: 'Cenoura turbo', bolha: 'Bolha de sabão' };
+  function place(r) { const S = standings().sort((a, b) => b.prog - a.prog); return S.findIndex(x => x.r === r) / Math.max(1, S.length - 1); }   // 0 = 1º, 1 = último
+  function rollItem(r) {
+    const f = place(r), tab = f < .34 ? { banana: 35, bolha: 25, cenoura: 25, bolinha: 15 } : f < .67 ? { bolinha: 30, banana: 20, cenoura: 25, bolha: 15, abelha: 5, trovoada: 5 } : { cenoura: 30, bolinha: 25, abelha: 20, trovoada: 15, bolha: 10 };
+    let x = Math.random() * Object.values(tab).reduce((a, b) => a + b, 0); for (const [k, w] of Object.entries(tab)) if ((x -= w) < 0) return k; return 'cenoura';
+  }
+  function hitKart(r, how) {
+    if (r.kind === 'ghost' || r.ftime) return false;
+    if (r.shield > 0) { r.shield = 0; for (let k = 0; k < 8; k++) puff(r.x, r.y, 'rgba(200,235,255,.9)', 2, .4, 30, 50); if (r === race.player) sound?.pop?.(); return false; }   // a bolha estoura no lugar
+    (race.log ??= []).push(['hit', r.name, how, Math.round(race.t)]); r.spin = how === 'abelha' ? 1.2 : .9; r.v *= how === 'abelha' ? .3 : .45; r.drift = 0; r.hv = 26; r.hop = Math.max(r.hop, .2);
+    emote(r, how === 'abelha' ? '😭' : how === 'banana' ? '😵‍💫' : '😵', true);
+    if (r === race.player) { race.shake = .3; sound?.bump?.(); }
+    return true;
+  }
+  function useItem(r) {
+    const it = r.item; if (!it || r.rolling > 0) return; r.item = null; (race.log ??= []).push(['use', r.name, it, Math.round(race.t)]);
+    const tr = race.tr, lat = lateral(tr, r);
+    if (it === 'banana') race.things.push({ kind: 'banana', x: r.x - Math.cos(r.a) * 16, y: r.y - Math.sin(r.a) * 16, owner: r, safe: .6 });
+    else if (it === 'bolinha' || it === 'abelha') {
+      let target = null;
+      const rivals = race.racers.filter(o => o !== r && o.kind !== 'ghost' && !o.ftime);
+      if (it === 'abelha') { const S = rivals.slice().sort((a, b) => b.tr.prog - a.tr.prog); target = S[0] || null; }
+      else target = rivals.filter(o => o.tr.prog > r.tr.prog).sort((a, b) => a.tr.prog - b.tr.prog)[0] || null;
+      race.things.push({ kind: it, owner: r, target, prog: r.tr.prog + 14, lat, life: it === 'abelha' ? 25 : 9, speed: it === 'abelha' ? 640 : 560, x: r.x, y: r.y, h: it === 'abelha' ? 16 : 3 });
+      if (r === race.player) sound?.pop?.();
+    } else if (it === 'trovoada') {
+      race.flash = .5; sound?.firework?.();
+      for (const o of race.racers) if (o !== r && o.kind !== 'ghost' && !o.ftime) { if (o.shield > 0) { hitKart(o, 'trovoada'); continue; } o.scared = 3.2; o.zap = .45; o.drift = 0; emote(o, '😱', true); }
+    } else if (it === 'cenoura') { r.boost = Math.max(r.boost, 1.3); r.boostK = 1; if (r === race.player) sound?.boost?.(); emote(r, '🥕'); }
+    else if (it === 'bolha') { r.shield = 10; if (r === race.player) sound?.pop?.(); }
+  }
+  // posição na linha central a partir do progresso "desenrolado" (para bolinha e abelha seguirem a pista)
+  function atProg(prog, lat) { const tr = race.tr, d = ((prog % tr.len) + tr.len) % tr.len; let i = Math.min(tr.m - 1, Math.floor(d / tr.len * tr.m)); while (i > 0 && tr.pts[i].d > d) i--; while (i < tr.m - 1 && tr.pts[i + 1].d <= d) i++; const p = tr.pts[i]; return [p.x - Math.sin(p.a) * lat, p.y + Math.cos(p.a) * lat]; }
+  function stepItems(dt) {
+    const tr = race.tr;
+    for (const b of race.boxes) if (b.on > 0) b.on -= dt;
+    for (const r of race.racers) {
+      if (r.kind === 'ghost') continue;
+      r.shield = Math.max(0, (r.shield || 0) - dt); r.scared = Math.max(0, (r.scared || 0) - dt); r.zap = Math.max(0, (r.zap || 0) - dt);
+      if (r.rolling > 0) { r.rolling -= dt; if (r.rolling <= 0 && r === race.player) sound?.coin?.(); }
+      if (!r.item && !r.ftime) for (const b of race.boxes) if (b.on <= 0 && Math.hypot(b.x - r.x, b.y - r.y) < 16) {   // pegou a caixa-surpresa
+        b.on = 3; r.item = rollItem(r); r.rolling = r === race.player ? 1.1 : .3; r.cpuUse = 1 + Math.random() * 3;
+        for (let k = 0; k < 6; k++) puff(b.x, b.y, ['#ffd34d', '#7fd6ff', '#ff8fb1'][k % 3], 1.8, .5, 40, 50); if (r === race.player) sound?.tap?.(); break;
+      }
+      if (r.kind === 'cpu' && r.item && r.rolling <= 0 && (r.cpuUse -= dt) <= 0) useItem(r);   // os bichinhos da vila também usam
+    }
+    if (globalThis.__pvKartAuto && race.player.item && race.player.rolling <= 0 && Math.random() < dt * .7) race.useItem = true;   // (só nos testes automáticos)
+    if (race.useItem) { race.useItem = false; if (!race.done) useItem(race.player); }
+    for (const t of race.things) {
+      if (t.kind === 'banana') {
+        t.safe = Math.max(0, t.safe - dt);
+        for (const r of race.racers) if (r.kind !== 'ghost' && !(r === t.owner && t.safe > 0) && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'banana'); t.dead = true; break; }
+        continue;
+      }
+      t.life -= dt; if (t.life <= 0) { t.dead = true; continue; }
+      if (t.target && (t.target.ftime || t.target.spin > 0 && t.kind === 'bolinha')) t.target = t.kind === 'abelha' ? null : null;
+      t.prog += t.speed * dt;
+      if (t.target) {
+        const tl = lateral(tr, t.target), gap = t.target.tr.prog - t.prog;
+        t.lat += (tl - t.lat) * Math.min(1, dt * (gap < 220 ? 7 : 2));
+        if (gap < 8) { if (Math.abs(tl - t.lat) < 22 || t.kind === 'abelha') { hitKart(t.target, t.kind); if (t.kind === 'abelha') for (const o of race.racers) if (o !== t.target && o !== t.owner && Math.hypot(o.x - t.target.x, o.y - t.target.y) < 30) hitKart(o, 'abelha'); t.dead = true; } else t.target = null; }
+      }
+      [t.x, t.y] = atProg(t.prog, t.lat);
+      if (t.kind === 'bolinha' && !t.dead) for (const r of race.racers) if (r !== t.owner && r.kind !== 'ghost' && Math.hypot(r.x - t.x, r.y - t.y) < 11) { hitKart(r, 'bolinha'); t.dead = true; break; }   // acerta quem estiver no caminho
+      if (t.kind === 'bolinha' && !t.dead) for (const b of race.things) if (b.kind === 'banana' && !b.dead && Math.hypot(b.x - t.x, b.y - t.y) < 12) { b.dead = t.dead = true; }
+    }
+    race.things = race.things.filter(t => !t.dead);
+    race.flash = Math.max(0, race.flash - dt);
+  }
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
     const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 30 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 6; });
     if (r.kind === 'me') { const d = drift(r, dt, off); if (d != null) steer = d; }
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
-    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') top *= r.skill; top *= 1 - .06 * Math.abs(steer);
+    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') top *= r.skill; if (r.scared > 0) top *= .6; top *= 1 - .06 * Math.abs(steer);
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 340 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
     r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
@@ -468,6 +555,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
           if (!r.ftime && r.tr.prog >= total) { r.ftime = race.t; emote(r, '😁', true); }
         } else if (r.kind === 'ghost') { const [x, y, a] = ghostAt(r, race.t); r.st += (Math.max(-1, Math.min(1, angDiff(r.a, a) / DT / 2.3)) - r.st) * Math.min(1, DT * 10); r.odo += Math.hypot(x - r.x, y - r.y); r.x = x; r.y = y; r.a = a; r.tr.step(x, y); }
       }
+      stepItems(DT);
       for (const r of racers) if (r.kind === 'cpu') {                          // batidinhas entre karts
         for (const o of racers) if (o !== r && o.kind !== 'ghost') { const dx = r.x - o.x, dy = r.y - o.y, d = Math.hypot(dx, dy); if (d > 0 && d < HIT) { const k = (HIT - d) / 2 / d; r.x += dx * k; r.y += dy * k; o.x -= dx * k; o.y -= dy * k; if ((o.bumpT || 0) <= 0) { o.v *= .9; o.bumpT = .3; r.bumpT = .3; bump(o, false); r.hv = Math.max(r.hv, 14); } } }
       }
@@ -574,6 +662,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     // objetos em perspectiva (do mais longe para o mais perto)
     const fx = Math.cos(cam.a), fy = Math.sin(cam.a), objs = [];
     const proj = (x, y) => { const dx = x - cam.x, dy = y - cam.y, z = dx * fx + dy * fy; if (z < 30 || z > 1500) return null; const lx = dx * -fy + dy * fx, s = F / z; return { z, sx: (MW / 2 + lx * s) * SX, sy: (HZ + CAMH * s) * SY, s: s * SX }; };
+    for (const b of race.boxes) if (b.on <= 0) { const p = proj(b.x, b.y); if (p) objs.push({ p, box: true }); }
+    for (const t of race.things) { const p = proj(t.x, t.y); if (p) objs.push({ p, thing: t }); }
     for (const o of race.scen) { const p = proj(o.x, o.y); if (p && (o.kind === 'gantry' || p.sx > -80 && p.sx < W + 80)) { const im = race.scenSp[o.kind], wu = o.kind === 'gantry' ? (WALL + 6) * 2 : SCEN_H[o.kind] * im.width / im.height; objs.push({ p, img: im, wu, hu: wu * im.height / im.width }); } }
     for (const r of race.racers) { const p = proj(r.x, r.y); if (p) { const ph = Math.floor(r.odo / 7) % 2, yv = r.dVis || 0; let img;
         if (Math.abs(yv) < .2) img = r.sprites[r.st < -.35 ? 0 : r.st > .35 ? 2 : 1][ph];
@@ -582,6 +672,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (const f of race.fx) { const p = proj(f.x, f.y); if (p && p.z > CAMD * .7) objs.push({ p, f }); }
     objs.sort((a, b) => b.p.z - a.p.z); const bubbles = [];
     for (const o of objs) {
+      if (o.box) { const w = 14 * o.p.s, bob = Math.sin(performance.now() / 260 + o.p.sx) * w * .12; if (w > 1) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(o.p.sx, o.p.sy, w * .45, w * .12, 0, 0, 7); c.fill(); c.drawImage(race.boxSp, o.p.sx - w / 2, o.p.sy - w * 1.35 + bob, w, w); } continue; }
+      if (o.thing) { const t = o.thing, fs = (t.kind === 'banana' ? 12 : t.kind === 'abelha' ? 13 : 11) * o.p.s; if (fs > 2) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(o.p.sx, o.p.sy, fs * .4, fs * .1, 0, 0, 7); c.fill(); c.font = `${fs}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(ITEMS[t.kind], o.p.sx, o.p.sy - (t.h || 0) * o.p.s - (t.kind === 'abelha' ? Math.sin(performance.now() / 60) * fs * .1 : 0)); } continue; }
       if (o.f) { const f = o.f, a = f.life / f.max, rr = f.size * o.p.s * (1.6 - a * .6); c.globalAlpha = Math.min(1, a * 1.5); c.fillStyle = f.col; c.beginPath(); c.arc(o.p.sx, o.p.sy - f.h * o.p.s, Math.max(.6, rr), 0, 7); c.fill(); c.globalAlpha = 1; continue; }
       const w = o.wu * o.p.s, h = o.hu * o.p.s; if (w < 1.5) continue;
       c.save(); c.translate(o.p.sx, o.p.sy);
@@ -593,12 +685,15 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         const vib = race.cd > 0 ? Math.sin(performance.now() / 22 + r.odo) * .5 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // motor tremendo, chão irregular
         c.translate(0, -r.hop * o.p.s + vib);
         const sq = r.squash > 0 ? 1 - r.squash * .9 : 1; if (sq !== 1) c.scale(1 / Math.sqrt(sq), sq);
+        if (r.scared > 0) { c.scale(.72, .72); }   // encolhido de medo do trovão
         if (r.boost > 0) { c.fillStyle = Math.floor(race.t / 50) % 2 ? '#ffcf3a' : '#ff7b22'; for (const sx of [-.14, .14]) { c.beginPath(); c.ellipse(w * sx, -h * .02, w * .06, h * (.08 + Math.random() * .05), 0, 0, 7); c.fill(); } }
       }
       if (o.r) {   // a base das rodas encosta no chão
         const k = w / o.img.width, ax = o.img.anchor[0] * k, ay = o.img.anchor[1] * k; c.drawImage(o.img, -ax, -ay, w, o.img.height * k);
         if (o.r.drift > .05) for (const [wx, wy] of o.img.wheels) sparkBurst(wx * k - ax, wy * k - ay, w, o.r.drift);   // raios de faísca nas duas rodas de trás
+        if (o.r.shield > 0 && (o.r.shield > 2 || Math.floor(race.t / 120) % 2)) { const g = c.createRadialGradient(-w * .1, -h * .65, w * .05, 0, -h * .45, w * .7); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(.7, 'rgba(170,225,255,.18)'); g.addColorStop(1, 'rgba(255,180,240,.45)'); c.fillStyle = g; c.beginPath(); c.ellipse(0, -h * .45, w * .62, h * .55, 0, 0, 7); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.stroke(); }   // bolha de sabão
       } else c.drawImage(o.img, -w / 2, -h, w, h);
+      if (o.r?.zap > 0) { const top = -o.p.sy - 10; c.save(); c.strokeStyle = '#fff6a0'; c.shadowColor = '#ffd34d'; c.shadowBlur = 10; c.lineWidth = Math.max(2, w * .06); c.beginPath(); let y = top, x = 0; c.moveTo(x, y); while (y < -h * .6) { y += 16 + Math.random() * 14; x = (Math.random() - .5) * w * .6; c.lineTo(x, Math.min(y, -h * .6)); } c.stroke(); c.restore(); }   // raio do trovão caindo no kart
       if (o.r?.emo && race.t - o.r.emo.t < 1300 && o.p.z < 700) bubbles.push({ x: o.p.sx, y: o.p.sy - (h + o.r.hop * o.p.s), e: o.r.emo, w });
       if (o.r && o.r !== player && o.p.z < 520) { c.globalAlpha = 1; c.rotate(0); c.font = '700 10px system-ui'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(o.r.name, 0, -h - 4); c.fillStyle = o.r.kind === 'ghost' ? '#cfe4ff' : '#fff'; c.fillText(o.r.name, 0, -h - 4); }
       c.restore();
@@ -610,6 +705,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       c.font = `${fs}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.e.txt, b.x, y + 1); c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
     }
     c.restore();
+    if (race.flash > 0) { c.fillStyle = `rgba(255,255,230,${race.flash * 1.2})`; c.fillRect(0, 0, W, LH); }   // clarão da trovoada
     // linhas de velocidade quando o kart está no turbo
     if (player.boost > 0 && st === 'race') { c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 2; for (let i = 0; i < 7; i++) { const side = i % 2 ? 1 : -1, y = LH * (.35 + Math.random() * .55), x0 = W / 2 + side * (W * .32 + Math.random() * 40); c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + side * 40, y + (y - LH * .45) * .25); c.stroke(); } }
     // aparelho lento: reduz a resolução do chão (e lembra para a próxima vez)
@@ -631,6 +727,13 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (const [x, dir, on] of [[50, -1, inp < 0], [W - 50, 1, inp > 0]]) {
       c.fillStyle = on ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.28)'; c.beginPath(); c.arc(x, by, 36, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = 'rgba(30,24,20,.35)'; c.stroke();
       c.fillStyle = 'rgba(30,24,20,.75)'; c.beginPath(); c.moveTo(x + dir * 14, by); c.lineTo(x - dir * 9, by - 15); c.lineTo(x - dir * 9, by + 15); c.closePath(); c.fill();
+    }
+    { // botão do item (meio, embaixo) e roleta da caixa-surpresa
+      const [bx, by2] = itemBtn(), pl = race.player, has = pl.item && !race.done;
+      c.fillStyle = has ? 'rgba(255,246,214,.92)' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(bx, by2, 30, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = has ? '#e8a23a' : 'rgba(30,24,20,.3)'; c.stroke();
+      if (has) { const keys2 = Object.keys(ITEMS), ic = pl.rolling > 0 ? ITEMS[keys2[Math.floor(race.t / 70) % keys2.length]] : ITEMS[pl.item]; c.font = '30px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, bx, by2 + 1); c.textBaseline = 'alphabetic';
+        if (pl.rolling <= 0) { c.font = '700 10px system-ui'; c.fillStyle = 'rgba(30,24,20,.75)'; c.fillText('toque!', bx, by2 + 44); } }
+      else { c.font = '22px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = .35; c.fillText('🎁', bx, by2 + 1); c.globalAlpha = 1; c.textBaseline = 'alphabetic'; }
     }
     if (race.cd > 0) {
       const n = Math.ceil(race.cd - .6); if (n !== race.beeped && n >= 0) { race.beeped = n; n > 0 ? sound?.beep?.() : sound?.go?.(); }
