@@ -1,0 +1,43 @@
+// Conexão da corrida ao vivo. Usa a Ably (tempo real) com um token pedido ao nosso servidor, válido só para a sala.
+// Para os testes automáticos existe um modo local (BroadcastChannel) que troca mensagens entre abas do mesmo navegador.
+let ablyLoad = null;
+function loadAbly() {
+  if (globalThis.Ably) return Promise.resolve(globalThis.Ably);
+  return ablyLoad ??= new Promise((ok, fail) => { const s = document.createElement('script'); s.src = '/vendor/ably.min.js'; s.onload = () => ok(globalThis.Ably); s.onerror = () => { ablyLoad = null; fail(new Error('Não foi possível carregar a conexão ao vivo')); }; document.head.append(s); });
+}
+
+// Retorna { publish(name, data), onMessage(cb), onPresence(cb), members(), close() }
+export async function connectLive({ roomId, me, token, info, call }) {
+  const channelName = 'kart:live:' + roomId;
+  if (globalThis.__pvLiveLocal) return localTransport(channelName, me, info);
+  const Ably = await loadAbly();
+  let first = token;
+  const client = new Ably.Realtime({
+    clientId: me, echoMessages: false, closeOnUnload: true,
+    authCallback: async (_p, cb) => { try { if (first) { const t = first; first = null; return cb(null, t); } const r = await call('kart_live_token', { roomId }); cb(null, r.token); } catch (e) { cb(e.message || 'erro', null); } },
+  });
+  const ch = client.channels.get(channelName);
+  const msgCbs = [], presCbs = [];
+  await ch.subscribe(m => { for (const f of msgCbs) f(m.name, m.data, m.clientId); });
+  const emitPresence = async () => { try { const list = await ch.presence.get(); for (const f of presCbs) f(list.map(p => ({ id: p.clientId, data: p.data }))); } catch { } };
+  ch.presence.subscribe(() => emitPresence());
+  await ch.presence.enter(info);
+  emitPresence();
+  return {
+    publish: (name, data) => { try { ch.publish(name, data); } catch { } },
+    onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emitPresence(); },
+    close: () => { try { ch.presence.leave(); } catch { } try { client.close(); } catch { } },
+  };
+}
+
+function localTransport(name, me, info) {
+  const bc = new BroadcastChannel(name), msgCbs = [], presCbs = [], peers = new Map();
+  const send = (t, d) => bc.postMessage({ t, from: me, d });
+  const emit = () => { const list = [{ id: me, data: info }, ...[...peers].filter(([, v]) => Date.now() - v.at < 3000).map(([id, v]) => ({ id, data: v.data }))]; for (const f of presCbs) f(list); };
+  bc.onmessage = e => { const { t, from, d } = e.data; if (from === me) return;
+    if (t === 'hello' || t === 'here') { const isNew = !peers.has(from); peers.set(from, { data: d, at: Date.now() }); if (t === 'hello') send('here', info); if (isNew) emit(); return; }
+    if (t === 'bye') { peers.delete(from); emit(); return; }
+    for (const f of msgCbs) f(d.name, d.data, from); };
+  send('hello', info); const iv = setInterval(() => send('here', info), 1000);
+  return { publish: (n, data) => send('m', { name: n, data }), onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emit(); }, close: () => { clearInterval(iv); send('bye'); bc.close(); } };
+}

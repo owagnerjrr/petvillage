@@ -13,13 +13,15 @@ export const CATALOG = {
   camaluxo: { price: 40, kind: 'decor' }, flores: { price: 20, kind: 'decor' }, tapete: { price: 30, kind: 'decor' },
   comedouro: { price: 35, kind: 'decor' }, laguinho: { price: 45, kind: 'decor' }, lanterna: { price: 25, kind: 'decor' }, caixa: { price: 10, kind: 'decor' },
   petisco: { price: 5, kind: 'consumable' },
+  // Prêmios da corrida de kart: não estão à venda nem podem ser presenteados.
+  capacete: { price: 0, kind: 'accessory', exclusive: true }, capacete_ouro: { price: 0, kind: 'accessory', exclusive: true }, oculos: { price: 0, kind: 'accessory', exclusive: true },
 };
 export const ACCESSORIES = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'accessory');
 // Presentes entre amigos: petisco e acessórios (o amigo recebe direto na mochila).
 export const TOYS = Object.keys(CATALOG).filter(k => CATALOG[k].kind === 'toy');
-export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => k !== 'gorro' && !CATALOG[k].season), ...TOYS];
+export const GIFTABLE = ['petisco', ...ACCESSORIES.filter(k => k !== 'gorro' && !CATALOG[k].season && !CATALOG[k].exclusive), ...TOYS];
 // Acessórios combinados: um por região (pescoço, cabeça, enfeite). Itens do painel herdam a região do modelo.
-export const SLOTS = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+export const SLOTS = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco', bandana: 'neck' };
 export const slotOf = (cat, id) => SLOTS[cat[id]?.template || id] || 'head';
 // Itens de época: o servidor confere a data (horário de Brasília) antes de vender.
 function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1; return new Date(y, mo - 1, da); }
@@ -52,7 +54,7 @@ export async function loadCatalog(sql) {
     info[r.id] = { name: r.name, icon: r.icon, description: r.description, kind: r.kind, template: r.template, tint: r.tint, species: r.species, price: r.price, enabled: r.enabled };
   }
   const accessories = Object.keys(cat).filter(k => cat[k].kind === 'accessory');
-  const giftable = Object.keys(cat).filter(k => !cat[k].disabled && k !== 'gorro' && !cat[k].season && ['accessory', 'toy', 'consumable'].includes(cat[k].kind));
+  const giftable = Object.keys(cat).filter(k => !cat[k].disabled && k !== 'gorro' && !cat[k].season && !cat[k].exclusive && ['accessory', 'toy', 'consumable'].includes(cat[k].kind));
   const overrides = rows.filter(r => r.builtin).map(r => ({ id: r.id, price: r.price, enabled: r.enabled }));
   cache = { catalog: cat, accessories, giftable, custom: info, overrides }; cacheAt = Date.now();
   return cache;

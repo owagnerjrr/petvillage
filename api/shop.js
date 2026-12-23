@@ -21,6 +21,7 @@ export default async function handler(req,res){
  const C=await loadCatalog(sql),b=req.body||{},{action,item}=b,c=typeof item==='string'&&Object.hasOwn(C.catalog,item)?C.catalog[item]:null;   // hasOwn: impede nomes como 'constructor'
  if(action==='buy'){
   if(!c||c.disabled)return res.status(400).json({error:'Item inválido'});
+  if(c.exclusive)return res.status(400).json({error:'Esse item é prêmio da corrida de kart'});
   if(!inSeason(c))return res.status(400).json({error:'Esse item é só de fim de ano'});
   const owned=(await sql`SELECT qty FROM inventory WHERE owner_id=${me.id} AND item=${item}`)[0]?.qty||0;
   if(c.kind!=='consumable'&&owned>0)return res.status(409).json({error:'Você já tem esse item'});

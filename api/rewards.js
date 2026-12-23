@@ -1,6 +1,7 @@
 import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
+import { kart } from './_kart.js';
 // Recompensa diária (com sequência de dias), conquistas e presente de Natal.
 // As tabelas são criadas automaticamente na primeira chamada; nada existente é alterado.
 export const ACHIEVEMENTS={
@@ -246,6 +247,7 @@ export default async function handler(req,res){
     for(const f of beaten)await notifyFriend(sql,f.id,`🏆 ${n.nick} passou seu recorde!`,`Fez ${score} pontos na Chuva de petiscos. Você tinha ${f.b}. Bora recuperar?`,'recorde')}}catch{}}
   return res.json({reward,coins,best,rewardsLeft:Math.max(0,MG_DAILY-n-(reward?1:0))});
  }
+ if(typeof action==='string'&&action.startsWith('kart_'))return kart(sql,me,per,b,res);
  if(action==='gift'){
   // Presente de Natal: de 24/12 a 6/1, uma vez por ano: 50 moedas + gorro de Natal.
   const ok=(await sql`SELECT (EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Sao_Paulo')=12 AND EXTRACT(DAY FROM now() AT TIME ZONE 'America/Sao_Paulo')>=24) OR (EXTRACT(MONTH FROM now() AT TIME ZONE 'America/Sao_Paulo')=1 AND EXTRACT(DAY FROM now() AT TIME ZONE 'America/Sao_Paulo')<=6) AS ok`)[0].ok;
