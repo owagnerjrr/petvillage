@@ -22,7 +22,7 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
   await new Promise((ok, fail) => {
     const t = setTimeout(() => { fail(new Error('A conexão ao vivo demorou demais. Confira a internet e tente de novo.')); }, 20000);
     client.connection.on('connected', () => { clearTimeout(t); ok(); });
-    client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); fail(new Error('Conexão ao vivo recusada' + (st.reason ? ` (${st.reason.code})` : ''))); });
+    client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
   }).catch(e => { try { client.close(); } catch { } throw e; });
   const ch = client.channels.get(channelName);
   const msgCbs = [], presCbs = [];
