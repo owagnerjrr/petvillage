@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-01';let reported=0;
+const VERSION='2027-01-02';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -104,9 +104,21 @@ canvas.onclick=e=>{if(!p||p.died||bath)return;if(onLamp(e)){swallowTap=false;tog
  if(cakeSpot&&Math.hypot(x-cakeSpot.x,(y-(cakeSpot.y-20))*1.2)<32&&!bdayInfo()?.done){blowCandles();return}
  if(sceneName()==='garden'){const now=performance.now(),cr=wild.list.find(k=>{if(k.state==='out')return false;const q=k.type==='ants'?Wild.antHead(k):k,d=N.depthAt('garden',q.y);return Math.hypot(q.x-x,q.y-(k.z||0)*d-6-y)<20});
   if(cr){cr.spooked=now+1500;if(cr.type==='bird')Sound.sfx.tweet();else if(cr.type==='frog')Sound.sfx.croak();else Sound.sfx.tap();discover(Wild.entryOf(cr),cr.type==='ants'?{...Wild.antHead(cr),z:0}:cr);return}}
- if(petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx&&y>=petTouch.top&&y<=petTouch.bottom)petTap(x,y)};
-// Carinho pelo toque: ele reage na hora com coraçõezinhos subindo de onde você tocou.
-function petTap(x,y){care('love');if(!authenticated||!p||p.died)return;const t=performance.now();if(sparks.length<40)for(let i=0;i<3;i++)sparks.push({x:x+(i-1)*12,y:Math.min(y,petTouch?.top??y)-6-(i%2)*8,t0:t+i*140,k:'heart'})}
+ if(onPet(x,y)&&!strokeDone)petHint()};
+// Carinho deslizando o dedo (como no banho): passe o dedo para cima e para baixo em cima do bichinho.
+// Ele fecha os olhinhos, solta coraçõezinhos de onde o dedo passa, e o carinho conta como cuidado.
+const onPet=(x,y)=>petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx*1.15&&y>=petTouch.top-10&&y<=petTouch.bottom+6;
+let stroke=null,strokeDone=false,hintAt=0;
+function petHint(){const n=Date.now();if(n-hintAt<6000||!p)return;hintAt=n;toast('🤚 Deslize o dedo para cima e para baixo em '+p.name+' para fazer carinho',3000)}
+function strokeMove(x,y){const s=stroke;if(!s)return;const dx=x-s.x,dy=y-s.y;s.x=x;s.y=y;s.at=performance.now();const d=Math.abs(dy)+Math.abs(dx)*.4;if(!onPet(x,y)&&!onPet(x,y-20))return;s.travel+=d;s.since+=d;
+ const dir=Math.sign(dy);if(dir&&s.dir&&dir!==s.dir)s.flips++;if(dir)s.dir=dir;
+ if(s.since>=34&&sparks.length<40){s.since=0;sparks.push({x:x+(Math.random()-.5)*10,y:y-12,t0:performance.now(),k:'heart'})}
+ if(s.travel>70&&s.flips>=1&&performance.now()-s.lastLove>2500){s.lastLove=performance.now();strokeDone=true;care('love')}}
+canvas.addEventListener('pointerdown',e=>{strokeDone=false;if(bath||!p||p.died||!authenticated)return;const[x,y]=bathPt(e);if(!onPet(x,y))return;stroke={x,y,travel:0,since:0,flips:0,dir:0,lastLove:-1e9,at:performance.now()};try{canvas.setPointerCapture(e.pointerId)}catch{}});
+canvas.addEventListener('pointermove',e=>{if(stroke&&(e.buttons||e.pointerType==='touch'))strokeMove(...bathPt(e))});
+const strokeEnd=()=>{if(stroke&&stroke.travel>12)strokeDone=true;stroke=null};
+canvas.addEventListener('pointerup',strokeEnd);canvas.addEventListener('pointercancel',strokeEnd);
+canvas.addEventListener('touchmove',e=>{if(stroke)e.preventDefault()},{passive:false});
 
 // ---------- Clima ----------
 try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
@@ -242,7 +254,7 @@ function sheet(title,build){const box=document.createElement('div');box.classNam
 function li(parent,items){const ul=document.createElement('ul');for(const t of items){const l=document.createElement('li');l.textContent=t;ul.append(l)}parent.append(ul);return ul}
 function showNews(force){if(!p||p.died||!authenticated)return;try{if(!force&&(localStorage.getItem('pv-news')===NEWS_ID||!localStorage.getItem('pv-tour')))return;localStorage.setItem('pv-news',NEWS_ID)}catch{}
  sheet('✨ O que há de novo',b=>{b.className='news';li(b,NEWS.map(([i,t,x])=>i+' '+t+': '+x));const m=document.createElement('p');m.style.cssText='font-size:12px;color:#a08870;margin:6px 0 0';m.textContent='Tudo isso está explicado em 🎒 › Mais › Como jogar.';b.append(m)})}
-const HELP=[['🍗 Cuidados',['Alimentar, dar água, carinho e limpar ficam na 🎒 mochila, em Cuidar.','As barrinhas de baixo mostram como ele está. A saúde cai devagar com fome, sede, sujeira, bagunça ou falta de carinho e brincadeira, e volta sozinha quando está tudo em dia.','🤧 Às vezes ele pega um resfriadinho: remédio resolve na hora, e carinho com um bom soninho também curam.','💪 Passeios, minijogos, petiscos e verdurinhas da horta deixam ele fortinho: a saúde volta mais rápido e ele adoece menos.','Se ficar doente de verdade (muito tempo sem comida ou água, ou passando frio), use o Remédio.','🛁 Banho: quando ele estiver sujinho, toque em Banho e esfregue com o dedo até fazer espuma.','🛏️ O cobertor deixa ele quentinho nos dias frios.']],
+const HELP=[['🍗 Cuidados',['Alimentar, dar água, carinho e limpar ficam na 🎒 mochila, em Cuidar.','🤚 Carinho com o dedo: deslize para cima e para baixo em cima do seu bichinho, como no banho.','As barrinhas de baixo mostram como ele está. A saúde cai devagar com fome, sede, sujeira, bagunça ou falta de carinho e brincadeira, e volta sozinha quando está tudo em dia.','🤧 Às vezes ele pega um resfriadinho: remédio resolve na hora, e carinho com um bom soninho também curam.','💪 Passeios, minijogos, petiscos e verdurinhas da horta deixam ele fortinho: a saúde volta mais rápido e ele adoece menos.','Se ficar doente de verdade (muito tempo sem comida ou água, ou passando frio), use o Remédio.','🛁 Banho: quando ele estiver sujinho, toque em Banho e esfregue com o dedo até fazer espuma.','🛏️ O cobertor deixa ele quentinho nos dias frios.']],
  ['🏠 Casa e jardim',['A casinha na lateral leva para dentro e para fora. Na chuva, leve ele para dentro.','💡 Toque na lâmpada do teto para apagar a luz: ele vai dormir até amanhecer ou até você mexer no jogo.','🛋️ O botão de sofá deixa arrastar os móveis da casa e as coisas do jardim.','Paredes e pisos novos ficam na loja, em Decoração.']],
  ['🎾 Brincar',['Em Brincar, escolha um brinquedo ou um jogo.','🍪 Chuva de petiscos e 🙈 Esconde-esconde dão moedas até 3 vezes por dia, cada um.','🚶 Passeio: parque ou praia; toque nas coisinhas pelo caminho para a coleção.','🎓 Truques: treine e depois peça para ele fazer.']],
  ['🏎️ Corrida de kart',['Em 🎾 Brincar, escolha Corrida de kart. O kart acelera sozinho: segure ◀ ou ▶ (ou toque nos lados da tela) para virar. São 2 voltas.','Passe pelas setas amarelas para ganhar um turbo. Fora da pista o kart fica lento.','💨 Derrapagem: numa curva, segure ◀ ou ▶ e o kart derrapa. Segure a curva toda (tocar no lado de fora abre a curva) e solte na saída para ganhar o turbo. Quanto mais tempo derrapando, melhor: faíscas azuis (miniturbo), laranjas (turbo) e roxas (SUPER TURBO). Em alta velocidade, sem derrapar, o kart abre nas curvas fechadas.','🏆 Grande Prêmio: toda semana tem uma pista. Você corre contra os fantasmas dos melhores tempos dos amigos. Na segunda-feira, o 1º lugar ganha o Capacete dourado e o 2º e o 3º ganham os Óculos de piloto (com pelo menos 2 amigos correndo).','🎁 Itens: passe pelas caixas-surpresa para sortear um item e toque no botão do meio para usar. 🍌 Casca de banana fica na pista e faz rodopiar; 🎾 Bolinha teleguiada persegue o kart da frente; 🐝 Abelha voa até o 1º colocado; ⛈️ Trovoada assusta todo mundo, que encolhe e fica lento; 🥕 Cenoura turbo dá um turbo; 🫧 Bolha de sabão protege de um ataque. Quem está mais atrás ganha itens melhores. Os fantasmas dos amigos não são atingidos.','🔴 Corrida ao vivo: chame até 5 amigos, esperem todos aparecerem na sala e corram juntos ao mesmo tempo. Os itens acertam os amigos de verdade, e quem chegar primeiro ganha o Capacete de corrida.','⚔️ Desafios: depois de uma corrida, toque em Desafiar amigo. Ele corre contra o seu fantasma, e quem tiver o melhor tempo leva o Capacete de corrida.','Cada corrida terminada vale 4 moedas, até 3 por dia. Os prêmios da corrida não são vendidos na loja.']],['🥕 Horta',['4 canteiros: plante uma semente, ela já vem regada.','A planta só cresce enquanto está molhada: regue pelo menos uma vez por dia.','Quando estiver pronta, toque para colher e ganhar moedas.']],
@@ -622,7 +634,8 @@ async function discover(entry,cr){if(!entry||!p||p.died)return;p.album??=[];if(p
  const [name]=Wild.ALBUM_INFO[entry]||[entry];if(cr)sparks.push({x:cr.x,y:cr.y-cr.z*N.depthAt(sceneName(),cr.y)-14,t0:performance.now(),k:'star'});Sound.sfx.coin();
  let bonus=0;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'discover',id:entry});p.coins=r.coins;bonus=r.reward}else{bonus=5+(p.album.length>=Object.keys(Wild.ALBUM_INFO).length?50:0);p.coins+=bonus}}catch{}
  save();toast('📖 Nova descoberta no álbum: '+name+(bonus?'! +'+bonus+' 🪙':'!'),4000);if(p.album.length>=Object.keys(Wild.ALBUM_INFO).length)setTimeout(()=>toast('🏅 Álbum completo! Você encontrou todos os bichos do jardim',5000),4200);if(!$('items').hidden&&shopTab==='ach')openItems()}
-function drawSparks(t){for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}if(a<0)continue;
+function drawSparks(t){if(stroke&&stroke.travel>6&&performance.now()-stroke.at<500){c.save();c.font='22px system-ui,"Apple Color Emoji","Noto Color Emoji",sans-serif';c.textAlign='center';c.globalAlpha=.9;c.fillText('🤚',stroke.x+6,stroke.y+8);c.restore()}   // a mãozinha que faz carinho
+for(let i=sparks.length-1;i>=0;i--){const f=sparks[i],a=t-f.t0,life=f.k==='dust'?450:1500;if(a>life){sparks.splice(i,1);continue}if(a<0)continue;
  c.save();c.globalAlpha=Math.min(1,(life-a)/400);
  if(f.k==='heart'){const y=f.y-a*.02,x=f.x+Math.sin(a/200)*3;c.fillStyle='#e8657a';for(const [r,row] of ['.##.##.','#######','#######','.#####.','..###..','...#...'].entries())for(let k=0;k<7;k++)if(row[k]==='#')c.fillRect(Math.round(x-5+k*1.5),Math.round(y+r*1.5),1.5,1.5)}
  else if(f.k==='dust'){oval(f.x,f.y-a*.01,3+a/120,1.6+a/250,'rgba(233,226,207,.8)')}
