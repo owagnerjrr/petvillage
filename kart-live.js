@@ -34,19 +34,19 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
     client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); report(st.current); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
   }).catch(e => { try { client.close(); } catch { } throw e; });
   // Relógio da Ably (o mesmo para todos): a largada é marcada nele, então todos largam juntos mesmo com o relógio do celular diferente.
-  let offset = 0; try { const a = Date.now(), srv = await Promise.race([client.time(), new Promise((_, f) => setTimeout(f, 4000))]), b = Date.now(); if (Number.isFinite(srv)) offset = srv - (a + b) / 2; } catch { }
+  let offset = 0; try { const a = Date.now(), srv = await Promise.race([client.time().catch(() => NaN), new Promise(ok => setTimeout(() => ok(NaN), 4000))]), b = Date.now(); if (Number.isFinite(srv)) offset = srv - (a + b) / 2; } catch { }
   const ch = client.channels.get(channelName);
   const msgCbs = [], presCbs = [];
   await ch.subscribe(m => { for (const f of msgCbs) f(m.name, m.data, m.clientId); });
   const emitPresence = async () => { try { const list = await ch.presence.get(); for (const f of presCbs) f(list.map(p => ({ id: p.clientId, data: p.data }))); } catch { } };
-  ch.presence.subscribe(() => emitPresence());
+  ch.presence.subscribe(() => emitPresence())?.catch?.(() => { });
   await ch.presence.enter(info);
   emitPresence();
   return {
-    publish: (name, data) => { try { ch.publish(name, data); } catch { } },
+    publish: (name, data) => { try { ch.publish(name, data)?.catch?.(() => { }); } catch { } },
     serverNow: () => Date.now() + offset,
     onMessage: f => msgCbs.push(f), onPresence: f => { presCbs.push(f); emitPresence(); },
-    close: () => { try { ch.presence.leave(); } catch { } try { client.close(); } catch { } },
+    close: () => { try { ch.presence.leave()?.catch?.(() => { }); } catch { } try { client.close(); } catch { } },   // ao sair, erros da conexão que fecha não importam
   };
 }
 
