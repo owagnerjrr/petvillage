@@ -10,7 +10,7 @@ android {
         minSdk 24
         targetSdk 36
         versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
-        versionName '1.0'
+        versionName '1.1'
     }
     // O APK sai sem assinatura; ele é assinado depois, fora do GitHub,
     // com a chave do dono do jogo (a chave nunca entra no repositório).

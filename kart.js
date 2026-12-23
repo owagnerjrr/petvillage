@@ -397,7 +397,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       show('Atualização da corrida', 'Saiu uma versão nova da corrida ao vivo. Toque em Atualizar e você volta direto para a sala.', [btn('Atualizar', () => { location.href = '/?corrida=' + room.id; }, true), btn('Menu', menu)]); return; } } catch { }
     if (closed) return;
     try { liveNet = await connectLive({ roomId: room.id, me: myId, token: resp.token, info: { pet: pet.name }, call }); }
-    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)]); return; }
+    catch (e) {
+      if (e.brave) { const box = el('div', null, 'display:grid;gap:6px;font-size:14px;color:#6b5240');
+        for (const t of ['1. Toque no leão 🦁 do Brave (ao lado do endereço; no app, abra o menu ⋮ do Brave).', '2. Desligue o escudo para o Pet Village.', '3. Volte aqui e toque em Tentar de novo.']) box.append(el('div', t));
+        show('🦁 O Brave bloqueou a corrida ao vivo', 'O escudo do navegador Brave impede a conexão com os amigos. O resto do jogo funciona normal; só a corrida ao vivo precisa dele desligado.',
+          [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)], box); return; }
+      show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)]); return; }
     if (closed) { liveNet.close(); return; }
     const isHost = room.host === myId, byId = Object.fromEntries(room.members.map(m => [m.id, m]));
     const render = () => {
