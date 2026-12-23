@@ -429,7 +429,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.idleT = inp ? 0 : (r.idleT || 0) + dt;
     if (!r.drift) {
       r.holdT = inp && inp === r.holdDir ? (r.holdT || 0) + dt : 0; r.holdDir = inp;   // (depois de cancelar uma derrapagem, holdT começa negativo: é preciso segurar mais para emendar outra)
-      if (inp && r.holdT > .12 && r.v > VMAX * .4 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; }
+      if (inp && r.holdT > (r.kind === 'cpu' ? .12 : .22) && r.v > VMAX * .5 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; }
       return null;
     }
     // continua derrapando enquanto o lado da curva estiver apertado; soltando, sai o turbo.
@@ -529,7 +529,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 440 : 235) * dt) : -Math.min(r.v - top, 360 * dt);
     r.recover = Math.max(0, (r.recover || 0) - dt);
     const grip = r.drift || r.recover > 0 ? 1 : 1 - .5 * Math.min(1, Math.max(0, (r.v - 180) / 160));   // logo depois de desistir da derrapagem, o kart vira com tudo para corrigir   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
-    r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
+    r.a += steer * 2.9 * Math.min(1, Math.max(.6, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
     r.st += (steer - r.st) * Math.min(1, dt * 10);
@@ -539,7 +539,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const lim = wallAt(tr, r.tr.i, lat);
     if (Math.abs(lat) > lim) {   // bateu nas árvores (fim da área de escape): o kart pula e, se vier rápido, rodopia
       const p = tr.pts[r.tr.i], ex = lat - Math.sign(lat) * lim; r.x += Math.sin(p.a) * ex; r.y -= Math.cos(p.a) * ex; r.tr.step(r.x, r.y);   // empurra só para o lado (não "anda" junto da cerca)
-      r.mv = r.a; r.drift = 0; if ((r.bumpT || 0) <= 0) { const hard = r.v > VMAX * .8 && Math.abs(angDiff(p.a, r.a)) > .45; r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); }
+      r.mv = r.a; r.drift = 0; if ((r.bumpT || 0) <= 0) { const ang = Math.abs(angDiff(p.a, r.a)), glance = Math.min(ang, Math.PI - ang) < .3, hard = r.v > VMAX * .8 && !glance && ang > .45; if (glance) { r.v *= .88; r.a += angDiff(r.a, Math.abs(angDiff(p.a, r.a)) < Math.PI / 2 ? p.a : p.a + Math.PI) * .5; r.mv = r.a; r.bumpT = .2; if (r === race.player) sound?.bump?.(); } else { r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); } }   // raspão de lado só desliza e alinha com a pista
     }
     r.bumpT = Math.max(0, (r.bumpT || 0) - dt);
     // pulinho (gravidade) e "amassadinha" ao cair
@@ -579,7 +579,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (race.cd > 0) { race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
       const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, (globalThis.__pvKartAuto === 'drift' || globalThis.__pvKartAuto === 'hold') && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
-      player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5); player.steer += (want - player.steer) * Math.min(1, DT * 16);
+      player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5);
+      const dirNow = Math.sign(want); player.pressT = dirNow && dirNow === player.pressDir ? (player.pressT || 0) + DT : 0; player.pressDir = dirNow;
+      const tgt = globalThis.__pvKartAuto ? want : want * Math.min(1, .4 + player.pressT * 3);   // toque = corrigir de leve; segurar = virar tudo (em ~0,2 s)
+      player.steer += (tgt - player.steer) * Math.min(1, DT * (tgt * player.steer < 0 ? 22 : 14));
       if (race.done && player.hop <= 0 && player.hv <= 0 && Math.random() < DT * 2) player.hv = 70;   // comemora pulando
       stepKart(player, player.steer, DT, tr);
       for (const r of racers) {
@@ -692,8 +695,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (st === 'race') simulate(dt);
     const { player, tr, T } = race;
     const al = st === 'race' ? Math.min(1, race.acc / DT) : 1, ip = r => r.px == null ? [r.x, r.y, r.a] : [r.px + (r.x - r.px) * al, r.py + (r.y - r.py) * al, r.pa + angDiff(r.pa, r.a) * al];
-    const [pxi, pyi, pai] = ip(player), camT = pai + angDiff(pai, player.mv ?? pai) * .55;   // a câmera olha para onde o kart está indo (mais estável na derrapagem)
-    race.camA += angDiff(race.camA, camT) * Math.min(1, dt * 6);
+    const [pxi, pyi, pai] = ip(player), camT = pai + angDiff(pai, player.mv ?? pai) * .45;   // a câmera olha para onde o kart está indo (mais estável na derrapagem)
+    race.camA += angDiff(race.camA, camT) * Math.min(1, dt * 7.5);
     const cam = { x: pxi - Math.cos(race.camA) * CAMD, y: pyi - Math.sin(race.camA) * CAMD, a: race.camA };
     const SX = W / MW, SY = LH / MH, hzY = HZ * SY;
     race.shake = Math.max(0, race.shake - dt); c.save(); if (race.shake > 0) c.translate((Math.random() - .5) * 6 * race.shake / .3, (Math.random() - .5) * 6 * race.shake / .3);
