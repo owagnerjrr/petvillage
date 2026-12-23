@@ -454,7 +454,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // espécie (acompanham todos os movimentos). top/bottom: topo e queixo; w: meia largura.
 // ---------------------------------------------------------------------------
 // Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
-export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck' };
+export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco' };
 const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
@@ -491,6 +491,20 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
   } else if (acc === 'colar') {                        // colar havaiano de flores
     c.translate(cx, bottom - 2);
     const n = back ? 7 : 9; for (let k = 0; k < n; k++) { const u = k / (n - 1), x = (u - .5) * w * 1.6, y = back ? 0 : Math.sin(u * Math.PI) * 7; K.oval(x, y, 3.4, 3.4, T(['#ff6b8b', '#ffd75e', '#c99bff', '#ff9a4a'][k % 4]), INK); K.oval(x, y, 1.2, 1.2, '#fff8d8'); }
+  } else if (acc === 'capacete' || acc === 'capacete_ouro') {   // capacete de corrida (prêmio da corrida de kart)
+    const gold = acc === 'capacete_ouro';
+    c.translate(cx, top + 6);
+    const r = w * .52;
+    c.beginPath(); c.moveTo(-r, 2); c.quadraticCurveTo(-r, -r * 1.05, 0, -r * 1.08); c.quadraticCurveTo(r, -r * 1.05, r, 2); c.closePath();
+    c.fillStyle = T(gold ? '#f2c14e' : '#e8463c'); c.fill(); c.lineWidth = 2.5; c.strokeStyle = INK; c.stroke();
+    c.save(); c.clip(); c.fillStyle = gold ? '#fff3c4' : '#fbf7f0'; c.fillRect(-3.5, -r * 1.2, 7, r * 1.4); c.restore();
+    K.rect(-r - 1, -1, r * 2 + 2, 4, D(gold ? '#c9952a' : '#b8322b'));
+    if (!back) { K.oval(r * .45, -r * .45, 3, 2, 'rgba(255,255,255,.75)'); if (gold) K.oval(-r * .5, -r * .5, 3.2, 3.2, '#fff', INK); }
+  } else if (acc === 'oculos') {                   // óculos de piloto no alto da cabeça
+    c.translate(cx, top + 5);
+    K.rect(-w * .62, -1.5, w * 1.24, 3, '#5a4636');
+    if (!back) for (const s of [-1, 1]) { K.oval(s * w * .22, 0, 6, 5, T('#7fc6e8'), INK); K.oval(s * w * .22 - 2, -2, 1.8, 1.4, 'rgba(255,255,255,.85)'); }
+    else K.oval(0, 0, 4, 3, '#5a4636');
   } else if (acc === 'coroa') {
     c.translate(cx, top + 1);
     K.poly([[-w * .46, 0], [w * .46, 0], [w * .48, -15], [w * .24, -7], [0, -19], [-w * .24, -7], [-w * .48, -15]], T('#f6c945'), INK);

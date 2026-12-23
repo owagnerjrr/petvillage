@@ -6,7 +6,7 @@ const db = new PGlite(); await db.exec(fs.readFileSync(path.join(root, 'db/schem
 globalThis.__sql = (s, ...v) => { let q = s[0]; v.forEach((x, i) => { q += '$' + (i + 1) + s[i + 1]; }); return db.query(q, v).then(r => r.rows); };
 globalThis.__sql.query = (text, params) => db.query(text, params).then(r => r.rows);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-'));
-const patch = src => src.replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken,email:idToken.toLowerCase()+"@exemplo.com",email_verified:true})}}}').replace(/'\.\/(_[a-z]+)\.js'/g, "'./$1.mjs'").replace("import webpush from 'web-push';", 'const webpush={generateVAPIDKeys:()=>({publicKey:"BPUB"+"x".repeat(60),privateKey:"priv"}),setVapidDetails(){},async sendNotification(s,b){(globalThis.__pushed??=[]).push([s.endpoint,JSON.parse(b)]);if(s.endpoint.includes("gone")){const e=Error("gone");e.statusCode=410;throw e}}};');
+const patch = src => src.replace("from '../kart-tracks.js'", "from '" + 'file://' + path.join(root, 'kart-tracks.js') + "'").replace("import { neon } from '@neondatabase/serverless';", 'const neon=()=>globalThis.__sql;').replace("import { OAuth2Client } from 'google-auth-library';", 'class OAuth2Client{async verifyIdToken({idToken}){if(idToken.startsWith("bad"))throw Error();return {getPayload:()=>({sub:idToken,name:"Nome "+idToken,email:idToken.toLowerCase()+"@exemplo.com",email_verified:true})}}}').replace(/'\.\/(_[a-z]+)\.js'/g, "'./$1.mjs'").replace("import webpush from 'web-push';", 'const webpush={generateVAPIDKeys:()=>({publicKey:"BPUB"+"x".repeat(60),privateKey:"priv"}),setVapidDetails(){},async sendNotification(s,b){(globalThis.__pushed??=[]).push([s.endpoint,JSON.parse(b)]);if(s.endpoint.includes("gone")){const e=Error("gone");e.statusCode=410;throw e}}};');
 for (const f of fs.readdirSync(path.join(root, 'api')).filter(f => f.startsWith('_'))) fs.writeFileSync(path.join(tmp, f.replace('.js', '.mjs')), patch(fs.readFileSync(path.join(root, 'api', f), 'utf8')));
 const load = async f => { const out = path.join(tmp, f.replace('.js', '.mjs')); fs.writeFileSync(out, patch(fs.readFileSync(path.join(root, 'api', f), 'utf8'))); return (await import(out)).default; };
 process.env.DATABASE_URL = 'x'; process.env.GOOGLE_CLIENT_ID = 'y';
@@ -319,6 +319,40 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     w = await call(rewards, 'B', 'POST', { action: 'walk_start', place: 'praia' }); await q`UPDATE walks SET started_at=now()-interval '61 seconds' WHERE id=${Number(w.body.walkId)}`;
     f = await call(rewards, 'B', 'POST', { action: 'walk_finish', walkId: w.body.walkId, found: ['estrela'] }); ok(f.code === 200 && f.body.reward === 0 && f.body.fresh[0] === 'estrela', 'moedas do passeio só a cada 3 horas, mas a coleção continua');
     const st = await call(rewards, 'B', 'GET'); ok(st.body.album.includes('col_concha'), 'coleção volta no álbum'); }
+  // Corrida de kart: tempo conferido pelo percurso, GP entre amigos, desafio com prêmio exclusivo
+  { const KT = await import('../kart-tracks.js');
+    const drive = (track, speed = 200) => { const tr = KT.buildTrack(track), g0 = KT.gridSpot(tr, 0), pt = KT.progressTracker(tr, g0.x, g0.y); const out = [[g0.x, g0.y, g0.a]]; let x = g0.x, y = g0.y;
+      while (pt.prog < KT.LAPS * tr.len + 5) { const p = tr.pts[(pt.i + 6) % tr.m], d = Math.hypot(p.x - x, p.y - y), st = speed * .1; x += (p.x - x) / d * st; y += (p.y - y) / d * st; pt.step(x, y); out.push([x, y, Math.atan2(p.y - y, p.x - x)]); }
+      return { ghost: out, time: (out.length - 1) * 100 }; };
+    const [kf] = await q`INSERT INTO players(google_subject,display_name) VALUES('KF','Kiko') RETURNING id`; await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${kf.id},'Bolt','cockatiel','Lutino')`;
+    await q`INSERT INTO friendships(requester,recipient,status) VALUES(${b.id},${kf.id},'accepted')`;
+    let h = await call(rewards, 'B', 'POST', { action: 'kart_home' }); ok(h.code === 200 && KT.TRACKS[h.body.track] && Array.isArray(h.body.gp) && h.body.coinsLeft === 3, 'kart: tela inicial com a pista da semana');
+    const track = h.body.track, run = drive(track);
+    let s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); ok(s.code === 200 && s.body.raceId, 'kart: corrida começa');
+    let f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 400, 'kart: tempo menor que o tempo real recusado');
+    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '2 minutes' WHERE id=${Number(s.body.raceId)}`;
+    const fake = run.ghost.filter((_, i) => i % 2 === 0);
+    f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: (fake.length - 1) * 100, ghost: fake }); ok(f.code === 400, 'kart: percurso acelerado recusado');
+    s = await call(rewards, 'B', 'POST', { action: 'kart_start', track }); await q`UPDATE kart_runs SET started_at=now()-interval '2 minutes' WHERE id=${Number(s.body.raceId)}`;
+    f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 200 && f.body.reward === 4 && f.body.record && f.body.gpPos === 1, 'kart: corrida válida vale moedas e entra no GP');
+    f = await call(rewards, 'B', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: run.time, ghost: run.ghost }); ok(f.code === 409, 'kart: não termina a mesma corrida duas vezes');
+    const myRun = f.body?.runId || (await q`SELECT id FROM kart_runs WHERE id=${Number(s.body.raceId)}`)[0].id;
+    let g = await call(rewards, 'KF', 'POST', { action: 'kart_ghosts', runs: [String(myRun)] });
+    const [cpx] = await q`INSERT INTO players(google_subject,display_name) VALUES('KX','Xeno') RETURNING id`; await q`INSERT INTO pets(owner_id,name,species,color) VALUES(${cpx.id},'Zé','cat','Preto')`;
+    g = await call(rewards, 'KX', 'POST', { action: 'kart_ghosts', runs: [String(myRun)] }); ok(g.code === 200 && g.body.ghosts.length === 0, 'kart: quem não é amigo não vê o fantasma');
+    let c = await call(rewards, 'B', 'POST', { action: 'kart_challenge', runId: String(myRun), friendId: cpx.id }); ok(c.code === 403, 'kart: só desafia amigos');
+    c = await call(rewards, 'B', 'POST', { action: 'kart_challenge', runId: String(myRun), friendId: kf.id }); ok(c.code === 200, 'kart: desafio enviado');
+    h = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); const ch = h.body.challenges[0]; ok(ch && ch.time === run.time && h.body.gp.length === 1, 'kart: amigo recebe o desafio e vê o GP');
+    const slow = drive(ch.track, 180); s = await call(rewards, 'KF', 'POST', { action: 'kart_start', track: ch.track }); await q`UPDATE kart_runs SET started_at=now()-interval '2 minutes' WHERE id=${Number(s.body.raceId)}`;
+    f = await call(rewards, 'KF', 'POST', { action: 'kart_finish', raceId: s.body.raceId, time: slow.time, ghost: slow.ghost, challengeId: ch.id }); ok(f.code === 200 && f.body.duel && !f.body.duel.won, 'kart: desafio perdido');
+    const inv = await q`SELECT item FROM inventory WHERE owner_id=${b.id} AND item='capacete' AND qty>0`; ok(inv.length === 1, 'kart: quem venceu o desafio ganha o capacete');
+    const sh = await load('shop.js'); let bu = await call(sh, 'KF', 'POST', { action: 'buy', item: 'capacete' }); ok(bu.code === 400, 'kart: capacete não está à venda');
+    bu = await call(sh, 'B', 'POST', { action: 'equip', item: 'capacete' }); ok(bu.code === 200 && bu.body.items.some(i => i.item === 'capacete' && i.equipped), 'kart: veste o capacete');
+    // GP da semana passada: pódio entre amigos recebe o prêmio uma vez
+    await q`UPDATE kart_runs SET week=week-7, track=${KT.weekTrack(KT.prevWeek(h.body.week))} WHERE time_ms IS NOT NULL`;
+    h = await call(rewards, 'B', 'POST', { action: 'kart_home' }); ok(h.body.prize && h.body.prize.place === 1 && h.body.prize.item === 'capacete_ouro', 'kart: 1º do GP passado ganha o capacete dourado');
+    h = await call(rewards, 'B', 'POST', { action: 'kart_home' }); ok(!h.body.prize, 'kart: prêmio do GP entregue só uma vez');
+    h = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); ok(h.body.prize?.item === 'oculos', 'kart: 2º do GP passado ganha os óculos'); }
   // Horta: plantar, regar, crescer só regada, colher
   { await q`UPDATE pets SET coins=coins+50 WHERE owner_id=${b.id} AND died_at IS NULL`;
     let h = await call(rewards, 'B', 'POST', { action: 'horta_get' }); ok(h.code === 200 && h.body.plots.length === 0 && h.body.crops.cenoura.seed === 3, 'horta vazia');

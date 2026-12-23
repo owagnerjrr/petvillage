@@ -143,11 +143,25 @@ const sfxRaw = {
   bell: () => { const t = now(); for (const [f, d] of [[2637, .5], [3520, .35]]) whistle({ t, dur: d, f: [f, f * .995], vol: .035, harm: .15, wet: .4 }); },
   snap: () => { const t = now(); burst({ t, dur: .03, f: 3200, q: 2, vol: .12 }); thump(t, 260, 120, .05, .12); },
   pop: () => { const t = now(); thump(t, 300, 90, .06, .2); burst({ t, dur: .04, f: 2500, q: 2, vol: .1 }); },
+  // Corrida de kart: bipes da largada, turbo, batida e chegada.
+  beep: () => whistle({ t: now(), dur: .16, f: [660, 660], vol: .1, harm: .5, wet: .1 }),
+  go: () => whistle({ t: now(), dur: .42, f: [1320, 1320], vol: .12, harm: .5, wet: .15 }),
+  boost: () => { const t = now(); whistle({ t, dur: .45, f: [500, 1500], vol: .07, harm: .7, wet: .1 }); burst({ t, dur: .35, f: 1200, q: .7, vol: .12 }); },
+  bump: () => { const t = now(); thump(t, 140, 60, .12, .35); burst({ t, dur: .06, f: 900, q: 1.5, vol: .12 }); },
+  finish: () => { const t = now(); for (const [k, f] of [[0, 784], [.12, 988], [.24, 1175], [.36, 1568]]) whistle({ t: t + k, dur: .28, f: [f, f], vol: .1, harm: .4, wet: .3 }); },
   // Fogos: assobio subindo, estouro grave abafado (longe) e estalinhos caindo.
   firework: () => { const t = now(), far = rnd(.5, 1); whistle({ t, dur: .55, f: [rnd(700, 900), rnd(1900, 2400)], vol: .025 * far, harm: .1, wet: .4 });
     thump(t + .6, 110, 38, .45, .45 * far); burst({ t: t + .6, dur: .5, f: 500, q: .7, vol: .28 * far, type: 'lowpass', wet: .5 });
     for (let i = 0; i < 9; i++) burst({ t: t + .8 + i * rnd(.05, .11), dur: .025, f: rnd(3500, 6000), q: 2, vol: .05 * far, wet: .3 }); },
 };
+// Motor do kart: um zumbido que acompanha a velocidade (0 a 1). engine(-1) desliga.
+let eng = null;
+export function engine(v) {
+  if (!ctx) return;
+  if (v < 0) { if (eng) { const e = eng; eng = null; e.g.gain.setTargetAtTime(0, now(), .08); setTimeout(() => { try { e.o.stop(); e.o2.stop(); } catch {} }, 500); } return; }
+  if (!eng) { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 700; g.gain.value = 0; o.connect(lp); o2.connect(lp); lp.connect(g); out(g, sfxBus); o.start(); o2.start(); eng = { o, o2, g, lp }; }
+  const t = now(), f = 48 + v * 95; eng.o.frequency.setTargetAtTime(f, t, .06); eng.o2.frequency.setTargetAtTime(f * .5, t, .06); eng.lp.frequency.setTargetAtTime(500 + v * 900, t, .06); eng.g.gain.setTargetAtTime(.025 + v * .03, t, .08);
+}
 // Efeitos nunca quebram o jogo: sem áudio liberado (ou com o som desligado), simplesmente não tocam.
 export const sfx = Object.fromEntries(Object.entries(sfxRaw).map(([k, f]) => [k, () => { if (!ctx) return; try { f(); } catch {} }]));
 
