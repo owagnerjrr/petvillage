@@ -43,12 +43,14 @@ export async function sendAll(sql, subs, payload) {
 
 // Avisos dos amigos ("O Pedro veio visitar o Bat!"). Só para quem ligou os lembretes e não desligou os avisos dos amigos;
 // no máximo 1 a cada 15 minutos por aparelho e nunca entre 22h e 8h (horário de Brasília). Erros nunca atrapalham a ação.
-export async function notifyFriend(sql, ownerId, title, body, tag) {
+// Convite para corrida ao vivo (urgent): é para agora, então não espera os 15 minutos e abre direto a sala.
+export async function notifyFriend(sql, ownerId, title, body, tag, { urgent = false, url = '/' } = {}) {
   try {
     const h = globalThis.__pvHour ?? Number(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hour12: false })) % 24;
     if (h >= 22 || h < 8) return;
     await migrate(sql);
-    const subs = await sql`UPDATE push_subs SET social_at = now() WHERE owner_id = ${ownerId} AND social AND (social_at IS NULL OR social_at < now() - interval '15 minutes') RETURNING endpoint, p256dh, auth`;
-    if (subs.length) await sendAll(sql, subs, { title, body, tag: tag || 'amigos', url: '/' });
+    const subs = urgent ? await sql`UPDATE push_subs SET social_at = now() WHERE owner_id = ${ownerId} AND social RETURNING endpoint, p256dh, auth`
+      : await sql`UPDATE push_subs SET social_at = now() WHERE owner_id = ${ownerId} AND social AND (social_at IS NULL OR social_at < now() - interval '15 minutes') RETURNING endpoint, p256dh, auth`;
+    if (subs.length) await sendAll(sql, subs, { title, body, tag: tag || 'amigos', url });
   } catch (e) { console.error('[push-amigos]', e?.message); }
 }

@@ -40,6 +40,8 @@ export default async function handler(req,res){
  // Visitando um amigo: mostra as decorações do jardim e da casa dele.
  let decor=[];if(host!==me.id){try{decor=(await sql`SELECT item FROM inventory WHERE owner_id=${host} AND qty>0 AND item IN ('camaluxo','flores','tapete','comedouro','laguinho','lanterna','caixa')`).map(r=>r.item)}catch{decor=[]}}
  let reactions=[];try{reactions=await sql`SELECT player_id AS owner_id,emoji,(extract(epoch FROM at)*1000)::bigint AS at FROM reactions WHERE host_id=${host} AND at>now()-interval '25 seconds'`}catch{reactions=[]}
- return res.json({hostId:host,pets,decor,reactions});
+ // Convite para corrida ao vivo que ainda está esperando (o jogo mostra um aviso na hora, sem precisar abrir o kart).
+ let kartInvite=null;try{[kartInvite]=await sql`SELECT r.id::text AS id,r.track,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Um amigo') AS nick FROM kart_room_members m JOIN kart_rooms r ON r.id=m.room_id JOIN players a ON a.id=r.host_id WHERE m.player_id=${me.id} AND NOT m.joined AND r.host_id<>${me.id} AND r.status='open' AND r.created_at>now()-interval '10 minutes' ORDER BY r.created_at DESC LIMIT 1`}catch{kartInvite=null}
+ return res.json({hostId:host,pets,decor,reactions,kartInvite:kartInvite||null});
  }catch{return res.status(500).json({error:'Falha ao acessar jardim'})}
 }

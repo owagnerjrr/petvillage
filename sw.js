@@ -28,9 +28,11 @@ self.addEventListener('fetch', e => {
 // Lembretes que chegam com o app fechado (enviados pelo servidor uma vez por dia, no máximo).
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch {}
-  e.waitUntil(self.registration.showNotification(String(d.title || 'Pet Village').slice(0, 80), { body: String(d.body || 'Seu bichinho está esperando você!').slice(0, 200), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'pv-' + String(d.tag || 'daily').replace(/[^a-z]/g, '').slice(0, 20), lang: 'pt-BR' }));
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Pet Village').slice(0, 80), { body: String(d.body || 'Seu bichinho está esperando você!').slice(0, 200), icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'pv-' + String(d.tag || 'daily').replace(/[^a-z]/g, '').slice(0, 20), lang: 'pt-BR', data: { url: /^\/\?corrida=\d+$/.test(d.url || '') ? d.url : '/' } }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil((async () => { const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); for (const c of all) if ('focus' in c) return c.focus(); return self.clients.openWindow('/'); })());
+  const url = e.notification.data?.url || '/', room = url.match(/corrida=(\d+)/)?.[1];
+  // Convite da corrida ao vivo: com o jogo aberto, avisa a tela para abrir a sala; fechado, abre já com a sala.
+  e.waitUntil((async () => { const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true }); for (const c of all) if ('focus' in c) { if (room) c.postMessage({ corrida: room }); return c.focus(); } return self.clients.openWindow(url); })());
 });

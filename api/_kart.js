@@ -187,7 +187,7 @@ export async function kart(sql, me, per, b, res) {
     await sql`INSERT INTO kart_room_members(room_id,player_id,joined) VALUES(${room.id},${me.id},true)`;
     for (const f of ids) await sql`INSERT INTO kart_room_members(room_id,player_id,invited_at) VALUES(${room.id},${f}::uuid,now()+interval '1 millisecond')`;
     try { const [nm] = await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick FROM players a WHERE a.id=${me.id}`;
-      for (const f of ids) await notifyFriend(sql, f, `🔴 ${nm.nick} te chamou para correr ao vivo!`, `${TRACKS[track].name}. Abra a Corrida de kart para entrar na sala.`, 'kart'); } catch { }
+      for (const f of ids) await notifyFriend(sql, f, `🔴 ${nm.nick} te chamou para correr ao vivo!`, `${TRACKS[track].name}. Toque aqui para entrar na sala.`, 'corrida', { urgent: true, url: '/?corrida=' + room.id }); } catch { }
     const r = await liveRoom(sql, me, room.id);
     return res.json({ room: r, me: String(me.id), token: ablyTokenRequest(String(me.id), 'kart:live:' + room.id) });
   }
