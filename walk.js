@@ -124,7 +124,7 @@ export function openWalk({ pet, kind, onStart, onFinish, sound }) {
 
   function frame(t) {
     raf = requestAnimationFrame(frame); if (closed) return;
-    const raw = t - (last || t), dt = Math.min(50, raw); last = t; const g = G();
+    const raw = t - (last || t), dt = Math.max(0, Math.min(50, raw)); last = Math.max(last, t); const g = G();
     // Qualidade automática: se o celular não acompanha (quadros lentos seguidos), desenha com menos pixels.
     if (st === 'walk' && raw > 0 && raw < 200) { slow = slow * .95 + raw * .05; if (++slowN > 90 && slow > 21 && R > 1) { R = R > 1.5 ? 1.5 : 1; fit(); slowN = 0; slow = 16.7; } }
     const moving = st === 'walk' && t > pause && !greet;
