@@ -21,13 +21,4 @@ button{font:inherit;color:inherit;cursor:pointer;border:1px solid #f8efd9;box-sh
 </style>
 <!-- Página só para testar a corrida de kart sem entrar com a conta (corrida livre, nada é salvo). -->
 <div id="pick"><h2>🏎️ Teste da corrida de kart</h2><p>Escolha o piloto (nada é salvo):</p><div id="sp"></div></div>
-<script type="module">
-import * as Sound from './audio.js';
-import { openKart } from './kart.js';
-const P = { Gato: ['cat', '#e6b37a'], Cachorro: ['dog', '#cf9650'], Raposa: ['fox', '#db7940'], Coelho: ['rabbit', '#e4ddd0'], Hamster: ['hamster', '#c99b69'], Calopsita: ['bird', '#eee3b8'], Morcego: ['bat', '#51505b'] };
-for (const [name, [kind, fur]] of Object.entries(P)) {
-  const b = document.createElement('button'); b.textContent = name;
-  b.onclick = () => { try { Sound.unlock?.(); } catch { } openKart({ pet: { name, kind, fur, look: { light: kind === 'bird' ? '#f6e6a0' : '#f8d69d', stripe: kind === 'fox' ? '#a44d32' : '#b57c52' }, acc: 'capacete', age: 2 }, online: false, petLook: () => ({}), sound: Sound.sfx, engine: Sound.engine }); };
-  document.getElementById('sp').append(b);
-}
-</script>
+<script type="module" src="./kart-teste.js"></script>
