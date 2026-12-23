@@ -354,6 +354,8 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
       lv = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [cpx.id] }); ok(lv.code === 403, 'ao vivo: só chama amigos');
       lv = await call(rewards, 'B', 'POST', { action: 'kart_live_create', friendIds: [kf.id], track: 'neve' }); ok(lv.code === 200 && lv.body.room.track === 'neve' && lv.body.token.keyName === 'app.key' && JSON.parse(lv.body.token.capability)['kart:live:' + lv.body.room.id] && !JSON.stringify(lv.body).includes('segredo'), 'ao vivo: sala criada e token sem o segredo');
       const roomId = lv.body.room.id;
+      const vi = await call(visits, 'KF', 'GET'); ok(vi.body.kartInvite?.id === roomId && vi.body.kartInvite.track === 'neve', 'ao vivo: convite chega no jardim (aviso na hora)');
+      const vh = await call(visits, 'B', 'GET'); ok(!vh.body.kartInvite, 'ao vivo: quem criou a sala não recebe convite');
       let hk = await call(rewards, 'KF', 'POST', { action: 'kart_home' }); ok(hk.body.liveOn && hk.body.live.some(x => x.id === roomId), 'ao vivo: amigo vê o convite');
       let jn = await call(rewards, 'KX', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 404, 'ao vivo: quem não foi chamado não entra');
       jn = await call(rewards, 'KF', 'POST', { action: 'kart_live_join', roomId }); ok(jn.code === 200 && jn.body.room.members.length === 2, 'ao vivo: amigo entra');
