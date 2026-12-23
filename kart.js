@@ -837,7 +837,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         const r = o.r;
         c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(0, -h * .015, w * .5, w * .085, 0, 0, 7); c.fill();   // sombra colada no chão
         if (r.kind === 'ghost') c.globalAlpha = .55;
-        const vib = race.cd > 0 && race.cd <= 3.6 ? Math.sin((race.cdT || 0) / 60 + r.x) * .22 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // motor tremendo, chão irregular
+        const vib = race.cd > 0 ? 0 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // parado antes da largada; trepida só na grama
         c.translate(0, -r.hop * o.p.s + vib);
         const sq = r.squash > 0 ? 1 - r.squash * .9 : 1; if (sq !== 1) c.scale(1 / Math.sqrt(sq), sq);
         if (r.scared > 0) { c.scale(.72, .72); }   // encolhido de medo do trovão
