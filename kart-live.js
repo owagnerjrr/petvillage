@@ -7,7 +7,7 @@ function loadAbly() {
 }
 
 // Retorna { publish(name, data), onMessage(cb), onPresence(cb), members(), close() }
-export async function connectLive({ roomId, me, token, info, call }) {
+export async function connectLive({ roomId, me, token, info, call, debug }) {
   const channelName = 'kart:live:' + roomId;
   if (globalThis.__pvLiveLocal) return localTransport(channelName, me, info);
   const Ably = await loadAbly();
@@ -16,6 +16,13 @@ export async function connectLive({ roomId, me, token, info, call }) {
     clientId: me, echoMessages: false, closeOnUnload: true,
     authCallback: async (_p, cb) => { try { if (first) { const t = first; first = null; return cb(null, t); } const r = await call('kart_live_token', { roomId }); cb(null, r.token); } catch (e) { cb(e.message || 'erro', null); } },
   });
+  // Espera a conexão abrir; se a Ably recusar, mostra o motivo de verdade (código e mensagem).
+  client.connection.on(st => debug?.('ably:', st.current, st.reason ? st.reason.code + ' ' + st.reason.message : ''));
+  await new Promise((ok, fail) => {
+    const t = setTimeout(() => { fail(new Error('A conexão ao vivo demorou demais. Confira a internet e tente de novo.')); }, 20000);
+    client.connection.on('connected', () => { clearTimeout(t); ok(); });
+    client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); fail(new Error('Conexão ao vivo recusada' + (st.reason ? ` (${st.reason.code})` : ''))); });
+  }).catch(e => { try { client.close(); } catch { } throw e; });
   const ch = client.channels.get(channelName);
   const msgCbs = [], presCbs = [];
   await ch.subscribe(m => { for (const f of msgCbs) f(m.name, m.data, m.clientId); });
