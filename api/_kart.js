@@ -9,7 +9,7 @@ const PRIZE = { 1: 'capacete_ouro', 2: 'oculos', 3: 'oculos' }, DUEL_PRIZE = 'ca
 
 // ---------- corrida ao vivo (Ably) ----------
 // A chave fica só no servidor (ABLY_API_KEY). O jogo recebe um "pedido de token" assinado, válido só para a sala dele.
-function ablyTokenRequest(clientId, channel) {
+export function ablyTokenRequest(clientId, channel) {
   const key = process.env.ABLY_API_KEY || ''; const i = key.indexOf(':'); if (i < 1) return null;
   const keyName = key.slice(0, i), secret = key.slice(i + 1), ttl = 60 * 60 * 1000, capability = JSON.stringify({ [channel]: ['publish', 'subscribe', 'presence'] });
   const timestamp = Date.now(), nonce = randomBytes(16).toString('hex');
