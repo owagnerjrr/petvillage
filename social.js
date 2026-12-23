@@ -27,10 +27,9 @@ function askNickname(force){return new Promise(done=>{if(document.querySelector(
  if(force)card.append(button('Cancelar',()=>{box.remove();done()}));
  box.append(card);document.body.append(box);setTimeout(()=>input.focus(),50)})}
 async function afterLogin(initial){let j=await api('pet');me=j.player;if(!j.pet&&getPet()&&!getPet().id){let p=getPet();j=await api('pet',{name:p.name,species:({Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'})[p.species],color:p.color})}if(j.pet)onPet(j.pet);else onPet(null);onLogin?.();if(!me.nickname)askNickname(false);if(initial)api('friends').then(g=>{if(g.gifts?.length)onEvent('gifts',g.gifts)}).catch(()=>{});if(initial)sheet.hidden=true;else await list();await sync();loop()}
-// Consulta o jardim com calma para poupar o banco: a cada 15 s durante uma visita (ou com visitantes em casa),
-// a cada 30 s quando está sozinho (para o convite da corrida ao vivo chegar logo), e para de vez com a tela escondida ou sem toque há 5 minutos.
+// Consulta o jardim a cada 15 s (assim o convite da corrida ao vivo chega rápido) e, para poupar o banco, para de vez com a tela escondida ou sem toque há 5 minutos.
 let lastInput=Date.now(),company=false,paused=false;
-function loop(){clearTimeout(timer);if(!token||!me)return;const idle=Date.now()-lastInput>300000;if(document.hidden||idle){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},company||(host&&host!==me.id)?15000:30000)}
+function loop(){clearTimeout(timer);if(!token||!me)return;const idle=Date.now()-lastInput>300000;if(document.hidden||idle){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},15000)}
 function wake(){lastInput=Date.now();if(paused&&token&&me){paused=false;sync().catch(()=>{}).finally(loop)}}
 for(const ev of ['pointerdown','keydown','touchstart'])addEventListener(ev,wake,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else loop()});

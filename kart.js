@@ -3,6 +3,11 @@
 // Pistas e personagens são originais da Pet Village. O servidor confere cada corrida antes de valer.
 import { drawPet } from './sprites.js';
 import { connectLive } from './kart-live.js';
+// Versão do código da corrida carregada neste aparelho. Antes de entrar numa sala ao vivo, confere se o servidor
+// tem uma mais nova: com o app aberto há muito tempo, um celular ficava com o código antigo e não conectava.
+const LIVE_FILES = ['/kart.js', '/kart-live.js', '/vendor/ably.min.js'];
+const liveTags = () => Promise.all(LIVE_FILES.map(u => fetch(u, { method: 'HEAD', cache: 'no-store' }).then(r => r.ok ? (r.headers.get('etag') || r.headers.get('last-modified') || '') : '').catch(() => ''))).then(t => t.join('|'));
+const loadedTags = liveTags();
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
 const TEX = 1536, TS = WORLD / TEX, W = 320, R = 2;
@@ -388,8 +393,11 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   async function lobby(resp) {
     const { room, me: myId } = resp; let present = [], started = false;
     show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []);
+    try { const [a, b] = await Promise.all([loadedTags, liveTags()]); if (a && b && !a.split('|').includes('') && !b.split('|').includes('') && a !== b) {
+      show('Atualização da corrida', 'Saiu uma versão nova da corrida ao vivo. Toque em Atualizar e você volta direto para a sala.', [btn('Atualizar', () => { location.href = '/?corrida=' + room.id; }, true), btn('Menu', menu)]); return; } } catch { }
+    if (closed) return;
     try { liveNet = await connectLive({ roomId: room.id, me: myId, token: resp.token, info: { pet: pet.name }, call }); }
-    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Menu', menu, true)]); return; }
+    catch (e) { show('Sem conexão ao vivo', e.message || 'Não foi possível conectar. Tente de novo.', [btn('Tentar de novo', () => { show('🔴 Conectando…', 'Abrindo a conexão ao vivo.', []); call('kart_live_token', { roomId: room.id }).then(lobby, () => menu()); }, true), btn('Menu', menu)]); return; }
     if (closed) { liveNet.close(); return; }
     const isHost = room.host === myId, byId = Object.fromEntries(room.members.map(m => [m.id, m]));
     const render = () => {
