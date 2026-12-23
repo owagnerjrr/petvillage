@@ -733,7 +733,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       c.fillStyle = has ? 'rgba(255,246,214,.92)' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(bx, by2, 30, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = has ? '#e8a23a' : 'rgba(30,24,20,.3)'; c.stroke();
       if (has) { const keys2 = Object.keys(ITEMS), ic = pl.rolling > 0 ? ITEMS[keys2[Math.floor(race.t / 70) % keys2.length]] : ITEMS[pl.item]; c.font = '30px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, bx, by2 + 1); c.textBaseline = 'alphabetic';
         if (pl.rolling <= 0) { c.font = '700 10px system-ui'; c.fillStyle = 'rgba(30,24,20,.75)'; c.fillText('toque!', bx, by2 + 44); } }
-      else { c.font = '22px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = .35; c.fillText('🎁', bx, by2 + 1); c.globalAlpha = 1; c.textBaseline = 'alphabetic'; }
+      else { c.save(); c.setLineDash([5, 5]); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(bx, by2, 22, 0, 7); c.stroke(); c.restore(); c.font = '700 9px system-ui'; c.textAlign = 'center'; c.fillStyle = 'rgba(30,24,20,.55)'; c.fillText('sem item', bx, by2 + 3); }   // vazio: só o contorno tracejado
     }
     if (race.cd > 0) {
       const n = Math.ceil(race.cd - .6); if (n !== race.beeped && n >= 0) { race.beeped = n; n > 0 ? sound?.beep?.() : sound?.go?.(); }
