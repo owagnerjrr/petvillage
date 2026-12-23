@@ -11,6 +11,8 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
   const channelName = 'kart:live:' + roomId;
   if (globalThis.__pvLiveLocal) return localTransport(channelName, me, info);
   const Ably = await loadAbly();
+  // Limpa lembranças antigas da Ably neste aparelho (transporte preferido e recuperação de conexão de tentativas anteriores).
+  for (const st of [globalThis.localStorage, globalThis.sessionStorage]) try { for (const k of ['ably-transport-preference', 'ably-connection-recovery']) st?.removeItem(k); } catch { }
   let first = token;
   // Cliente de aparelho (@ably/pubsub-device 3.x): é o que a Ably exige nas contas novas.
   const client = Ably.createClient({
