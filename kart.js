@@ -4,7 +4,9 @@
 import { drawPet } from './sprites.js';
 import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, VMAX, VBOOST, VOFF, LAPS, SAMPLE_MS, WORLD } from './kart-tracks.js';
 
-const TS = 2, TEX = WORLD / TS, W = 320, R = 2, MW = 160, F = MW * .95, CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
+const TS = 2, TEX = WORLD / TS, W = 320, R = 2;
+let MW = 240, F = MW * .95;   // resolução do chão (cai para 160 em aparelhos lentos)
+const CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
 const DUST = { grass: '#8fbf6a', sand: '#e9d29c', farm: '#a88458', snow: '#ffffff' };
 const THEMES = {
   grass: { sky: ['#7cc8f2', '#d6f0ff'], hill: '#5d9e4a', hill2: '#7dbb5c', g1: '#6db24e', g2: '#66a948', out: '#5a9a41', road: '#8d8f98', line: '#e9e9ef', curb: '#d94b3f', scen: ['tree', 'tree', 'bush', 'flowerbush'] },
@@ -23,8 +25,13 @@ function buildTexture(tr, theme) {
   const T = THEMES[theme], cv = document.createElement('canvas'); cv.width = cv.height = TEX; const c = cv.getContext('2d'); c.scale(1 / TS, 1 / TS);   // 1 pixel da textura = 2 unidades do mundo
   c.fillStyle = T.g1; c.fillRect(0, 0, WORLD, WORLD);
   c.fillStyle = T.g2; for (let y = 0; y < WORLD; y += 128) c.fillRect(0, y, WORLD, 64);           // faixas de grama aparada / areia
-  let h = 7; const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+  let h = 7; const rnd = () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296;
   if (theme === 'farm') { c.strokeStyle = 'rgba(110,80,40,.35)'; c.lineWidth = 10; for (let x = 0; x < WORLD; x += 36) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WORLD); c.stroke(); } }
+  // manchas suaves de cor (o chão deixa de ser liso)
+  for (let i = 0; i < 260; i++) { const x = rnd() * WORLD, y = rnd() * WORLD, r = 40 + rnd() * 140; const g = c.createRadialGradient(x, y, 0, x, y, r); const dk = rnd() < .5; g.addColorStop(0, dk ? 'rgba(0,40,0,.07)' : 'rgba(255,255,220,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+  if (theme === 'sand') { c.strokeStyle = 'rgba(190,150,90,.18)'; c.lineWidth = 4; for (let i = 0; i < 900; i++) { const x = rnd() * WORLD, y = rnd() * WORLD; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 20, y - 8, x + 40, y); c.stroke(); } }   // ondinhas na areia
+  if (theme === 'snow') { for (let i = 0; i < 140; i++) { const x = rnd() * WORLD, y = rnd() * WORLD; c.fillStyle = 'rgba(170,205,235,.25)'; c.beginPath(); c.ellipse(x, y, 30 + rnd() * 60, 14 + rnd() * 26, rnd() * 3, 0, 7); c.fill(); } }   // gelo
+  if (theme === 'grass' || theme === 'farm') { c.strokeStyle = theme === 'grass' ? 'rgba(60,120,40,.5)' : 'rgba(90,130,50,.5)'; c.lineWidth = 3; for (let i = 0; i < 5000; i++) { const x = rnd() * WORLD, y = rnd() * WORLD; c.beginPath(); c.moveTo(x - 4, y - 6); c.lineTo(x, y + 2); c.lineTo(x + 4, y - 6); c.stroke(); } }   // tufinhos de grama
   for (let i = 0; i < 7000; i++) {                                                                 // pontinhos: flores, conchas, brilhos de neve
     const x = rnd() * WORLD, y = rnd() * WORLD;
     c.fillStyle = theme === 'grass' ? ['#fff6a8', '#ffffff', '#f7a8c4', '#4f9a3c'][i % 4] : theme === 'sand' ? ['#fff3d6', '#e2c07e', '#f7c9b0'][i % 3] : theme === 'farm' ? ['#6e9e43', '#a7cf6e', '#7a5a36'][i % 3] : ['#ffffff', '#cfe0f2'][i % 2];
@@ -32,6 +39,7 @@ function buildTexture(tr, theme) {
   }
   const path = () => { c.beginPath(); tr.pts.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath(); };
   c.lineJoin = c.lineCap = 'round';
+  path(); c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = HW * 2 + 70; c.stroke();
   path(); c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = HW * 2 + 34; c.stroke();
   path(); c.strokeStyle = '#f2f2f2'; c.lineWidth = HW * 2 + 12; c.stroke();
   // zebra vermelha e branca só nas curvas (nas retas a borda é branca)
@@ -43,7 +51,9 @@ function buildTexture(tr, theme) {
   }
   c.lineCap = 'round';
   path(); c.strokeStyle = T.road; c.lineWidth = HW * 2; c.stroke();
-  for (let i = 0; i < 1600; i++) { const p = tr.pts[(rnd() * tr.m) | 0], o = (rnd() - .5) * HW * 1.7; c.fillStyle = 'rgba(255,255,255,.06)'; c.fillRect(p.x - Math.sin(p.a) * o, p.y + Math.cos(p.a) * o, 5, 5); }
+  // asfalto com granulado, bordas mais escuras e marcas de pneu no traçado
+  for (let i = 0; i < 26000; i++) { const p = tr.pts[(rnd() * tr.m) | 0], o = (rnd() - .5) * HW * 1.95; c.fillStyle = rnd() < .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.07)'; c.fillRect(p.x - Math.sin(p.a) * o, p.y + Math.cos(p.a) * o, 4, 4); }
+  for (const [o, al, lw] of [[HW - 6, .1, 12], [-(HW - 6), .1, 12], [22, .06, 8], [-22, .06, 8], [34, .05, 8], [-34, .05, 8]]) { c.beginPath(); tr.pts.forEach((p, i) => { const x = p.x - Math.sin(p.a) * o, y = p.y + Math.cos(p.a) * o; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.closePath(); c.strokeStyle = `rgba(0,0,0,${al})`; c.lineWidth = lw; c.stroke(); }
   path(); c.strokeStyle = T.line; c.globalAlpha = .55; c.lineWidth = 2; c.setLineDash([24, 30]); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
   // linha de chegada quadriculada
   const s = tr.pts[0]; c.save(); c.translate(s.x, s.y); c.rotate(s.a);
@@ -51,9 +61,12 @@ function buildTexture(tr, theme) {
   c.restore();
   // turbos: setas amarelas no meio da pista
   for (const p of pads(tr)) { const q = tr.pts[p]; c.save(); c.translate(q.x, q.y); c.rotate(q.a); c.scale(1.4, 1.4); c.fillStyle = '#ffcf3a'; c.fillRect(-16, -18, 32, 36); c.fillStyle = '#ff7b22'; for (const dx of [-12, 1]) { c.beginPath(); c.moveTo(dx, -14); c.lineTo(dx + 11, 0); c.lineTo(dx, 14); c.lineTo(dx + 4, 0); c.closePath(); c.fill(); } c.restore(); }
-  const data = new Uint32Array(c.getImageData(0, 0, TEX, TEX).data.buffer);
+  // "mipmaps": versões menores da textura para o chão lá longe não ficar chuviscando
+  const mips = [{ data: new Uint32Array(c.getImageData(0, 0, TEX, TEX).data.buffer), n: TEX, k: 1 / TS }];
+  let src = cv;
+  for (let l = 1; l <= 3; l++) { const n = TEX >> l, m = document.createElement('canvas'); m.width = m.height = n; const mc = m.getContext('2d'); mc.imageSmoothingQuality = 'high'; mc.drawImage(src, 0, 0, n, n); mips.push({ data: new Uint32Array(mc.getImageData(0, 0, n, n).data.buffer), n, k: n / WORLD }); src = m; }
   const o = document.createElement('canvas').getContext('2d'); o.fillStyle = T.out; o.fillRect(0, 0, 1, 1);
-  return { data, out: new Uint32Array(o.getImageData(0, 0, 1, 1).data.buffer)[0] };
+  return { mips, out: new Uint32Array(o.getImageData(0, 0, 1, 1).data.buffer)[0] };
 }
 const pads = tr => [.14, .36, .58, .8].map(f => Math.round(tr.m * f));
 // Curvatura (1/raio, com sinal: positivo = curva para a direita) em cada ponto da linha central.
@@ -181,18 +194,18 @@ function kartSprites(look, col, ghost) {
   return flat;
 }
 function scenerySprite(kind) {
-  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const c = cv.getContext('2d'), ink = '#3f3328';
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 192; const c = cv.getContext('2d'), ink = '#3f3328'; c.scale(2, 2);   // desenhado em resolução dobrada (mais nítido de perto)
   const ov = (x, y, rx, ry, f) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = f; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ink; c.stroke(); };
   const rect = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h); c.lineWidth = 2.5; c.strokeStyle = ink; c.strokeRect(x, y, w, h); };
   const tri = (pts, f) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = f; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ink; c.stroke(); };
   if (kind === 'chevL' || kind === 'chevR') {
-    cv.width = 64; cv.height = 64; const dir = kind === 'chevR' ? 1 : -1;
+    cv.width = 128; cv.height = 128; c.scale(2, 2); const dir = kind === 'chevR' ? 1 : -1;
     rect(29, 40, 6, 24, '#6b6f7a'); c.beginPath(); c.roundRect(4, 6, 56, 36, 6); c.fillStyle = '#ffd34d'; c.fill(); c.lineWidth = 3; c.strokeStyle = ink; c.stroke();
     c.fillStyle = '#2b2b30'; for (const ox of [-12, 4]) { c.beginPath(); c.moveTo(32 + dir * (ox - 6), 12); c.lineTo(32 + dir * (ox + 6), 24); c.lineTo(32 + dir * (ox - 6), 36); c.lineTo(32 + dir * (ox - 1), 24); c.closePath(); c.fill(); }
     return cv;
   }
   if (kind === 'gantry') {
-    cv.width = 256; cv.height = 96;
+    cv.width = 512; cv.height = 192; c.scale(2, 2);
     for (const x of [8, 236]) rect(x, 24, 12, 72, '#e9e9ef');
     c.beginPath(); c.roundRect(4, 6, 248, 30, 8); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 3; c.strokeStyle = ink; c.stroke();
     c.save(); c.clip(); for (let x = 0; x < 256; x += 12) for (let y = 0; y < 2; y++) { c.fillStyle = (x / 12 + y) % 2 ? '#2b2b30' : '#fff'; c.fillRect(x, 6 + y * 6, 12, 6); } c.restore();
@@ -225,7 +238,7 @@ function placeScenery(tr, theme) {
     list.push({ x, y, kind: k > 0 ? 'chevR' : 'chevL' });
   }
   { const p = tr.pts[0]; list.push({ x: p.x, y: p.y, kind: 'gantry', a: p.a }); }   // pórtico da largada
-  let h = 99; const rnd = () => (h = (h * 1103515245 + 12345) >>> 0) / 4294967296;
+  let h = 99; const rnd = () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296;
   for (let k = 0, base = list.length; k < 900 && list.length < base + 320; k++) {
     const i = (rnd() * tr.m) | 0, p = tr.pts[i], side = rnd() < .5 ? -1 : 1, d = WALL + 30 + rnd() * 240;
     const x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
@@ -243,11 +256,11 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   const panel = document.createElement('div'); panel.className = 'mgpanel'; box.append(cv, panel); document.body.append(box);
   const toastEl = document.getElementById('toast'); if (toastEl) toastEl.style.visibility = 'hidden';   // avisos do jardim não cobrem a corrida
   const m7 = document.createElement('canvas'), mc = m7.getContext('2d');
-  let LH = 568, MH = 284, HZ = 96, img = null, buf = null;
+  let LH = 568, MH = 284, HZ = 96, img = null, buf = null, lowQ = (() => { try { return localStorage.getItem('pv-kart-lq') === '1'; } catch { return false; } })(), slowT = 0;
   const fit = () => {
     const r = box.getBoundingClientRect(); LH = Math.min(900, Math.max(480, Math.round(W * r.height / Math.max(1, r.width))));
     cv.width = W * R; cv.height = LH * R; c.setTransform(R, 0, 0, R, 0, 0);
-    MH = Math.round(LH / 2); HZ = Math.round(MH * .28); m7.width = MW; m7.height = MH; img = mc.createImageData(MW, MH); buf = new Uint32Array(img.data.buffer);
+    MW = lowQ ? 160 : 240; F = MW * .95; MH = Math.round(LH * MW / W); HZ = Math.round(MH * .28); m7.width = MW; m7.height = MH; img = mc.createImageData(MW, MH); buf = new Uint32Array(img.data.buffer);
   };
   fit(); addEventListener('resize', fit);
   const back = document.createElement('button'); back.className = 'mgback'; back.textContent = '✕ Sair'; back.hidden = true;
@@ -483,24 +496,57 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   // ----- desenho -----
   function drawIdle() { const g = c.createLinearGradient(0, 0, 0, LH); g.addColorStop(0, '#7cc8f2'); g.addColorStop(1, '#6db24e'); c.fillStyle = g; c.fillRect(0, 0, W, LH); }
   function renderGround(cam) {
-    const { data, out } = race.tex, fx = Math.cos(cam.a), fy = Math.sin(cam.a), rx = -fy, ry = fx;
+    const { mips, out } = race.tex, fx = Math.cos(cam.a), fy = Math.sin(cam.a), rx = -fy, ry = fx;
     for (let y = HZ + 1; y < MH; y++) {
-      const dz = CAMH * F / (y - HZ), k = dz / F;
-      let wx = cam.x + fx * dz - rx * k * MW / 2, wy = cam.y + fy * dz - ry * k * MW / 2; const sx = rx * k, sy = ry * k;
+      const dz = CAMH * F / (y - HZ), k = dz / F, step = k / TS, lv = step < 1.5 ? 0 : step < 3 ? 1 : step < 6 ? 2 : 3, { data, n, k: tk } = mips[lv];
+      let wx = (cam.x + fx * dz - rx * k * MW / 2) * tk, wy = (cam.y + fy * dz - ry * k * MW / 2) * tk; const sx = rx * k * tk, sy = ry * k * tk;
       let o = y * MW;
-      for (let x = 0; x < MW; x++, wx += sx, wy += sy) { const tx = (wx * .5) | 0, ty = (wy * .5) | 0; buf[o++] = (tx >>> 0) < TEX && (ty >>> 0) < TEX ? data[ty * TEX + tx] : out; }
+      if (step < .9) {   // perto da câmera: filtro bilinear (sem "quadradões" no asfalto)
+        for (let x = 0; x < MW; x++, wx += sx, wy += sy) {
+          const tx = wx - .5 | 0, ty = wy - .5 | 0;
+          if ((tx >>> 0) >= n - 1 || (ty >>> 0) >= n - 1) { buf[o++] = out; continue; }
+          const u = ((wx - .5 - tx) * 256) | 0, v = ((wy - .5 - ty) * 256) | 0, i0 = ty * n + tx, a = data[i0], b = data[i0 + 1], cc = data[i0 + n], d = data[i0 + n + 1];
+          const mix = (sh) => { const t = (((a >>> sh) & 255) * (256 - u) + ((b >>> sh) & 255) * u) >> 8, bb = (((cc >>> sh) & 255) * (256 - u) + ((d >>> sh) & 255) * u) >> 8; return ((t * (256 - v) + bb * v) >> 8) << sh; };
+          buf[o++] = (0xff000000 | mix(16) | mix(8) | mix(0)) >>> 0;
+        }
+      } else for (let x = 0; x < MW; x++, wx += sx, wy += sy) { const tx = wx | 0, ty = wy | 0; buf[o++] = (tx >>> 0) < n && (ty >>> 0) < n ? data[ty * n + tx] : out; }
     }
     mc.putImageData(img, 0, 0, 0, HZ + 1, MW, MH - HZ - 1);
   }
+  // Céu com sol, nuvens, montanhas ao longe (com neve no topo) e morros mais perto, cada camada girando num ritmo.
+  const SKY = {};
+  function skyLayer(theme, kind) {
+    const key = theme + kind; if (SKY[key]) return SKY[key];
+    const T = THEMES[theme], cv = document.createElement('canvas'), Wd = 1280, Hd = 120; cv.width = Wd; cv.height = Hd; const c2 = cv.getContext('2d');
+    let h = kind === 'far' ? 3 : 11; const rnd = () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296;
+    const ridge = (amp, base, n, f, g) => { const pts = []; for (let x = 0; x <= Wd; x += 8) { let y = 0; for (let k = 1; k <= n; k++) y += Math.sin((x / Wd) * Math.PI * 2 * k * f + k * 1.7) / k; pts.push([x, base - amp * (.55 + .45 * y)]); } c2.beginPath(); c2.moveTo(0, Hd); for (const [x, y] of pts) c2.lineTo(x, y); c2.lineTo(Wd, Hd); c2.closePath(); c2.fillStyle = g; c2.fill(); return pts; };
+    if (kind === 'far') {
+      const col = theme === 'sand' ? '#b9d7ea' : theme === 'snow' ? '#b8c8dd' : theme === 'farm' ? '#a9c3d8' : '#9cc0d6';
+      const g = c2.createLinearGradient(0, 20, 0, Hd); g.addColorStop(0, col); g.addColorStop(1, shade(col, .35));
+      const pts = ridge(70, 100, 4, 3, g);
+      if (theme !== 'sand') { c2.save(); c2.beginPath(); c2.moveTo(0, Hd); for (const [x, y] of pts) c2.lineTo(x, y); c2.lineTo(Wd, Hd); c2.closePath(); c2.clip();   // neve no topo
+        c2.beginPath(); c2.moveTo(0, 0); for (let x = 0; x <= Wd; x += 6) c2.lineTo(x, 50 + 5 * Math.sin(x * .07) + 3 * Math.sin(x * .23)); c2.lineTo(Wd, 0); c2.closePath(); c2.fillStyle = 'rgba(255,255,255,.9)'; c2.fill(); c2.restore(); }
+    } else {
+      if (theme === 'sand') { c2.fillStyle = '#4fb6d8'; c2.fillRect(0, 86, Wd, Hd); c2.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 120; i++) c2.fillRect(rnd() * Wd, 90 + rnd() * 28, 6 + rnd() * 10, 2); }   // mar
+      else { const g = c2.createLinearGradient(0, 50, 0, Hd); g.addColorStop(0, T.hill); g.addColorStop(1, shade(T.hill, -.15)); ridge(34, 110, 3, 5, g);
+        for (let i = 0; i < 90; i++) { const x = rnd() * Wd; c2.fillStyle = theme === 'snow' ? '#2f7a52' : shade(T.hill, -.25); c2.beginPath(); c2.arc(x, 104 + rnd() * 10, 4 + rnd() * 5, 0, 7); c2.fill(); } }   // arvorezinhas no morro
+    }
+    return (SKY[key] = cv);
+  }
   function hills(a, hzY, T) {
     const g = c.createLinearGradient(0, 0, 0, hzY); g.addColorStop(0, T.sky[0]); g.addColorStop(1, T.sky[1]); c.fillStyle = g; c.fillRect(0, 0, W, hzY + 1);
-    for (const [col, par, amp, per] of [[T.hill2, 120, 26, 170], [T.hill, 220, 18, 110]]) {
-      const off = ((-a / (2 * Math.PI)) * per * 6 * (par / 120)) % per;
-      c.fillStyle = col; c.beginPath(); c.moveTo(0, hzY + 1);
-      for (let x = -per; x <= W + per; x += 8) { const u = (x - off) / per * Math.PI * 2; c.lineTo(x, hzY - amp * (.55 + .45 * Math.sin(u) * Math.sin(u * .5 + 1))); }
-      c.lineTo(W, hzY + 1); c.closePath(); c.fill();
+    // sol com brilho, fixo no céu (gira com a câmera)
+    const sunX = W / 2 + angDiff(a, -2.2) * F * (W / MW), sunY = hzY * .32;
+    if (sunX > -80 && sunX < W + 80) { const sg = c.createRadialGradient(sunX, sunY, 4, sunX, sunY, 60); sg.addColorStop(0, 'rgba(255,250,215,.95)'); sg.addColorStop(.25, 'rgba(255,240,180,.5)'); sg.addColorStop(1, 'rgba(255,240,180,0)'); c.fillStyle = sg; c.fillRect(sunX - 60, sunY - 60, 120, 120); c.fillStyle = '#fff8dc'; c.beginPath(); c.arc(sunX, sunY, 11, 0, 7); c.fill(); }
+    // nuvens fofas em duas alturas
+    for (let i = 0; i < 6; i++) { const span = W + 160, x = ((i * 131 - a * 260 * (i % 2 ? .8 : 1.1) + performance.now() * .004 * (1 + i % 3)) % span + span) % span - 80, y = 22 + (i % 3) * 18, s2 = .7 + (i % 3) * .25;
+      c.fillStyle = 'rgba(160,190,215,.35)'; c.beginPath(); c.ellipse(x + 4, y + 6, 30 * s2, 7 * s2, 0, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.ellipse(x, y, 26 * s2, 8 * s2, 0, 0, 7); c.ellipse(x - 12 * s2, y - 3 * s2, 12 * s2, 9 * s2, 0, 0, 7); c.ellipse(x + 8 * s2, y - 7 * s2, 14 * s2, 11 * s2, 0, 0, 7); c.fill(); }
+    // camadas: montanhas longe (giram devagar) e morros/mar perto (giram mais)
+    for (const [kind, par, hgt] of [['far', 1, 58], ['near', 1.6, 34]]) {
+      const im = skyLayer(race.theme, kind), wv = W * 4, off = (((-a / (2 * Math.PI)) * wv * par) % wv + wv) % wv, hh = hgt * 120 / (kind === 'far' ? 100 : 120) * (kind === 'far' ? 1 : 1);
+      for (let x = -off; x < W; x += wv) c.drawImage(im, x, hzY + 2 - hh, wv, hh);
     }
-    for (let i = 0; i < 4; i++) { const x = ((i * 97 - a * 160) % (W + 80) + W + 80) % (W + 80) - 40, y = 26 + i * 14; c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(x, y, 22, 7, 0, 0, 7); c.ellipse(x + 12, y - 5, 12, 7, 0, 0, 7); c.fill(); }
   }
   // Raio de faísca (estrela pontuda) que pisca na roda: branco/amarelo no começo, azul depois de 0,7 s, laranja depois de 1,5 s.
   function sparkBurst(x, y, w, t) {
@@ -522,7 +568,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const SX = W / MW, SY = LH / MH, hzY = HZ * SY;
     race.shake = Math.max(0, race.shake - dt); c.save(); if (race.shake > 0) c.translate((Math.random() - .5) * 6 * race.shake / .3, (Math.random() - .5) * 6 * race.shake / .3);
     renderGround(cam);
-    c.imageSmoothingEnabled = false; c.drawImage(m7, 0, HZ + 1, MW, MH - HZ - 1, 0, (HZ + 1) * SY, W, (MH - HZ - 1) * SY); c.imageSmoothingEnabled = true;
+    c.drawImage(m7, 0, HZ + 1, MW, MH - HZ - 1, 0, (HZ + 1) * SY, W, (MH - HZ - 1) * SY);
     hills(cam.a, hzY + SY, T);
     const haze = c.createLinearGradient(0, hzY, 0, hzY + 40); haze.addColorStop(0, T.sky[1]); haze.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = haze; c.fillRect(0, hzY, W, 40);
     // objetos em perspectiva (do mais longe para o mais perto)
@@ -539,6 +585,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (o.f) { const f = o.f, a = f.life / f.max, rr = f.size * o.p.s * (1.6 - a * .6); c.globalAlpha = Math.min(1, a * 1.5); c.fillStyle = f.col; c.beginPath(); c.arc(o.p.sx, o.p.sy - f.h * o.p.s, Math.max(.6, rr), 0, 7); c.fill(); c.globalAlpha = 1; continue; }
       const w = o.wu * o.p.s, h = o.hu * o.p.s; if (w < 1.5) continue;
       c.save(); c.translate(o.p.sx, o.p.sy);
+      if (!o.r && o.img.width !== 512) { c.fillStyle = 'rgba(0,0,0,.16)'; c.beginPath(); c.ellipse(0, 0, w * .38, w * .1, 0, 0, 7); c.fill(); }   // sombra no chão
       if (o.r) {
         const r = o.r;
         c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(0, -h * .015, w * .5, w * .085, 0, 0, 7); c.fill();   // sombra colada no chão
@@ -563,6 +610,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       c.font = `${fs}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.e.txt, b.x, y + 1); c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
     }
     c.restore();
+    // linhas de velocidade quando o kart está no turbo
+    if (player.boost > 0 && st === 'race') { c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 2; for (let i = 0; i < 7; i++) { const side = i % 2 ? 1 : -1, y = LH * (.35 + Math.random() * .55), x0 = W / 2 + side * (W * .32 + Math.random() * 40); c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + side * 40, y + (y - LH * .45) * .25); c.stroke(); } }
+    // aparelho lento: reduz a resolução do chão (e lembra para a próxima vez)
+    if (!lowQ && st === 'race') { slowT = dt > .028 ? slowT + dt : Math.max(0, slowT - dt * .5); if (slowT > 2.5) { lowQ = true; try { localStorage.setItem('pv-kart-lq', '1'); } catch { } fit(); } }
     hud(now);
     if (race.done && st === 'race' && race.t - race.doneAt > 1800) results();
   }
