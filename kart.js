@@ -6,7 +6,7 @@ import { TRACKS, TRACK_IDS, buildTrack, nearest, progressTracker, gridSpot, HW, 
 
 const TEX = 1536, TS = WORLD / TEX, W = 320, R = 2;
 let MW = 240, F = MW * .95;   // resolução do chão (cai para 160 em aparelhos lentos)
-const CAMH = 44, CAMD = 84, WALL = HW + 16, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
+const CAMH = 44, CAMD = 84, WALL = HW + 16, RUNOFF = 160, KART_W = 16, KART_H = KART_W * 150 / 128, HIT = 12;
 const DUST = { grass: '#8fbf6a', sand: '#e9d29c', farm: '#a88458', snow: '#ffffff' };
 const THEMES = {
   grass: { sky: ['#7cc8f2', '#d6f0ff'], hill: '#5d9e4a', hill2: '#7dbb5c', g1: '#6db24e', g2: '#66a948', out: '#5a9a41', road: '#8d8f98', line: '#e9e9ef', curb: '#d94b3f', scen: ['tree', 'tree', 'bush', 'flowerbush'] },
@@ -239,6 +239,25 @@ function scenerySprite(kind) {
 }
 const SCEN_H = { chevL: 22, chevR: 22, gantry: 52, tree: 80, bush: 40, flowerbush: 40, palm: 90, umbrella: 62, shell: 26, sunflower: 66, carrot: 40, hay: 40, pine: 92, snowman: 54 };
 
+// Até onde o kart pode sair da pista de cada lado (área de escape até as árvores). Onde dois trechos da pista
+// ficam perto, o limite para no meio do caminho, para ninguém atravessar para o outro trecho.
+const wallCache = new WeakMap();
+function walls(tr) {
+  if (wallCache.has(tr)) return wallCache.get(tr);
+  const cell = 120, grid = new Map(), key = (x, y) => (x / cell | 0) * 4096 + (y / cell | 0), far = HW + RUNOFF;
+  tr.pts.forEach((p, i) => { const k = key(p.x, p.y); (grid.get(k) || grid.set(k, []).get(k)).push(i); });
+  const other = (x, y, i) => { let best = 1e9; const cx = x / cell | 0, cy = y / cell | 0;
+    for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) for (const j of grid.get((cx + dx) * 4096 + cy + dy) || []) { let a = Math.abs(tr.pts[i].d - tr.pts[j].d); a = Math.min(a, tr.len - a); if (a < 900) continue; const d = Math.hypot(tr.pts[j].x - x, tr.pts[j].y - y); if (d < best) best = d; }
+    return best; };
+  const out = new Float32Array(tr.m * 2);
+  for (let i = 0; i < tr.m; i += 4) {
+    const p = tr.pts[i], nx = -Math.sin(p.a), ny = Math.cos(p.a);
+    for (const [si, s2] of [[0, -1], [1, 1]]) { let w = far; for (let d = HW; d <= far; d += 12) { if (other(p.x + nx * d * s2, p.y + ny * d * s2, i) <= d + 6) { w = Math.max(HW + 20, d - 26); break; } } out[i * 2 + si] = w; }
+  }
+  for (let i = 0; i < tr.m; i++) if (i % 4) { const a = i - i % 4, b = (a + 4) % tr.m, u = (i % 4) / 4; for (const si of [0, 1]) out[i * 2 + si] = Math.min(out[a * 2 + si], out[b * 2 + si]) + 0 * u; }
+  wallCache.set(tr, out); return out;
+}
+const wallAt = (tr, i, lat) => walls(tr)[i * 2 + (lat > 0 ? 1 : 0)];
 function placeScenery(tr, theme) {
   const list = [], kinds = THEMES[theme].scen, curv = curvature(tr);
   // placas de seta no lado de fora das curvas, avisando para onde a pista vira
@@ -246,17 +265,17 @@ function placeScenery(tr, theme) {
   for (let i = 0; i < tr.m; i += 2) {
     const k = curv[i]; if (Math.abs(k) < 1 / 260) continue;
     const p = tr.pts[i]; if (p.d - lastD < 110) continue; lastD = p.d;
-    const side = k > 0 ? -1 : 1, d = WALL + 14, x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
-    if (nearest(tr, x, y).dist < WALL + 6) continue;
+    const side = k > 0 ? -1 : 1, d = HW + 46, x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
+    if (nearest(tr, x, y).dist < HW + 36) continue;
     list.push({ x, y, kind: k > 0 ? 'chevR' : 'chevL' });
   }
   { const p = tr.pts[0]; list.push({ x: p.x, y: p.y, kind: 'gantry', a: p.a }); }   // pórtico da largada
   let h = 99; const rnd = () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296;
   for (let k = 0, base = list.length; k < 900 && list.length < base + 320; k++) {
-    const i = (rnd() * tr.m) | 0, p = tr.pts[i], side = rnd() < .5 ? -1 : 1, d = WALL + 30 + rnd() * 240;
+    const i = (rnd() * tr.m) | 0, p = tr.pts[i], side = rnd() < .5 ? -1 : 1, d = wallAt(tr, i, side) + 18 + (rnd() < .5 ? rnd() * 40 : rnd() * 240);   // árvores começam onde acaba a área de escape
     const x = p.x - Math.sin(p.a) * d * side, y = p.y + Math.cos(p.a) * d * side;
-    if (x < 20 || y < 20 || x > WORLD - 20 || y > WORLD - 20 || nearest(tr, x, y).dist < WALL + 16) continue;
-    if (list.some(s => Math.hypot(s.x - x, s.y - y) < 55) || nearest(tr, x, y).dist < WALL + 24) continue;
+    if (x < 20 || y < 20 || x > WORLD - 20 || y > WORLD - 20) continue; { const nn = nearest(tr, x, y), pp = tr.pts[nn.i], lt = (x - pp.x) * -Math.sin(pp.a) + (y - pp.y) * Math.cos(pp.a); if (Math.abs(lt) < wallAt(tr, nn.i, lt) + 12) continue; }
+    if (list.some(s => Math.hypot(s.x - x, s.y - y) < 55)) continue;
     list.push({ x, y, kind: kinds[(rnd() * kinds.length) | 0] });
   }
   return list;
@@ -423,7 +442,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       return null;
     }
     const before = r.drift; r.drift += dt; if (r === race.player && driftLvl(before) !== driftLvl(r.drift)) sound?.tap?.();
-    return inp === r.dDir ? r.dDir * .52 : inp ? r.dDir * .16 : r.dDir * .4;   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
+    return inp === r.dDir ? r.dDir * .52 : inp ? (r.kind === 'cpu' ? r.dDir * .16 : -r.dDir * .45) : r.dDir * .4;   // apertar o outro lado contraesterça e corrige a direção   // segurando para dentro: arco do tamanho das curvas da pista (não fecha demais); para fora: abre
   }
   // ---------- itens ----------
   const ITEMS = { banana: '🍌', bolinha: '🎾', abelha: '🐝', trovoada: '⛈️', cenoura: '🥕', bolha: '🫧' };
@@ -513,8 +532,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.dVis = (r.dVis || 0) + ((r.spin > 0 ? Math.sin(r.spin * Math.PI * 5) * .62 : r.drift ? r.dDir * .62 : 0) - (r.dVis || 0)) * Math.min(1, dt * 12);
     r.tr.step(r.x, r.y);
     const lat = lateral(tr, r);
-    if (Math.abs(lat) > WALL) {   // cerca na beira da pista: o kart pula e, se vier rápido, rodopia
-      const p = tr.pts[r.tr.i], ex = lat - Math.sign(lat) * WALL; r.x += Math.sin(p.a) * ex; r.y -= Math.cos(p.a) * ex; r.tr.step(r.x, r.y);   // empurra só para o lado (não "anda" junto da cerca)
+    const lim = wallAt(tr, r.tr.i, lat);
+    if (Math.abs(lat) > lim) {   // bateu nas árvores (fim da área de escape): o kart pula e, se vier rápido, rodopia
+      const p = tr.pts[r.tr.i], ex = lat - Math.sign(lat) * lim; r.x += Math.sin(p.a) * ex; r.y -= Math.cos(p.a) * ex; r.tr.step(r.x, r.y);   // empurra só para o lado (não "anda" junto da cerca)
       r.mv = r.a; r.drift = 0; if ((r.bumpT || 0) <= 0) { const hard = r.v > VMAX * .8 && Math.abs(angDiff(p.a, r.a)) > .45; r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); }
     }
     r.bumpT = Math.max(0, (r.bumpT || 0) - dt);
@@ -679,7 +699,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const proj = (x, y) => { const dx = x - cam.x, dy = y - cam.y, z = dx * fx + dy * fy; if (z < 30 || z > 1500) return null; const lx = dx * -fy + dy * fx, s = F / z; return { z, sx: (MW / 2 + lx * s) * SX, sy: (HZ + CAMH * s) * SY, s: s * SX }; };
     for (const b of race.boxes) if (b.on <= 0) { const p = proj(b.x, b.y); if (p) objs.push({ p, box: true }); }
     for (const t of race.things) { const p = proj(t.x, t.y); if (p) objs.push({ p, thing: t }); }
-    for (const o of race.scen) { const p = proj(o.x, o.y); if (p && (o.kind === 'gantry' || p.sx > -80 && p.sx < W + 80)) { const im = race.scenSp[o.kind], wu = o.kind === 'gantry' ? (WALL + 6) * 2 : SCEN_H[o.kind] * im.width / im.height; objs.push({ p, img: im, wu, hu: wu * im.height / im.width }); } }
+    for (const o of race.scen) { const p = proj(o.x, o.y); if (p && (o.kind === 'gantry' || p.sx > -80 && p.sx < W + 80)) { const im = race.scenSp[o.kind], wu = o.kind === 'gantry' ? (HW + 40) * 2 : SCEN_H[o.kind] * im.width / im.height; objs.push({ p, img: im, wu, hu: wu * im.height / im.width }); } }
     for (const r of race.racers) { const p = proj(r.x, r.y); if (p) { const ph = Math.floor(r.odo / 7) % 2, yv = r.dVis || 0; let img;
         if (Math.abs(yv) < .2) img = r.sprites[r.st < -.35 ? 0 : r.st > .35 ? 2 : 1][ph];
         else { let k = 0; for (let q = 1; q < DYAWS.length; q++) if (Math.abs(DYAWS[q] - yv) < Math.abs(DYAWS[k] - yv)) k = q; img = r.sprites.turned[k][ph]; }
@@ -692,6 +712,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       if (o.f) { const f = o.f, a = f.life / f.max, rr = f.size * o.p.s * (1.6 - a * .6); c.globalAlpha = Math.min(1, a * 1.5); c.fillStyle = f.col; c.beginPath(); c.arc(o.p.sx, o.p.sy - f.h * o.p.s, Math.max(.6, rr), 0, 7); c.fill(); c.globalAlpha = 1; continue; }
       const w = o.wu * o.p.s, h = o.hu * o.p.s; if (w < 1.5) continue;
       c.save(); c.translate(o.p.sx, o.p.sy);
+      if (!o.r && o.img !== race.boxSp && o.p.z < CAMD) { if (o.p.z < CAMD * .55) { c.restore(); continue; } c.globalAlpha = (o.p.z - CAMD * .55) / (CAMD * .45); }   // árvore entre a câmera e o kart: some suavemente
       if (!o.r && o.img.width !== 512) { c.fillStyle = 'rgba(0,0,0,.16)'; c.beginPath(); c.ellipse(0, 0, w * .38, w * .1, 0, 0, 7); c.fill(); }   // sombra no chão
       if (o.r) {
         const r = o.r;
