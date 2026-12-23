@@ -28,6 +28,9 @@ export async function connectLive({ roomId, me, token, info, call, debug }) {
   await new Promise((ok, fail) => {
     const t = setTimeout(() => { report('demorou'); fail(new Error('A conexão ao vivo demorou demais. Confira a internet e tente de novo.' + (code() ? ` (código ${code()})` : ''))); }, 25000);
     client.connection.on('connected', () => { clearTimeout(t); ok(); });
+    // Navegador Brave com o escudo ligado: corta a conexão na hora ("rede inalcançável"). Avisa logo, sem esperar.
+    client.connection.on('disconnected', st => { if (st.reason?.code === 80003 && Date.now() - t0 < 30000 && navigator.onLine !== false && navigator.brave) {
+      clearTimeout(t); report('brave'); const e = new Error('brave'); e.brave = true; fail(e); } });
     client.connection.on(['failed', 'suspended'], st => { clearTimeout(t); report(st.current); fail(new Error('Não foi possível entrar na sala ao vivo. Feche o jogo, abra de novo e tente outra vez.' + (st.reason ? ` (código ${st.reason.code})` : ''))); });
   }).catch(e => { try { client.close(); } catch { } throw e; });
   const ch = client.channels.get(channelName);
