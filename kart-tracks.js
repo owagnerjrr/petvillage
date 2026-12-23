@@ -11,14 +11,24 @@ export const LAPS = 3;
 export const SAMPLE_MS = 100;         // o fantasma guarda a posição a cada 100 ms
 export const START_BACK = 60;         // o grid de largada fica um pouco antes da linha
 
+// Traçados feitos de retas e curvas (raio em unidades do mundo): muitas curvas de raio 170–220, boas para derrapar,
+// grampos (180°) e chicanes. Todos começam subindo (para o norte) e fecham a volta exatamente.
 export const TRACKS = {
-  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', pts: [[160, 880], [140, 600], [160, 320], [260, 150], [420, 140], [480, 300], [420, 460], [470, 600], [640, 640], [780, 560], [800, 380], [720, 240], [800, 120], [930, 200], [950, 480], [900, 760], [760, 900], [520, 930], [320, 940]] },
-  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', pts: [[140, 700], [160, 420], [300, 260], [300, 120], [470, 110], [540, 260], [700, 180], [880, 160], [920, 330], [800, 460], [880, 600], [900, 820], [700, 900], [560, 780], [420, 900], [240, 900]] },
-  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', pts: [[140, 880], [130, 520], [140, 200], [330, 140], [360, 330], [520, 360], [560, 160], [760, 140], [900, 260], [880, 480], [700, 520], [700, 700], [900, 720], [900, 900], [600, 920], [420, 760], [300, 900]] },
-  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', pts: [[180, 900], [130, 650], [230, 520], [140, 380], [220, 180], [420, 140], [520, 300], [680, 200], [860, 150], [930, 340], [800, 450], [860, 600], [880, 820], [680, 880], [560, 720], [400, 860]] },
+  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', start: [450, 2400], cmds: [['S', 900], ['R', 200, 90], ['S', 300], ['L', 170, 90], ['S', 500], ['R', 170, 180], ['S', 700], ['L', 170, 180], ['S', 700], ['R', 200, 90], ['S', 300], ['R', 200, 90], ['S', 850], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 600], ['R', 220, 90], ['S', 1629], ['R', 200, 90], ['S', 180]] },
+  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', start: [500, 2300], cmds: [['S', 800], ['R', 220, 90], ['S', 200], ['L', 170, 90], ['S', 300], ['R', 170, 90], ['S', 300], ['R', 170, 90], ['S', 200], ['L', 170, 90], ['S', 300], ['L', 170, 90], ['S', 300], ['R', 200, 90], ['R', 200, 90], ['S', 1690], ['R', 200, 90], ['S', 300], ['L', 300, 30], ['R', 300, 60], ['L', 300, 30], ['S', 969], ['R', 200, 90], ['S', 100]] },
+  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', start: [450, 2400], cmds: [['S', 1350], ['R', 200, 90], ['S', 650], ['R', 170, 180], ['S', 300], ['L', 170, 180], ['S', 1150], ['L', 170, 90], ['S', 500], ['R', 200, 90], ['R', 200, 90], ['S', 1600], ['R', 200, 90], ['S', 600], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 790], ['R', 200, 90], ['S', 61]] },
+  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', start: [500, 2300], cmds: [['S', 500], ['R', 170, 45], ['L', 170, 90], ['R', 170, 45], ['S', 400], ['R', 200, 90], ['S', 600], ['R', 170, 180], ['S', 250], ['L', 170, 180], ['S', 800], ['L', 170, 90], ['S', 300], ['R', 200, 90], ['R', 200, 90], ['S', 600], ['R', 170, 60], ['L', 170, 120], ['R', 170, 60], ['S', 500], ['R', 200, 90], ['S', 1519], ['R', 200, 90], ['S', 318]] },
 };
 export const TRACK_IDS = Object.keys(TRACKS);
 
+function turtle({ start, cmds }) {
+  let [x, y] = start, a = -Math.PI / 2; const out = [{ x, y }];
+  for (const c of cmds) {
+    if (c[0] === 'S') { const n = Math.ceil(c[1] / 4); for (let i = 0; i < n; i++) { x += Math.cos(a) * c[1] / n; y += Math.sin(a) * c[1] / n; out.push({ x, y }); } }
+    else { const R = c[1], ang = c[2] * Math.PI / 180 * (c[0] === 'R' ? 1 : -1), n = Math.ceil(Math.abs(ang) * R / 4), step = Math.abs(ang) * R / n; for (let i = 0; i < n; i++) { a += ang / n; x += Math.cos(a) * step; y += Math.sin(a) * step; out.push({ x, y }); } }
+  }
+  out.pop(); return out;   // o último ponto coincide com o primeiro
+}
 function resample(pts, step) {
   const out = [], n = pts.length; let carry = 0;
   for (let i = 0; i < n; i++) {
@@ -41,18 +51,9 @@ function smooth(pts, k, passes) {
 const cache = {};
 export function buildTrack(id) {
   if (cache[id]) return cache[id];
-  const P = TRACKS[id].pts.map(([x, y]) => [x * SCALE, y * SCALE]), n = P.length; let raw = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
-    const seg = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), steps = Math.max(4, Math.ceil(seg / 4));
-    for (let s = 0; s < steps; s++) {
-      const t = s / steps, t2 = t * t, t3 = t2 * t;
-      const f = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      raw.push({ x: f(p0[0], p1[0], p2[0], p3[0]), y: f(p0[1], p1[1], p2[1], p3[1]) });
-    }
-  }
+  let raw = turtle(TRACKS[id]);
   // Reamostra a cada 4 unidades e suaviza (média móvel) para as curvas ficarem redondas, sem "quinas".
-  raw = smooth(resample(raw, 4), 40, 3);
+  raw = smooth(resample(raw, 4), 8, 2);   // só arredonda as emendas entre reta e curva
   let d = 0;
   for (let i = 0; i < raw.length; i++) { if (i) d += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); raw[i].d = d; }
   const len = d + Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].y - raw[raw.length - 1].y);

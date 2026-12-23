@@ -193,6 +193,9 @@ function kartSprites(look, col, ghost) {
   flat.turned = DYAWS.map(y => [0, 1].map(ph => kartFrame3D(look, col, y, ph, ghost)));
   return flat;
 }
+// Itens desenhados uma vez numa imagem (assim nunca saem transparentes, qualquer que seja a cor de preenchimento atual).
+const EMO = {};
+function emoji(ch) { if (EMO[ch]) return EMO[ch]; const cv = document.createElement('canvas'); cv.width = cv.height = 72; const c = cv.getContext('2d'); c.fillStyle = '#000'; c.font = '58px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, 36, 40); return (EMO[ch] = cv); }
 // Caixa-surpresa: cubinho colorido com uma patinha, brilhando.
 function boxSprite() {
   const cv = document.createElement('canvas'); cv.width = cv.height = 96; const c = cv.getContext('2d'), ink = '#3f3328';
@@ -412,7 +415,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     // continua derrapando enquanto algum botão estiver apertado: para dentro fecha a curva, para fora abre; soltando, sai o turbo
     if (r.idleT > .12 || r.v < VMAX * .4 || off || r.spin > 0) {
       const lvl = r.drift > 1.5 ? 2 : r.drift > .7 ? 1 : 0; r.drift = 0; r.holdT = 0;
-      if (lvl && !off) { r.boost = Math.max(r.boost, lvl === 2 ? 1 : .55); r.boostK = lvl === 2 ? .9 : .6; sound?.boost?.(); emote(r, lvl === 2 ? '🔥' : '💨'); }
+      if (lvl && !off) { r.boost = Math.max(r.boost, lvl === 2 ? 1 : .55); r.boostK = lvl === 2 ? .9 : .6; (sound?.miniturbo || sound?.boost)?.(); emote(r, lvl === 2 ? '🔥' : '💨'); }
       return null;
     }
     const before = r.drift; r.drift += dt; if ((before < .7 && r.drift >= .7) || (before < 1.5 && r.drift >= 1.5)) sound?.tap?.();
@@ -431,25 +434,25 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (r.shield > 0) { r.shield = 0; for (let k = 0; k < 8; k++) puff(r.x, r.y, 'rgba(200,235,255,.9)', 2, .4, 30, 50); if (r === race.player) sound?.pop?.(); return false; }   // a bolha estoura no lugar
     (race.log ??= []).push(['hit', r.name, how, Math.round(race.t)]); r.spin = how === 'abelha' ? 1.2 : .9; r.v *= how === 'abelha' ? .3 : .45; r.drift = 0; r.hv = 26; r.hop = Math.max(r.hop, .2);
     emote(r, how === 'abelha' ? '😭' : how === 'banana' ? '😵‍💫' : '😵', true);
-    if (r === race.player) { race.shake = .3; sound?.bump?.(); }
+    if (r === race.player) { race.shake = .3; sound?.bump?.(); sound?.spin?.(); } else if (Math.hypot(r.x - race.player.x, r.y - race.player.y) < 300) sound?.splat?.();
     return true;
   }
   function useItem(r) {
     const it = r.item; if (!it || r.rolling > 0) return; r.item = null; (race.log ??= []).push(['use', r.name, it, Math.round(race.t)]);
     const tr = race.tr, lat = lateral(tr, r);
-    if (it === 'banana') race.things.push({ kind: 'banana', x: r.x - Math.cos(r.a) * 16, y: r.y - Math.sin(r.a) * 16, owner: r, safe: .6 });
+    if (it === 'banana') { if (r === race.player) sound?.splat?.(); } if (it === 'banana') race.things.push({ kind: 'banana', x: r.x - Math.cos(r.a) * 16, y: r.y - Math.sin(r.a) * 16, owner: r, safe: .6 });
     else if (it === 'bolinha' || it === 'abelha') {
       let target = null;
       const rivals = race.racers.filter(o => o !== r && o.kind !== 'ghost' && !o.ftime);
       if (it === 'abelha') { const S = rivals.slice().sort((a, b) => b.tr.prog - a.tr.prog); target = S[0] || null; }
       else target = rivals.filter(o => o.tr.prog > r.tr.prog).sort((a, b) => a.tr.prog - b.tr.prog)[0] || null;
       race.things.push({ kind: it, owner: r, target, prog: r.tr.prog + 14, lat, life: it === 'abelha' ? 25 : 9, speed: it === 'abelha' ? 640 : 560, x: r.x, y: r.y, h: it === 'abelha' ? 16 : 3 });
-      if (r === race.player) sound?.pop?.();
+      if (Math.hypot(r.x - race.player.x, r.y - race.player.y) < 400) (it === 'abelha' ? sound?.bee : sound?.throw)?.();
     } else if (it === 'trovoada') {
-      race.flash = .5; sound?.firework?.();
+      race.flash = .5; (sound?.thunder || sound?.firework)?.();
       for (const o of race.racers) if (o !== r && o.kind !== 'ghost' && !o.ftime) { if (o.shield > 0) { hitKart(o, 'trovoada'); continue; } o.scared = 3.2; o.zap = .45; o.drift = 0; emote(o, '😱', true); }
     } else if (it === 'cenoura') { r.boost = Math.max(r.boost, 1.3); r.boostK = 1; if (r === race.player) sound?.boost?.(); emote(r, '🥕'); }
-    else if (it === 'bolha') { r.shield = 10; if (r === race.player) sound?.pop?.(); }
+    else if (it === 'bolha') { r.shield = 10; if (r === race.player) sound?.shield?.(); }
   }
   // posição na linha central a partir do progresso "desenrolado" (para bolinha e abelha seguirem a pista)
   function atProg(prog, lat) { const tr = race.tr, d = ((prog % tr.len) + tr.len) % tr.len; let i = Math.min(tr.m - 1, Math.floor(d / tr.len * tr.m)); while (i > 0 && tr.pts[i].d > d) i--; while (i < tr.m - 1 && tr.pts[i + 1].d <= d) i++; const p = tr.pts[i]; return [p.x - Math.sin(p.a) * lat, p.y + Math.cos(p.a) * lat]; }
@@ -459,9 +462,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (const r of race.racers) {
       if (r.kind === 'ghost') continue;
       r.shield = Math.max(0, (r.shield || 0) - dt); r.scared = Math.max(0, (r.scared || 0) - dt); r.zap = Math.max(0, (r.zap || 0) - dt);
-      if (r.rolling > 0) { r.rolling -= dt; if (r.rolling <= 0 && r === race.player) sound?.coin?.(); }
+      if (r.rolling > 0) { const before = r.rolling; r.rolling -= dt; if (r === race.player && Math.floor(before * 14) !== Math.floor(r.rolling * 14)) sound?.tick?.(); if (r.rolling <= 0 && r === race.player) sound?.coin?.(); }
       if (!r.item && !r.ftime) for (const b of race.boxes) if (b.on <= 0 && Math.hypot(b.x - r.x, b.y - r.y) < 16) {   // pegou a caixa-surpresa
-        b.on = 3; r.item = rollItem(r); r.rolling = r === race.player ? 1.1 : .3; r.cpuUse = 1 + Math.random() * 3;
+        b.on = 3; r.item = rollItem(r); r.rolling = r === race.player ? 1.1 : .3; if (r === race.player) sound?.itemGet?.(); r.cpuUse = 1 + Math.random() * 3;
         for (let k = 0; k < 6; k++) puff(b.x, b.y, ['#ffd34d', '#7fd6ff', '#ff8fb1'][k % 3], 1.8, .5, 40, 50); if (r === race.player) sound?.tap?.(); break;
       }
       if (r.kind === 'cpu' && r.item && r.rolling <= 0 && (r.cpuUse -= dt) <= 0) useItem(r);   // os bichinhos da vila também usam
@@ -495,9 +498,11 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (r.kind === 'me') { const d = drift(r, dt, off); if (d != null) steer = d; }
     if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
-    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') top *= r.skill; if (r.scared > 0) top *= .6; top *= 1 - .06 * Math.abs(steer);
+    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') { top *= r.skill; const cv = curvature(tr); let k = 0; for (let j = 0; j < 60; j += 6) k = Math.max(k, Math.abs(cv[(r.tr.i + j) % tr.m])); if (k > 0) top = Math.min(top, Math.max(170, 1.9 / k)); }   // a vila freia antes das curvas fechadas (não derrapa)
+    if (r.scared > 0) top *= .6; top *= 1 - .06 * Math.abs(steer);
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 340 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
-    r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * dt;
+    const grip = r.drift ? 1 : 1 - .32 * Math.min(1, Math.max(0, (r.v - 200) / 140));   // em alta velocidade, sem derrapar, o kart vira menos: curva fechada pede drift
+    r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * grip * dt;
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
     r.st += (steer - r.st) * Math.min(1, dt * 10);
@@ -673,7 +678,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     objs.sort((a, b) => b.p.z - a.p.z); const bubbles = [];
     for (const o of objs) {
       if (o.box) { const w = 14 * o.p.s, bob = Math.sin(performance.now() / 260 + o.p.sx) * w * .12; if (w > 1) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(o.p.sx, o.p.sy, w * .45, w * .12, 0, 0, 7); c.fill(); c.drawImage(race.boxSp, o.p.sx - w / 2, o.p.sy - w * 1.35 + bob, w, w); } continue; }
-      if (o.thing) { const t = o.thing, fs = (t.kind === 'banana' ? 12 : t.kind === 'abelha' ? 13 : 11) * o.p.s; if (fs > 2) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(o.p.sx, o.p.sy, fs * .4, fs * .1, 0, 0, 7); c.fill(); c.font = `${fs}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(ITEMS[t.kind], o.p.sx, o.p.sy - (t.h || 0) * o.p.s - (t.kind === 'abelha' ? Math.sin(performance.now() / 60) * fs * .1 : 0)); } continue; }
+      if (o.thing) { const t = o.thing, fs = (t.kind === 'banana' ? 12 : t.kind === 'abelha' ? 13 : 11) * o.p.s; if (fs > 2) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(o.p.sx, o.p.sy, fs * .4, fs * .1, 0, 0, 7); c.fill(); const yy = o.p.sy - (t.h || 0) * o.p.s - (t.kind === 'abelha' ? Math.sin(performance.now() / 60) * fs * .1 : 0); c.drawImage(emoji(ITEMS[t.kind]), o.p.sx - fs * .6, yy - fs * 1.05, fs * 1.2, fs * 1.2); } continue; }
       if (o.f) { const f = o.f, a = f.life / f.max, rr = f.size * o.p.s * (1.6 - a * .6); c.globalAlpha = Math.min(1, a * 1.5); c.fillStyle = f.col; c.beginPath(); c.arc(o.p.sx, o.p.sy - f.h * o.p.s, Math.max(.6, rr), 0, 7); c.fill(); c.globalAlpha = 1; continue; }
       const w = o.wu * o.p.s, h = o.hu * o.p.s; if (w < 1.5) continue;
       c.save(); c.translate(o.p.sx, o.p.sy);
@@ -731,7 +736,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     { // botão do item (meio, embaixo) e roleta da caixa-surpresa
       const [bx, by2] = itemBtn(), pl = race.player, has = pl.item && !race.done;
       c.fillStyle = has ? 'rgba(255,246,214,.92)' : 'rgba(255,255,255,.22)'; c.beginPath(); c.arc(bx, by2, 30, 0, 7); c.fill(); c.lineWidth = 3; c.strokeStyle = has ? '#e8a23a' : 'rgba(30,24,20,.3)'; c.stroke();
-      if (has) { const keys2 = Object.keys(ITEMS), ic = pl.rolling > 0 ? ITEMS[keys2[Math.floor(race.t / 70) % keys2.length]] : ITEMS[pl.item]; c.font = '30px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, bx, by2 + 1); c.textBaseline = 'alphabetic';
+      if (has) { const keys2 = Object.keys(ITEMS), ic = pl.rolling > 0 ? ITEMS[keys2[Math.floor(race.t / 70) % keys2.length]] : ITEMS[pl.item]; c.drawImage(emoji(ic), bx - 22, by2 - 23, 44, 44);
         if (pl.rolling <= 0) { c.font = '700 10px system-ui'; c.fillStyle = 'rgba(30,24,20,.75)'; c.fillText('toque!', bx, by2 + 44); } }
       else { c.save(); c.setLineDash([5, 5]); c.lineWidth = 2; c.strokeStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(bx, by2, 22, 0, 7); c.stroke(); c.restore(); c.font = '700 9px system-ui'; c.textAlign = 'center'; c.fillStyle = 'rgba(30,24,20,.55)'; c.fillText('sem item', bx, by2 + 3); }   // vazio: só o contorno tracejado
     }
@@ -744,7 +749,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     if (lapNow > (race.lapShown ?? 0) && lapNow < LAPS) { race.lapShown = lapNow; race.lapAt = race.t; }
     if (race.lapAt != null && race.t - race.lapAt < 1500) { c.font = '900 26px system-ui'; c.textAlign = 'center'; c.lineWidth = 6; c.strokeStyle = 'rgba(30,24,20,.6)'; const t = race.lapShown === LAPS - 1 ? 'Última volta!' : `Volta ${race.lapShown + 1}`; c.strokeText(t, W / 2, LH * .3); c.fillStyle = '#fff'; c.fillText(t, W / 2, LH * .3); }
     if (race.done) { c.font = '900 40px system-ui'; c.textAlign = 'center'; c.lineWidth = 8; c.strokeStyle = 'rgba(30,24,20,.6)'; c.strokeText('Chegada!', W / 2, LH * .36); c.fillStyle = '#ffd34d'; c.fillText('Chegada!', W / 2, LH * .36); }
-    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST)); else engine?.(-1);
+    if (st === 'race' && !race.done) engine?.(Math.min(1, player.v / VBOOST), { drift: player.drift ? (player.drift > 1.5 ? 2 : player.drift > .7 ? 1 : .5) : 0, off: player.tr.dist > HW, boost: player.boost > 0 }); else engine?.(-1);
   }
 
   // ----- fim da corrida -----

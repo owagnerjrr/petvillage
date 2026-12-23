@@ -149,18 +149,46 @@ const sfxRaw = {
   boost: () => { const t = now(); whistle({ t, dur: .45, f: [500, 1500], vol: .07, harm: .7, wet: .1 }); burst({ t, dur: .35, f: 1200, q: .7, vol: .12 }); },
   bump: () => { const t = now(); thump(t, 140, 60, .12, .35); burst({ t, dur: .06, f: 900, q: 1.5, vol: .12 }); },
   finish: () => { const t = now(); for (const [k, f] of [[0, 784], [.12, 988], [.24, 1175], [.36, 1568]]) whistle({ t: t + k, dur: .28, f: [f, f], vol: .1, harm: .4, wet: .3 }); },
+  // Itens da corrida
+  itemGet: () => { const t = now(); for (const [k, f] of [[0, 880], [.06, 1175], [.12, 1568]]) whistle({ t: t + k, dur: .14, f: [f, f], vol: .09, harm: .4, wet: .2 }); },
+  tick: () => whistle({ t: now(), dur: .03, f: [1800, 1800], vol: .05, harm: .2, wet: 0 }),
+  splat: () => { const t = now(); burst({ t, dur: .18, f: 700, q: 1.4, vol: .25 }); thump(t, 220, 90, .12, .25); },
+  throw: () => { const t = now(); burst({ t, dur: .35, f: 1800, q: .8, vol: .14, type: 'highpass' }); whistle({ t, dur: .3, f: [900, 400], vol: .05, harm: .2 }); },
+  bee: () => { const t = now(); whistle({ t, dur: 1.1, f: [230, 260], fm: 28, fmDepth: 40, vol: .05, harm: .9, wet: .05 }); },
+  thunder: () => { const t = now(); burst({ t, dur: .08, f: 4000, q: .5, vol: .35, type: 'highpass' }); thump(t + .02, 90, 30, .9, .7); burst({ t: t + .05, dur: 1.2, f: 220, q: .6, vol: .4, type: 'lowpass', wet: .5 }); },
+  shield: () => { const t = now(); whistle({ t, dur: .35, f: [600, 1400], vol: .07, harm: .1, wet: .4 }); },
+  spin: () => { const t = now(); for (let i = 0; i < 4; i++) whistle({ t: t + i * .09, dur: .08, f: [1200 - i * 150, 900 - i * 150], vol: .06, harm: .3 }); },
+  miniturbo: () => { const t = now(); burst({ t, dur: .3, f: 2500, q: 2, vol: .12 }); whistle({ t, dur: .3, f: [700, 1600], vol: .06, harm: .6 }); },
   // Fogos: assobio subindo, estouro grave abafado (longe) e estalinhos caindo.
   firework: () => { const t = now(), far = rnd(.5, 1); whistle({ t, dur: .55, f: [rnd(700, 900), rnd(1900, 2400)], vol: .025 * far, harm: .1, wet: .4 });
     thump(t + .6, 110, 38, .45, .45 * far); burst({ t: t + .6, dur: .5, f: 500, q: .7, vol: .28 * far, type: 'lowpass', wet: .5 });
     for (let i = 0; i < 9; i++) burst({ t: t + .8 + i * rnd(.05, .11), dur: .025, f: rnd(3500, 6000), q: 2, vol: .05 * far, wet: .3 }); },
 };
 // Motor do kart: um zumbido que acompanha a velocidade (0 a 1). engine(-1) desliga.
+// Sons contínuos do kart: motor (dois osciladores + ronco), chiado de derrapagem e trepidação fora da pista.
+// engine(v, extra) com v de 0 a 1 (velocidade); extra = { drift: 0..2 (nível), off: bool, boost: bool }. engine(-1) desliga tudo.
 let eng = null;
-export function engine(v) {
+export function engine(v, extra = {}) {
   if (!ctx) return;
-  if (v < 0) { if (eng) { const e = eng; eng = null; e.g.gain.setTargetAtTime(0, now(), .08); setTimeout(() => { try { e.o.stop(); e.o2.stop(); } catch {} }, 500); } return; }
-  if (!eng) { const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o2.type = 'square'; lp.type = 'lowpass'; lp.frequency.value = 700; g.gain.value = 0; o.connect(lp); o2.connect(lp); lp.connect(g); out(g, sfxBus); o.start(); o2.start(); eng = { o, o2, g, lp }; }
-  const t = now(), f = 48 + v * 95; eng.o.frequency.setTargetAtTime(f, t, .06); eng.o2.frequency.setTargetAtTime(f * .5, t, .06); eng.lp.frequency.setTargetAtTime(500 + v * 900, t, .06); eng.g.gain.setTargetAtTime(.025 + v * .03, t, .08);
+  if (v < 0) { if (eng) { const e = eng; eng = null; for (const g of [e.g, e.dg, e.rg]) g.gain.setTargetAtTime(0, now(), .06); setTimeout(() => { for (const n of e.nodes) try { n.stop(); } catch {} }, 500); } return; }
+  if (!eng) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), am = ctx.createOscillator(), amg = ctx.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o3.type = 'triangle'; lp.type = 'lowpass'; lp.Q.value = 3; g.gain.value = 0;
+    am.frequency.value = 22; amg.gain.value = .25; am.connect(amg); amg.connect(g.gain);   // "tuc-tuc" de motor pequeno
+    o.connect(lp); o2.connect(lp); o3.connect(lp); lp.connect(g); out(g, sfxBus);
+    // derrapagem: chiado de pneu (ruído filtrado agudo)
+    const dn = ctx.createBufferSource(), df = ctx.createBiquadFilter(), dg = ctx.createGain(); dn.buffer = noiseBuf; dn.loop = true; df.type = 'bandpass'; df.Q.value = 6; df.frequency.value = 2600; dg.gain.value = 0; dn.connect(df); df.connect(dg); out(dg, sfxBus);
+    // fora da pista: ronco grave de terra
+    const rn = ctx.createBufferSource(), rf = ctx.createBiquadFilter(), rg = ctx.createGain(); rn.buffer = noiseBuf; rn.loop = true; rf.type = 'lowpass'; rf.frequency.value = 380; rg.gain.value = 0; rn.connect(rf); rf.connect(rg); out(rg, sfxBus);
+    for (const n of [o, o2, o3, am, dn, rn]) n.start();
+    eng = { o, o2, o3, lp, g, am, df, dg, rg, nodes: [o, o2, o3, am, dn, rn] };
+  }
+  const t = now(), f = 55 + v * 150 + (extra.boost ? 25 : 0);
+  eng.o.frequency.setTargetAtTime(f, t, .05); eng.o2.frequency.setTargetAtTime(f * .5, t, .05); eng.o3.frequency.setTargetAtTime(f * 2.01, t, .05);
+  eng.am.frequency.setTargetAtTime(14 + v * 40, t, .05);
+  eng.lp.frequency.setTargetAtTime(600 + v * 1800 + (extra.boost ? 600 : 0), t, .05); eng.g.gain.setTargetAtTime(.05 + v * .07, t, .06);
+  const d = extra.drift || 0; eng.dg.gain.setTargetAtTime(d ? .05 + d * .025 : 0, t, .04); eng.df.frequency.setTargetAtTime(d >= 2 ? 3300 : d >= 1 ? 2900 : 2500, t, .05);
+  eng.rg.gain.setTargetAtTime(extra.off ? .16 * Math.min(1, v * 1.5) : 0, t, .06);
 }
 // Efeitos nunca quebram o jogo: sem áudio liberado (ou com o som desligado), simplesmente não tocam.
 export const sfx = Object.fromEntries(Object.entries(sfxRaw).map(([k, f]) => [k, () => { if (!ctx) return; try { f(); } catch {} }]));
