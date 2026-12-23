@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2026-12-31';let reported=0;
+const VERSION='2027-01-01';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -97,14 +97,16 @@ let petTouch=null,giftSpot=null;
 const giftDay=()=>{const d=new Date();return (d.getMonth()===11&&d.getDate()>=24)||(d.getMonth()===0&&d.getDate()<=6)};
 function giftKey(){const d=new Date(Date.now()-10*DAY);return 'presente_'+d.getFullYear()}
 async function openGift(){if(!p)return;p.ach??={};if(p.ach[giftKey()])return;try{if(social?.online()&&p.id){const r=await social.call('rewards',{action:'gift'});p.coins=r.coins;p.inv??={};p.inv.gorro=1}else{p.coins+=50;p.inv??={};p.inv.gorro=1}p.ach[giftKey()]=Date.now();save();Sound.sfx.coin();Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');toast('🎁 Feliz Natal! +50 🪙 e um gorro de Natal na mochila',5000)}catch(e){toast(e.message)}}
-canvas.onclick=e=>{if(!p||p.died||bath)return;if(onLamp(e)){swallowTap=false;toggleLight();return}if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*canvas.height/r.height;
+canvas.onclick=e=>{if(!p||p.died||bath)return;if(onLamp(e)){swallowTap=false;toggleLight();return}if(swallowTap){swallowTap=false;return}let r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*320/r.width,y=(e.clientY-r.top)*LH/r.height;   /* altura lógica (com a tela em alta resolução, canvas.height é 2x e o toque no bichinho caía fora dele) */
  let i=(p.waste||[]).findIndex(w=>(w.scene||'garden')===sceneName()&&Math.hypot(w.x-x,(w.y-y)*1.3)<28);
  if(i>=0){p.waste.splice(i,1);stat('clean');checkAch();save();Sound.sfx.pop();return}
  if(giftSpot&&Math.hypot(x-giftSpot.x,y-giftSpot.y)<16){openGift();return}
  if(cakeSpot&&Math.hypot(x-cakeSpot.x,(y-(cakeSpot.y-20))*1.2)<32&&!bdayInfo()?.done){blowCandles();return}
  if(sceneName()==='garden'){const now=performance.now(),cr=wild.list.find(k=>{if(k.state==='out')return false;const q=k.type==='ants'?Wild.antHead(k):k,d=N.depthAt('garden',q.y);return Math.hypot(q.x-x,q.y-(k.z||0)*d-6-y)<20});
   if(cr){cr.spooked=now+1500;if(cr.type==='bird')Sound.sfx.tweet();else if(cr.type==='frog')Sound.sfx.croak();else Sound.sfx.tap();discover(Wild.entryOf(cr),cr.type==='ants'?{...Wild.antHead(cr),z:0}:cr);return}}
- if(petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx&&y>=petTouch.top&&y<=petTouch.bottom)care('love')};
+ if(petTouch&&Math.abs(x-petTouch.x)<=petTouch.rx&&y>=petTouch.top&&y<=petTouch.bottom)petTap(x,y)};
+// Carinho pelo toque: ele reage na hora com coraçõezinhos subindo de onde você tocou.
+function petTap(x,y){care('love');if(!authenticated||!p||p.died)return;const t=performance.now();if(sparks.length<40)for(let i=0;i<3;i++)sparks.push({x:x+(i-1)*12,y:Math.min(y,petTouch?.top??y)-6-(i%2)*8,t0:t+i*140,k:'heart'})}
 
 // ---------- Clima ----------
 try{coords=JSON.parse(localStorage.getItem('pv-weather'))}catch{}
