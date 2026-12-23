@@ -112,7 +112,74 @@ function deco(c, kind, col, dark, phase, steer, rr, ink) {
   else if (kind === 'bat') { c.save(); c.translate(64, 98); poly([[-44, 0], [-30, -12], [-22, -4], [-12, -10], [0, -2], [12, -10], [22, -4], [30, -12], [44, 0], [30, 4], [-30, 4]], '#3a3346'); c.restore(); }   // aerofólio de asa de morcego
 }
 function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v + (k < 0 ? v * k : (255 - v) * k)))); return '#' + [n >> 16, (n >> 8) & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join(''); }
-function kartSprites(look, col, ghost) { return [-1, 0, 1].map(st => [0, 1].map(ph => kartFrame(look, col, st, ph, ghost))); }
+function kartFrame3D(look, col, yaw, phase, ghost) {
+  const cv = document.createElement('canvas'); cv.width = 200; cv.height = 150; const c = cv.getContext('2d');
+  const ink = '#3a2a22', dark = shade(col, -.3), light = shade(col, .25), kind = look.species;
+  const S = 70, PH = .42, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(PH), sp = Math.sin(PH), OX = 100, OY = 128;
+  const P = (x, y, z) => { const X = x * cy + y * sy, Y = -x * sy + y * cy; return [OX + X * S, OY - (z * cp + Y * sp) * S, Y]; };
+  const items = [];
+  // caixa [x0,x1]×[y0,y1]×[z0,z1] (x: direita, y: frente, z: para cima), com cores de cima, lados e traseira/frente
+  const box = (x0, x1, y0, y1, z0, z1, top, side, end, extra) => {
+    const v = (x, y, z) => P(x, y, z), faces = [
+      { n: [0, 0, 1], q: [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], f: top },
+      { n: [0, -1, 0], q: [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], f: end, back: true },
+      { n: [0, 1, 0], q: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], f: end },
+      { n: [-1, 0, 0], q: [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], f: side },
+      { n: [1, 0, 0], q: [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], f: side }];
+    for (const fc of faces) {
+      const nY = -fc.n[0] * sy + fc.n[1] * cy; if (fc.n[2] <= 0 && nY > -0.02) continue;
+      const pts = fc.q.map(q => v(...q)), d = pts.reduce((a, p) => a + p[2], 0) / 4 - (fc.n[2] > 0 ? .001 : 0);
+      items.push({ d, draw: () => { c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = fc.f; c.fill(); c.lineWidth = 2.2; c.lineJoin = 'round'; c.strokeStyle = ink; c.stroke(); if (fc.back && extra) extra(pts); } });
+    }
+  };
+  // roda: cilindro deitado (eixo x), desenhado como a face lateral (elipse) + banda de rodagem
+  const wheel = (x, y, r, w) => {
+    const side = x > 0 ? 1 : -1, ox = x + side * w / 2, ix = x - side * w / 2;
+    const ring = (xx) => Array.from({ length: 14 }, (_, k) => { const a = k / 14 * Math.PI * 2; return P(xx, y + Math.cos(a) * r, r + Math.sin(a) * r); });
+    const outer = ring(ox), inner = ring(ix), d = (outer.reduce((a, p) => a + p[2], 0) + inner.reduce((a, p) => a + p[2], 0)) / 28;
+    items.push({ d: d + .02, draw: () => {
+      // banda: casca convexa das duas elipses
+      const all = [...outer, ...inner].map(p => [p[0], p[1]]), hull = convexHull(all);
+      c.beginPath(); hull.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = '#2b2b30'; c.fill(); c.lineWidth = 2.2; c.strokeStyle = ink; c.stroke();
+      c.strokeStyle = '#4a4a52'; c.lineWidth = 2; for (let k = phase; k < 14; k += 3) { const a = outer[k], b = inner[k]; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      if (Math.abs(sy) > .12) { const f = sy * side > 0 ? outer : inner; c.beginPath(); f.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = '#3a3a42'; c.fill(); c.strokeStyle = ink; c.lineWidth = 2; c.stroke();
+        const cx = f.reduce((a, p) => a + p[0], 0) / 14, cyy = f.reduce((a, p) => a + p[1], 0) / 14; c.fillStyle = '#b9bdc8'; c.beginPath(); c.ellipse(cx, cyy, Math.max(1.5, r * S * .35 * Math.abs(sy)), r * S * .35, 0, 0, 7); c.fill(); }
+    } });
+  };
+  const emblem = pts => { const x = (pts[0][0] + pts[1][0]) / 2, y = (pts[0][1] + pts[3][1]) / 2, w = Math.abs(pts[1][0] - pts[0][0]); if (w < 14) return; c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 7, 0, 7); c.fill(); c.lineWidth = 2; c.strokeStyle = ink; c.stroke(); c.font = '9px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(EMBLEM[kind] || '⭐', x, y + .5); };
+  const sidePod = kind === 'fox' ? '#ffb02e' : kind === 'bird' ? '#fff6e0' : col;
+  box(-.52, .52, -.8, .8, .1, .2, '#4b4f5a', '#3b3e47', '#3b3e47');                               // chassi
+  box(-.48, .48, -.72, -.12, .14, .4, col, dark, col, emblem);                                      // carroceria traseira com o emblema
+  for (const sx of [-1, 1]) box(sx > 0 ? .3 : -.5, sx > 0 ? .5 : -.3, -.12, .42, .14, .34, light, sidePod, sidePod);   // laterais
+  box(-.22, .22, .42, .84, .14, .3, col, dark, light);                                              // bico
+  box(-.6, .6, -.88, -.76, .1, .24, kind === 'dog' ? '#f3ead8' : '#6b6f7a', '#55585f', kind === 'dog' ? '#f3ead8' : '#8c909b');   // para-choque
+  box(-.24, .24, -.2, -.1, .36, .52, dark, shade(col, -.45), dark);                                 // encosto
+  for (const sx of [-1, 1]) { wheel(sx * .72, -.45, .3, .3); wheel(sx * .62, .58, .2, .2); }
+  for (const sx of [-1, 1]) box(sx * .18 - .05, sx * .18 + .05, -.94, -.86, .12, .22, '#8c909b', '#6b6f7a', '#2b2b30');   // escapamentos
+  if (kind === 'cat') for (const sx of [-1, 1]) box(sx * .26 - .06, sx * .26 + .06, -.7, -.6, .52, .66, col, dark, dark);
+  if (kind === 'rabbit') for (const sx of [-1, 1]) box(sx * .2 - .05, sx * .2 + .05, -.74, -.66, .52, .95, col, dark, '#f7b6c8');
+  if (kind === 'hamster' || kind === 'bat') { for (const sx of [-1, 1]) box(sx * .25 - .03, sx * .25 + .03, -.82, -.76, .3, .6, '#55585f', '#55585f', '#55585f'); box(-.55, .55, -.88, -.7, .6, .66, kind === 'bat' ? '#3a3346' : dark, kind === 'bat' ? '#2b2533' : shade(col, -.45), kind === 'bat' ? '#3a3346' : dark); }
+  if (kind === 'bird') for (const sx of [-1, 1]) box(sx > 0 ? .5 : -.72, sx > 0 ? .72 : -.5, -.2, .2, .3, .34, '#fff6e0', '#e9dcc0', '#e9dcc0');
+  // piloto sentado bem dentro do kart, de costas (como no desenho reto)
+  const [px, py, pd] = P(0, -.02, .36);
+  items.push({ d: pd, draw: () => { c.save(); c.translate(px, py); c.scale(.86, .86); try { drawPet(c, { ...look, x: 0, y: -50, dir: 1, facing: 'back', pose: 'sit', mood: 'happy', elapsed: 0 }); } catch { } c.restore(); } });
+  items.sort((a, b) => b.d - a.d); for (const it of items) it.draw();
+  if (ghost) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(190,220,255,.35)'; c.fillRect(0, 0, 128, 150); }
+  const an = P(0, -.45, 0); cv.anchor = [an[0], an[1]]; cv.wheels = [-1, 1].map(sx => { const q = P(sx * .74, -.45 - .26, .04); return [q[0], q[1]]; });
+  return cv;
+}
+function convexHull(p) {
+  p = p.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+const DYAWS = [-.62, -.36, .36, .62];   // ângulos do kart virado durante a derrapagem
+function kartSprites(look, col, ghost) {
+  const flat = [-1, 0, 1].map(st => [0, 1].map(ph => { const cv = kartFrame(look, col, st, ph, ghost); cv.anchor = [64, 145.5]; cv.wheels = [[17, 145], [111, 145]]; return cv; }));
+  flat.turned = DYAWS.map(y => [0, 1].map(ph => kartFrame3D(look, col, y, ph, ghost)));
+  return flat;
+}
 function scenerySprite(kind) {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 96; const c = cv.getContext('2d'), ink = '#3f3328';
   const ov = (x, y, rx, ry, f) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = f; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ink; c.stroke(); };
@@ -334,6 +401,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 7 : 15));   // direção em que o kart realmente anda (escorrega um pouco)
     r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
     r.st += (steer - r.st) * Math.min(1, dt * 10);
+    r.dVis = (r.dVis || 0) + ((r.spin > 0 ? Math.sin(r.spin * Math.PI * 5) * .62 : r.drift ? r.dDir * .62 : 0) - (r.dVis || 0)) * Math.min(1, dt * 12);
     r.tr.step(r.x, r.y);
     const lat = lateral(tr, r);
     if (Math.abs(lat) > WALL) {   // cerca na beira da pista: o kart pula e, se vier rápido, rodopia
@@ -348,10 +416,9 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.puffT = (r.puffT || 0) - dt;
     if (r.puffT <= 0 && r.kind !== 'ghost' && r.v > 50) {
       const w = rearWheels(r);
-      if (r.drift) { const col = r.drift > 1.5 ? (Math.random() < .5 ? '#ff9a2a' : '#ffd34d') : r.drift > .7 ? (Math.random() < .5 ? '#5fb8ff' : '#bfe6ff') : '#ffffff'; for (const [x, y] of w) puff(x, y, col, 1.4, .25, 30, 30); r.puffT = .035; }
+      if (r.drift) r.puffT = .05;
       else if (off) { for (const [x, y] of w) puff(x, y, DUST[race.theme], 2.6, .5); r.puffT = .06; }
-      else if (Math.abs(r.st) > .7 && r.v > VMAX * .7) { for (const [x, y] of w) puff(x, y, 'rgba(235,235,240,.9)', 2.2, .45, 12); r.puffT = .07; }
-      else if (r.boost > 0) { for (const [x, y] of w) puff(x, y, Math.random() < .5 ? '#ffcf3a' : '#ff7b22', 1.6, .3, 10); r.puffT = .05; }
+      else if (r.boost > 0) { for (const [x, y] of w) puff(x, y, Math.random() < .5 ? '#ffcf3a' : '#ff7b22', 1, .25, 10); r.puffT = .05; }
     }
   }
   function cpuSteer(r, tr, ahead = 18) {
@@ -435,6 +502,16 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     }
     for (let i = 0; i < 4; i++) { const x = ((i * 97 - a * 160) % (W + 80) + W + 80) % (W + 80) - 40, y = 26 + i * 14; c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(x, y, 22, 7, 0, 0, 7); c.ellipse(x + 12, y - 5, 12, 7, 0, 0, 7); c.fill(); }
   }
+  // Raio de faísca (estrela pontuda) que pisca na roda: branco/amarelo no começo, azul depois de 0,7 s, laranja depois de 1,5 s.
+  function sparkBurst(x, y, w, t) {
+    const lvl = t > 1.5 ? 2 : t > .7 ? 1 : 0, cols = [['#fff6c2', '#ffd34d'], ['#d8f0ff', '#4fa8ff'], ['#fff1b0', '#ff6a1a']][lvl];
+    const R = w * (.25 + lvl * .08) * (.8 + Math.random() * .45), n = 7 + lvl * 2, rot = Math.random() * 7;
+    for (const [col, sc] of [[cols[1], 1], [cols[0], .55]]) {
+      c.beginPath();
+      for (let i = 0; i < n * 2; i++) { const a = rot + i / (n * 2) * Math.PI * 2, rr = i % 2 ? R * sc * .28 : R * sc * (.6 + Math.random() * .6); const px = x + Math.cos(a) * rr, py = y - Math.abs(Math.sin(a)) * rr * .9 + (Math.sin(a) > 0 ? rr * .2 : 0); i ? c.lineTo(px, py) : c.moveTo(px, py); }
+      c.closePath(); c.fillStyle = col; c.fill();
+    }
+  }
   function frame(now) {
     raf = requestAnimationFrame(frame); if (closed || !race) return;
     const dt = Math.min(.05, (now - race.last) / 1000); race.last = now;
@@ -452,7 +529,10 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     const fx = Math.cos(cam.a), fy = Math.sin(cam.a), objs = [];
     const proj = (x, y) => { const dx = x - cam.x, dy = y - cam.y, z = dx * fx + dy * fy; if (z < 30 || z > 1500) return null; const lx = dx * -fy + dy * fx, s = F / z; return { z, sx: (MW / 2 + lx * s) * SX, sy: (HZ + CAMH * s) * SY, s: s * SX }; };
     for (const o of race.scen) { const p = proj(o.x, o.y); if (p && (o.kind === 'gantry' || p.sx > -80 && p.sx < W + 80)) { const im = race.scenSp[o.kind], wu = o.kind === 'gantry' ? (WALL + 6) * 2 : SCEN_H[o.kind] * im.width / im.height; objs.push({ p, img: im, wu, hu: wu * im.height / im.width }); } }
-    for (const r of race.racers) { const p = proj(r.x, r.y); if (p) { const si = r.spin > 0 ? [0, 1, 2, 1][Math.floor(r.spin * 20) % 4] : r.drift ? (r.dDir > 0 ? 2 : 0) : r.st < -.35 ? 0 : r.st > .35 ? 2 : 1; objs.push({ p, img: r.sprites[si][Math.floor(r.odo / 7) % 2], wu: KART_W, hu: KART_H, r }); } }
+    for (const r of race.racers) { const p = proj(r.x, r.y); if (p) { const ph = Math.floor(r.odo / 7) % 2, yv = r.dVis || 0; let img;
+        if (Math.abs(yv) < .2) img = r.sprites[r.st < -.35 ? 0 : r.st > .35 ? 2 : 1][ph];
+        else { let k = 0; for (let q = 1; q < DYAWS.length; q++) if (Math.abs(DYAWS[q] - yv) < Math.abs(DYAWS[k] - yv)) k = q; img = r.sprites.turned[k][ph]; }
+        objs.push({ p, img, wu: KART_W * img.width / 128, hu: KART_H, r }); } }
     for (const f of race.fx) { const p = proj(f.x, f.y); if (p && p.z > CAMD * .7) objs.push({ p, f }); }
     objs.sort((a, b) => b.p.z - a.p.z); const bubbles = [];
     for (const o of objs) {
@@ -466,10 +546,12 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         const vib = race.cd > 0 ? Math.sin(performance.now() / 22 + r.odo) * .5 : r.tr.dist > HW && r.v > 60 ? Math.abs(Math.sin(r.odo / 3)) * -.8 : 0;   // motor tremendo, chão irregular
         c.translate(0, -r.hop * o.p.s + vib);
         const sq = r.squash > 0 ? 1 - r.squash * .9 : 1; if (sq !== 1) c.scale(1 / Math.sqrt(sq), sq);
-        if (r.drift) { const k = Math.min(1, r.drift * 5); c.transform(1 - .1 * k, 0, -r.dDir * .4 * k, 1, 0, 0); }   // derrapando: o kart aponta para dentro da curva, rodas no chão
         if (r.boost > 0) { c.fillStyle = Math.floor(race.t / 50) % 2 ? '#ffcf3a' : '#ff7b22'; for (const sx of [-.14, .14]) { c.beginPath(); c.ellipse(w * sx, -h * .02, w * .06, h * (.08 + Math.random() * .05), 0, 0, 7); c.fill(); } }
       }
-      if (o.r) c.drawImage(o.img, -w / 2, -h * .97, w, h); else c.drawImage(o.img, -w / 2, -h, w, h);   // a base das rodas encosta no chão
+      if (o.r) {   // a base das rodas encosta no chão
+        const k = w / o.img.width, ax = o.img.anchor[0] * k, ay = o.img.anchor[1] * k; c.drawImage(o.img, -ax, -ay, w, o.img.height * k);
+        if (o.r.drift > .05) for (const [wx, wy] of o.img.wheels) sparkBurst(wx * k - ax, wy * k - ay, w, o.r.drift);   // raios de faísca nas duas rodas de trás
+      } else c.drawImage(o.img, -w / 2, -h, w, h);
       if (o.r?.emo && race.t - o.r.emo.t < 1300 && o.p.z < 700) bubbles.push({ x: o.p.sx, y: o.p.sy - (h + o.r.hop * o.p.s), e: o.r.emo, w });
       if (o.r && o.r !== player && o.p.z < 520) { c.globalAlpha = 1; c.rotate(0); c.font = '700 10px system-ui'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.55)'; c.strokeText(o.r.name, 0, -h - 4); c.fillStyle = o.r.kind === 'ghost' ? '#cfe4ff' : '#fff'; c.fillText(o.r.name, 0, -h - 4); }
       c.restore();
