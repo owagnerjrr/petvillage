@@ -1,7 +1,7 @@
 import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
-import { kart, ablyTokenRequest } from './_kart.js';
+import { kart, ablyToken } from './_kart.js';
 // Recompensa diária (com sequência de dias), conquistas e presente de Natal.
 // As tabelas são criadas automaticamente na primeira chamada; nada existente é alterado.
 export const ACHIEVEMENTS={
@@ -42,7 +42,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return res.status(405).end();
  // TEMPORÁRIO, só no preview (nunca vai para produção): pedido de token para a sala de teste da página ably-teste.
- if(process.env.VERCEL_ENV==='preview'&&req.query?.ablytest)return res.json({token:ablyTokenRequest('teste-'+String(req.query.ablytest).slice(0,8),'kart:live:teste')});
+ if(process.env.VERCEL_ENV==='preview'&&req.query?.ablytest)return res.json({token:await ablyToken('teste-'+String(req.query.ablytest).slice(0,8),'kart:live:teste')});
  if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
  let sub;
  sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
