@@ -16,6 +16,21 @@ function ablyTokenRequest(clientId, channel) {
   const mac = createHmac('sha256', secret).update([keyName, ttl, capability, clientId, timestamp, nonce, ''].join('\n')).digest('base64');
   return { keyName, ttl, capability, clientId, timestamp, nonce, mac };
 }
+// O próprio servidor troca o pedido assinado por um token pronto na Ably: o aparelho só abre a conexão,
+// sem precisar falar com a parte de login da Ably (num celular essa etapa falhava). Erros ficam no log.
+export async function ablyToken(clientId, channel) {
+  const tr = ablyTokenRequest(clientId, channel); if (!tr) return null;
+  for (const host of ['https://rest.ably.io', 'https://main.realtime.ably.net']) {
+    try {
+      const r = await fetch(host + '/keys/' + encodeURIComponent(tr.keyName) + '/requestToken', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(tr), signal: AbortSignal.timeout(6000) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.token) return j;
+      console.error('[ably-token]', r.status, j.error?.code, j.error?.message);
+      if (r.status < 500) break;
+    } catch (e) { console.error('[ably-token]', host, e?.message); }
+  }
+  return tr;   // se a troca falhar, o aparelho ainda tenta pelo caminho antigo
+}
 const LIVE_MAX = 6;
 async function liveRoom(sql, me, roomId) {
   const [room] = await sql`SELECT r.id::text AS id,r.host_id::text AS host,r.track,r.status,extract(epoch FROM now()-r.created_at)::float AS age FROM kart_rooms r JOIN kart_room_members m ON m.room_id=r.id AND m.player_id=${me.id} WHERE r.id=${roomId}`;
@@ -189,13 +204,13 @@ export async function kart(sql, me, per, b, res) {
     try { const [nm] = await sql`SELECT coalesce(to_jsonb(a)->>'nickname','Um amigo') AS nick FROM players a WHERE a.id=${me.id}`;
       for (const f of ids) await notifyFriend(sql, f, `🔴 ${nm.nick} te chamou para correr ao vivo!`, `${TRACKS[track].name}. Toque aqui para entrar na sala.`, 'corrida', { urgent: true, url: '/?corrida=' + room.id }); } catch { }
     const r = await liveRoom(sql, me, room.id);
-    return res.json({ room: r, me: String(me.id), token: ablyTokenRequest(String(me.id), 'kart:live:' + room.id) });
+    return res.json({ room: r, me: String(me.id), token: await ablyToken(String(me.id), 'kart:live:' + room.id) });
   }
   if (action === 'kart_live_join' || action === 'kart_live_token') {
     const id = Number(b.roomId); if (!Number.isSafeInteger(id)) return res.status(400).json({ error: 'Sala inválida' });
     const r = await liveRoom(sql, me, id); if (!r) return res.status(404).json({ error: 'Sala não encontrada' });
     if (action === 'kart_live_join') { if (r.status !== 'open' || r.age > 600) return res.status(409).json({ error: 'Essa corrida já começou ou expirou' }); await sql`UPDATE kart_room_members SET joined=true WHERE room_id=${id} AND player_id=${me.id}`; }
-    return res.json({ room: r, me: String(me.id), token: ablyTokenRequest(String(me.id), 'kart:live:' + id) });
+    return res.json({ room: r, me: String(me.id), token: await ablyToken(String(me.id), 'kart:live:' + id) });
   }
   if (action === 'kart_live_start') {   // o dono da sala começa: ninguém mais entra
     const id = Number(b.roomId); await sql`UPDATE kart_rooms SET status='racing' WHERE id=${id} AND host_id=${me.id} AND status='open'`; return res.json({ ok: true });
