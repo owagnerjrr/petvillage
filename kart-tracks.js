@@ -12,18 +12,36 @@ export const SAMPLE_MS = 100;         // o fantasma guarda a posição a cada 10
 export const START_BACK = 60;         // o grid de largada fica um pouco antes da linha
 
 export const TRACKS = {
-  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', pts: [[170, 700], [165, 400], [250, 215], [470, 165], [660, 230], [770, 350], [890, 430], [900, 620], [830, 820], [610, 880], [350, 870]] },
-  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', pts: [[160, 650], [180, 330], [370, 170], [640, 175], [860, 250], [910, 440], [800, 590], [830, 770], [660, 890], [380, 880], [210, 830]] },
-  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', pts: [[150, 780], [150, 480], [260, 250], [500, 150], [760, 170], [890, 360], [850, 600], [640, 650], [560, 790], [420, 900], [250, 900]] },
-  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', pts: [[200, 800], [160, 560], [220, 320], [400, 170], [620, 190], [720, 320], [860, 370], [910, 560], [810, 780], [580, 880], [360, 870]] },
+  jardim: { name: 'Circuito do Jardim', icon: '🌳', theme: 'grass', pts: [[150, 780], [140, 500], [180, 250], [300, 140], [430, 150], [480, 290], [490, 450], [540, 575], [660, 575], [710, 450], [720, 290], [780, 160], [890, 180], [930, 360], [900, 600], [850, 810], [680, 900], [450, 890], [260, 880]] },
+  praia: { name: 'Volta da Praia', icon: '🏖️', theme: 'sand', pts: [[160, 700], [150, 400], [260, 200], [500, 140], [760, 160], [900, 290], [870, 430], [700, 450], [560, 490], [530, 580], [600, 660], [760, 670], [870, 720], [880, 850], [600, 910], [360, 900], [220, 840]] },
+  horta: { name: 'Horta Maluca', icon: '🥕', theme: 'farm', pts: [[150, 850], [140, 600], [260, 480], [160, 340], [200, 170], [400, 130], [510, 230], [620, 250], [700, 160], [860, 170], [910, 380], [770, 520], [880, 690], [820, 880], [620, 910], [510, 800], [390, 800], [280, 900]] },
+  neve: { name: 'Pista Nevada', icon: '⛄', theme: 'snow', pts: [[200, 860], [140, 620], [160, 380], [260, 180], [470, 140], [570, 300], [500, 460], [600, 600], [760, 520], [750, 360], [790, 220], [880, 170], [960, 280], [950, 540], [880, 760], [700, 900], [520, 920], [350, 900]] },
 };
 export const TRACK_IDS = Object.keys(TRACKS);
 
+function resample(pts, step) {
+  const out = [], n = pts.length; let carry = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], L = Math.hypot(b.x - a.x, b.y - a.y);
+    let t = carry; while (t < L) { out.push({ x: a.x + (b.x - a.x) * t / L, y: a.y + (b.y - a.y) * t / L }); t += step; }
+    carry = t - L;
+  }
+  return out;
+}
+function smooth(pts, k, passes) {
+  const n = pts.length;
+  for (let p = 0; p < passes; p++) {
+    const out = [];
+    for (let i = 0; i < n; i++) { let x = 0, y = 0; for (let j = -k; j <= k; j++) { const q = pts[(i + j + n) % n]; x += q.x; y += q.y; } out.push({ x: x / (2 * k + 1), y: y / (2 * k + 1) }); }
+    pts = out;
+  }
+  return pts;
+}
 // Linha central suavizada (Catmull-Rom fechada), amostrada a cada ~4 unidades.
 const cache = {};
 export function buildTrack(id) {
   if (cache[id]) return cache[id];
-  const P = TRACKS[id].pts.map(([x, y]) => [x * SCALE, y * SCALE]), n = P.length, raw = [];
+  const P = TRACKS[id].pts.map(([x, y]) => [x * SCALE, y * SCALE]), n = P.length; let raw = [];
   for (let i = 0; i < n; i++) {
     const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
     const seg = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), steps = Math.max(4, Math.ceil(seg / 4));
@@ -33,6 +51,8 @@ export function buildTrack(id) {
       raw.push({ x: f(p0[0], p1[0], p2[0], p3[0]), y: f(p0[1], p1[1], p2[1], p3[1]) });
     }
   }
+  // Reamostra a cada 4 unidades e suaviza (média móvel) para as curvas ficarem redondas, sem "quinas".
+  raw = smooth(resample(raw, 4), 24, 3);
   let d = 0;
   for (let i = 0; i < raw.length; i++) { if (i) d += Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y); raw[i].d = d; }
   const len = d + Math.hypot(raw[0].x - raw[raw.length - 1].x, raw[0].y - raw[raw.length - 1].y);
