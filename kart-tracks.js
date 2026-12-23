@@ -119,7 +119,7 @@ export function checkGhost(trackId, ghost, timeMs) {
     const [x, y] = ghost[k], [px, py] = ghost[k - 1];
     const mv = Math.hypot(x - px, y - py);
     if (mv > maxStep) return 'Velocidade impossível';
-    if (mv > fastStep && ++fast > LAPS * 260) return 'Turbo demais';     // turbos das setas e das derrapagens (no máximo ~9,5 s por volta)
+    if (mv > fastStep && ++fast > ghost.length * .45) return 'Turbo demais';     // turbos das setas e das derrapagens (no máximo ~9,5 s por volta)
     const delta = pt.step(x, y);
     if (delta > maxStep * 1.3) return 'Cortou caminho';
     if (pt.dist > HW * 3) return 'Saiu demais da pista';
