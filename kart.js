@@ -94,16 +94,11 @@ function kartFrame(look, col, steer, phase, ghost) {
   if (ghost) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(190,220,255,.35)'; c.fillRect(0, 0, 128, 150); }
   return cv;
 }
-// Personalidade de cada kart: enfeites da espécie, emblema e bandeirinha balançando na antena.
+// Personalidade de cada kart: enfeites da espécie e emblema na traseira.
 const EMBLEM = { cat: '🐟', dog: '🦴', fox: '🔥', rabbit: '🥕', hamster: '🌻', bird: '🪶', bat: '🦇' };
 function deco(c, kind, col, dark, phase, steer, rr, ink) {
   const poly = (pts, f) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = f; c.fill(); c.lineWidth = 2.5; c.strokeStyle = ink; c.stroke(); };
-  // antena com bandeirinha (2 fases de vento)
-  const ax = 112, top = 34, wave = phase ? 3 : -3;
-  c.strokeStyle = ink; c.lineWidth = 2.5; c.beginPath(); c.moveTo(ax, 104); c.quadraticCurveTo(ax + 2 - steer * 3, 70, ax - steer * 6, top); c.stroke();
-  const fx = ax - steer * 6;
-  poly([[fx, top], [fx - 22, top + 2 + wave], [fx - 26, top + 9], [fx - 20, top + 15 - wave], [fx, top + 14]], col);
-  c.font = '11px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(EMBLEM[kind] || '⭐', fx - 12, top + 8);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
   // emblema da espécie no lugar do número
   c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 121, 8, 0, 7); c.fill(); c.lineWidth = 2; c.strokeStyle = ink; c.stroke();
   c.font = '10px system-ui'; c.fillText(EMBLEM[kind] || '⭐', 64, 122);
@@ -308,21 +303,42 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     for (let k = 0; k < (hard ? 7 : 4); k++) puff(r.x, r.y, ['#ffd34d', '#fff6a8', '#ffffff'][k % 3], 2.2, .55, 45 + Math.random() * 30, 60);
     if (r === race.player) { race.shake = hard ? .3 : .15; sound?.bump?.(); }
   }
+  // Derrapagem (só o seu kart): segure a curva em velocidade, o kart dá um pulinho e escorrega; ao soltar, ganha um miniturbo
+  // (azul depois de 0,7 s, laranja depois de 1,5 s). Também há "escorregada": o kart aponta para um lado e anda um pouco para o outro.
+  function drift(r, dt, off) {
+    const inp = Math.abs(r.inp) === 1 ? r.inp : 0;
+    r.idleT = inp ? 0 : (r.idleT || 0) + dt;
+    if (!r.drift) {
+      r.holdT = inp && inp === r.holdDir ? (r.holdT || 0) + dt : 0; r.holdDir = inp;
+      if (inp && r.holdT > .28 && r.v > VMAX * .6 && !off && r.spin <= 0 && r.hop <= 0) { r.drift = .001; r.dDir = inp; r.hv = 55; r.hop = .5; }
+      return null;
+    }
+    // continua derrapando enquanto algum botão estiver apertado: para dentro fecha a curva, para fora abre; soltando, sai o turbo
+    if (r.idleT > .12 || r.v < VMAX * .4 || off || r.spin > 0) {
+      const lvl = r.drift > 1.5 ? 2 : r.drift > .7 ? 1 : 0; r.drift = 0; r.holdT = 0;
+      if (lvl && !off) { r.boost = Math.max(r.boost, lvl === 2 ? 1 : .55); r.boostK = lvl === 2 ? .9 : .6; sound?.boost?.(); emote(r, lvl === 2 ? '🔥' : '💨'); }
+      return null;
+    }
+    const before = r.drift; r.drift += dt; if ((before < .7 && r.drift >= .7) || (before < 1.5 && r.drift >= 1.5)) sound?.tap?.();
+    return inp === r.dDir ? r.dDir * 1.35 : inp ? r.dDir * .3 : r.dDir * .8;
+  }
   function stepKart(r, steer, dt, tr) {
     if (r.spin > 0) { r.spin -= dt; steer = 0; }
     const off = r.tr.dist > HW, onPad = !off && Math.abs(lateral(tr, r)) < 24 && [...race.padSet].some(i => { let d = Math.abs(i - r.tr.i); d = Math.min(d, tr.m - d); return d <= 4; });
-    if (onPad && r.boost <= 0) { r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
+    if (r.kind === 'me') { const d = drift(r, dt, off); if (d != null) steer = d; }
+    if (onPad && r.boost <= 0) { r.boostK = 1; r.boost = 1.1; if (r.kind === 'me') sound?.boost?.(); if (Math.random() < .5) emote(r, '🔥'); }
     r.boost = Math.max(0, r.boost - dt);
-    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VBOOST : off ? VOFF : VMAX; if (r.kind === 'cpu') top *= r.skill; top *= 1 - .06 * Math.abs(steer);
+    let top = r.spin > 0 ? VOFF * .6 : r.boost > 0 ? VMAX + (VBOOST - VMAX) * (r.boostK ?? 1) : off ? VOFF : VMAX; if (r.kind === 'cpu') top *= r.skill; top *= 1 - .06 * Math.abs(steer);
     r.v += r.v < top ? Math.min(top - r.v, (r.boost > 0 ? 340 : 200) * dt) : -Math.min(r.v - top, 360 * dt);
-    r.a += steer * 2.3 * Math.min(1, Math.max(.35, r.v / 120)) * dt;
-    r.x += Math.cos(r.a) * r.v * dt; r.y += Math.sin(r.a) * r.v * dt; r.odo += r.v * dt;
+    r.a += steer * 2.7 * Math.min(1, Math.max(.45, r.v / 100)) * dt;
+    r.mv ??= r.a; r.mv += angDiff(r.mv, r.a) * Math.min(1, dt * (r.drift ? 5 : off ? 6 : 11));   // direção em que o kart realmente anda (escorrega um pouco)
+    r.x += Math.cos(r.mv) * r.v * dt; r.y += Math.sin(r.mv) * r.v * dt; r.odo += r.v * dt;
     r.st += (steer - r.st) * Math.min(1, dt * 10);
     r.tr.step(r.x, r.y);
     const lat = lateral(tr, r);
     if (Math.abs(lat) > WALL) {   // cerca na beira da pista: o kart pula e, se vier rápido, rodopia
       const p = tr.pts[r.tr.i], k = Math.sign(lat) * WALL; r.x = p.x - Math.sin(p.a) * k; r.y = p.y + Math.cos(p.a) * k; r.tr.step(r.x, r.y);
-      if ((r.bumpT || 0) <= 0) { const hard = r.v > VMAX * .8 && Math.abs(angDiff(p.a, r.a)) > .45; r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); }
+      r.mv = r.a; r.drift = 0; if ((r.bumpT || 0) <= 0) { const hard = r.v > VMAX * .8 && Math.abs(angDiff(p.a, r.a)) > .45; r.v *= hard ? .4 : .6; r.bumpT = .35; bump(r, hard); }
     }
     r.bumpT = Math.max(0, (r.bumpT || 0) - dt);
     // pulinho (gravidade) e "amassadinha" ao cair
@@ -332,7 +348,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
     r.puffT = (r.puffT || 0) - dt;
     if (r.puffT <= 0 && r.kind !== 'ghost' && r.v > 50) {
       const w = rearWheels(r);
-      if (off) { for (const [x, y] of w) puff(x, y, DUST[race.theme], 2.6, .5); r.puffT = .06; }
+      if (r.drift) { const col = r.drift > 1.5 ? (Math.random() < .5 ? '#ff9a2a' : '#ffd34d') : r.drift > .7 ? (Math.random() < .5 ? '#5fb8ff' : '#bfe6ff') : '#ffffff'; for (const [x, y] of w) puff(x, y, col, 1.4, .25, 30, 30); r.puffT = .035; }
+      else if (off) { for (const [x, y] of w) puff(x, y, DUST[race.theme], 2.6, .5); r.puffT = .06; }
       else if (Math.abs(r.st) > .7 && r.v > VMAX * .7) { for (const [x, y] of w) puff(x, y, 'rgba(235,235,240,.9)', 2.2, .45, 12); r.puffT = .07; }
       else if (r.boost > 0) { for (const [x, y] of w) puff(x, y, Math.random() < .5 ? '#ffcf3a' : '#ff7b22', 1.6, .3, 10); r.puffT = .05; }
     }
@@ -340,6 +357,13 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
   function cpuSteer(r, tr, ahead = 18) {
     const p = tr.pts[(r.tr.i + ahead) % tr.m], tx = p.x - Math.sin(p.a) * r.lane, ty = p.y + Math.cos(p.a) * r.lane;
     return Math.max(-1, Math.min(1, angDiff(r.a, Math.atan2(ty - r.y, tx - r.x)) * 2.2));
+  }
+  // Piloto automático que derrapa (só para os testes automáticos).
+  function driftBot(r, tr) {
+    const a = cpuSteer(r, tr), k = curvature(tr)[(r.tr.i + 25) % tr.m];
+    if (!r.drift) return Math.abs(k) > 1 / 330 && a * Math.sign(k) > -.2 ? Math.sign(k) : a;
+    if (Math.abs(k) < 1 / 700) return 0;
+    return a * r.dDir > .25 ? r.dDir : -r.dDir;
   }
   function ghostAt(g, t) {
     const n = g.samples.length, f = Math.min(n - 1, t / SAMPLE_MS), i = Math.floor(f), j = Math.min(n - 1, i + 1), u = f - i, A = g.samples[i], B = g.samples[j];
@@ -352,8 +376,8 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
       race.acc -= DT;
       if (race.cd > 0) { race.cd -= DT; if (race.cd <= 0) for (const r of racers) emote(r, ['😆', '💪', '😼', '🤩', '😤'][Math.floor(Math.random() * 5)], true); continue; }
       race.t += DT * 1000;
-      const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, cpuSteer(player, tr)) : input();
-      player.steer += (want - player.steer) * Math.min(1, DT * 9);
+      const want = race.done || globalThis.__pvKartAuto ? (player.lane ??= 0, globalThis.__pvKartAuto === 'drift' && !race.done ? driftBot(player, tr) : cpuSteer(player, tr)) : input();
+      player.inp = Math.sign(Math.round(want * 1.6)) * (Math.abs(want) > .6 ? 1 : .5); player.steer += (want - player.steer) * Math.min(1, DT * 16);
       if (race.done && player.hop <= 0 && player.hv <= 0 && Math.random() < DT * 2) player.hv = 70;   // comemora pulando
       stepKart(player, player.steer, DT, tr);
       for (const r of racers) {
@@ -441,7 +465,7 @@ export function openKart({ pet, me = 'Você', online, call, petLook, onCoins, on
         if (r.kind === 'ghost') c.globalAlpha = .55;
         const vib = race.cd > 0 ? Math.sin(performance.now() / 22 + r.odo) * .5 : r.tr.dist > HW && r.v > 60 ? Math.sin(r.odo / 3) * 1.4 : Math.sin(r.odo / 9) * .4;   // motor tremendo, chão irregular
         c.translate(0, -r.hop * o.p.s + vib);
-        const tilt = r.st * .07 + (r === player ? 0 : angDiff(cam.a, r.a) * .12); c.rotate(Math.max(-.22, Math.min(.22, tilt)));
+        const tilt = r.st * .07 + (r.drift ? r.dDir * .16 : 0) + angDiff(r.mv ?? r.a, r.a) * .9 + (r === player ? 0 : angDiff(cam.a, r.a) * .12); c.rotate(Math.max(-.36, Math.min(.36, tilt)));
         const sq = r.squash > 0 ? 1 - r.squash * .9 : 1; c.scale(r.spin > 0 ? Math.cos(r.spin * Math.PI * 4) : 1, sq); if (sq !== 1) c.scale(1 / Math.sqrt(sq), 1);
         if (r.boost > 0) { c.fillStyle = Math.floor(race.t / 50) % 2 ? '#ffcf3a' : '#ff7b22'; for (const sx of [-.14, .14]) { c.beginPath(); c.ellipse(w * sx, -h * .02, w * .06, h * (.08 + Math.random() * .05), 0, 0, 7); c.fill(); } }
       }
