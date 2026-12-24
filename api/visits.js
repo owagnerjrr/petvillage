@@ -34,6 +34,10 @@ export default async function handler(req,res){
  }
  const [visit]=await sql`SELECT host_id FROM visits WHERE visitor_id=${me.id} AND expires_at>now() AND EXISTS(SELECT 1 FROM friendships f WHERE f.status='accepted' AND ((f.requester=${me.id} AND f.recipient=visits.host_id) OR (f.recipient=${me.id} AND f.requester=visits.host_id)))`;
  const host=visit?.host_id||me.id;
+ // Quem está com o jogo aberto agora (atualizado a cada consulta, no máximo 1 vez a cada 20 s): o visitante fica sabendo se o dono está online.
+ let hostOnline=null;try{if(!globalThis.__pvPresence){await sql`CREATE TABLE IF NOT EXISTS presence (player_id uuid PRIMARY KEY REFERENCES players(id),seen_at timestamptz NOT NULL DEFAULT now())`;globalThis.__pvPresence=true}
+  await sql`INSERT INTO presence(player_id,seen_at) VALUES(${me.id},now()) ON CONFLICT(player_id) DO UPDATE SET seen_at=now() WHERE presence.seen_at<now()-interval '20 seconds'`;
+  if(host!==me.id){const [h]=await sql`SELECT seen_at>now()-interval '45 seconds' AS online FROM presence WHERE player_id=${host}`;hostOnline=!!h?.online}}catch{hostOnline=null}
  const pets=await sql`SELECT p.id,p.owner_id,p.name,p.species,p.color,p.born_at,p.fed_at,p.watered_at,p.sick_since,p.cold_since,p.blanket FROM pets p WHERE p.died_at IS NULL AND (p.owner_id=${host} OR EXISTS(SELECT 1 FROM visits v JOIN friendships f ON f.status='accepted' AND ((f.requester=v.visitor_id AND f.recipient=v.host_id) OR (f.recipient=v.visitor_id AND f.requester=v.host_id)) WHERE v.visitor_id=p.owner_id AND v.host_id=${host} AND v.expires_at>now()))`;
  // Acessórios que cada bichinho está usando (gorro, laço, colar...) para os amigos verem igual ao dono.
  try{const own=[...new Set(pets.map(x=>x.owner_id))];if(own.length){const eq=await sql`SELECT owner_id,item FROM inventory WHERE equipped AND qty>0 AND owner_id = ANY(${own}::uuid[])`;for(const x of pets)x.acc=eq.filter(e=>e.owner_id===x.owner_id).map(e=>e.item)}}catch{}
@@ -42,6 +46,6 @@ export default async function handler(req,res){
  let reactions=[];try{reactions=await sql`SELECT player_id AS owner_id,emoji,(extract(epoch FROM at)*1000)::bigint AS at FROM reactions WHERE host_id=${host} AND at>now()-interval '25 seconds'`}catch{reactions=[]}
  // Convite para corrida ao vivo que ainda está esperando (o jogo mostra um aviso na hora, sem precisar abrir o kart).
  let kartInvite=null;try{if(!globalThis.__pvKartCols){await sql`ALTER TABLE IF EXISTS kart_room_members ADD COLUMN IF NOT EXISTS declined boolean NOT NULL DEFAULT false`;globalThis.__pvKartCols=true}[kartInvite]=await sql`SELECT r.id::text AS id,r.track,coalesce(to_jsonb(a)->>'nickname',split_part(a.display_name,' ',1),'Um amigo') AS nick FROM kart_room_members m JOIN kart_rooms r ON r.id=m.room_id JOIN players a ON a.id=r.host_id WHERE m.player_id=${me.id} AND NOT m.joined AND NOT m.declined AND r.host_id<>${me.id} AND r.status='open' AND r.created_at>now()-interval '5 minutes' ORDER BY r.created_at DESC LIMIT 1`}catch{kartInvite=null}
- return res.json({hostId:host,pets,decor,reactions,kartInvite:kartInvite||null});
+ return res.json({hostId:host,pets,decor,reactions,kartInvite:kartInvite||null,hostOnline});
  }catch{return res.status(500).json({error:'Falha ao acessar jardim'})}
 }
