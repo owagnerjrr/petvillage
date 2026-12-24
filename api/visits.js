@@ -37,7 +37,9 @@ export default async function handler(req,res){
  // Quem está com o jogo aberto agora (atualizado a cada consulta, no máximo 1 vez a cada 20 s): o visitante fica sabendo se o dono está online.
  let hostOnline=null;try{if(!globalThis.__pvPresence){await sql`CREATE TABLE IF NOT EXISTS presence (player_id uuid PRIMARY KEY REFERENCES players(id),seen_at timestamptz NOT NULL DEFAULT now())`;globalThis.__pvPresence=true}
   await sql`INSERT INTO presence(player_id,seen_at) VALUES(${me.id},now()) ON CONFLICT(player_id) DO UPDATE SET seen_at=now() WHERE presence.seen_at<now()-interval '20 seconds'`;
-  if(host!==me.id){const [h]=await sql`SELECT seen_at>now()-interval '45 seconds' AS online FROM presence WHERE player_id=${host}`;hostOnline=!!h?.online}}catch{hostOnline=null}
+  if(host!==me.id){const [h]=await sql`SELECT seen_at>now()-interval '45 seconds' AS online FROM presence WHERE player_id=${host}`;hostOnline=!!h?.online;
+   // O dono está visitando outro jardim? Então ele não está em casa para ver quem chegou.
+   const [aw]=await sql`SELECT 1 AS x FROM visits WHERE visitor_id=${host} AND expires_at>now()`;if(aw&&hostOnline)hostOnline='away'}}catch{hostOnline=null}
  const pets=await sql`SELECT p.id,p.owner_id,p.name,p.species,p.color,p.born_at,p.fed_at,p.watered_at,p.sick_since,p.cold_since,p.blanket FROM pets p WHERE p.died_at IS NULL AND (p.owner_id=${host} OR EXISTS(SELECT 1 FROM visits v JOIN friendships f ON f.status='accepted' AND ((f.requester=v.visitor_id AND f.recipient=v.host_id) OR (f.recipient=v.visitor_id AND f.requester=v.host_id)) WHERE v.visitor_id=p.owner_id AND v.host_id=${host} AND v.expires_at>now()))`;
  // Acessórios que cada bichinho está usando (gorro, laço, colar...) para os amigos verem igual ao dono.
  try{const own=[...new Set(pets.map(x=>x.owner_id))];if(own.length){const eq=await sql`SELECT owner_id,item FROM inventory WHERE equipped AND qty>0 AND owner_id = ANY(${own}::uuid[])`;for(const x of pets)x.acc=eq.filter(e=>e.owner_id===x.owner_id).map(e=>e.item)}}catch{}
