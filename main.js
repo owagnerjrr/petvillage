@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-03';let reported=0;
+const VERSION='2027-01-04';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -515,12 +515,20 @@ function applyLayout(){if(decorHidden!==!!hostDecor){decorHidden=!!hostDecor;$('
  if(gw!==appliedGarden||ok!==gardenOwnedKey){appliedGarden=gw;gardenOwnedKey=ok;const G=N.setGardenLayout(gw,own);   // comedouro, laguinho e lanterna mudam também para os bichos e a luz
   Object.assign(Wild.FEEDER,{x:G.feeder.x,y:G.feeder.y-2});Object.assign(Wild.POND,{x:G.pond.x,y:G.pond.y});Object.assign(Wild.LAMP,{x:G.lantern.x,y:G.lantern.y-1});
   Object.assign(Brain.FEEDER_ROOF,{x:G.feeder.x,y:G.feeder.y});Object.assign(Brain.FEEDER_HANG,{x:G.feeder.x,y:G.feeder.y})}}
-function drawBox(back){const d=N.depthAt('house',BOX.y),w=30*d,h=26*d,x=BOX.x,y=BOX.y,dk=timeState().dark*.3,col=a=>mixc(a,dk);
- if(back){c.save();c.globalAlpha=.25;oval(x,y+2,w+6,6*d,'#3b2a20');c.restore();
-  c.fillStyle=col('#a77845');c.fillRect(x-w,y-h-9*d,w*2,9*d);c.fillStyle=col('#5e3f22');c.fillRect(x-w+3,y-h-7*d,w*2-6,7*d);
-  c.fillStyle=col('#c99a5b');c.beginPath();c.moveTo(x-w,y-h-9*d);c.lineTo(x-w-10*d,y-h-20*d);c.lineTo(x-w+12*d,y-h-16*d);c.lineTo(x-w+12*d,y-h-9*d);c.fill();c.beginPath();c.moveTo(x+w,y-h-9*d);c.lineTo(x+w+9*d,y-h-21*d);c.lineTo(x+w-13*d,y-h-15*d);c.lineTo(x+w-13*d,y-h-9*d);c.fill();return}
- c.fillStyle=col('#c99a5b');c.fillRect(x-w,y-h,w*2,h);c.fillStyle=col('#b5864c');c.fillRect(x-w,y-h,w*2,3*d);c.fillRect(x-2*d,y-h,4*d,h);
- c.strokeStyle='#674939';c.lineWidth=1.5;c.strokeRect(x-w,y-h,w*2,h);c.fillStyle=col('#e8d2a6');c.fillRect(x+w-16*d,y-h+8*d,10*d,6*d);c.fillStyle=col('#9a7040');c.fillRect(x+w-14*d,y-h+10*d,6*d,1);c.fillRect(x+w-14*d,y-h+12*d,4*d,1)}
+// Caixa de papelão (o gato adora entrar): abas abertas com contorno, fita, sombra e lateral em volume, para ser lida como caixa (antes parecia uma mancha no tapete).
+function drawBox(back){const d=N.depthAt('house',BOX.y),w=30*d,h=26*d,x=BOX.x,y=BOX.y,dk=timeState().dark*.3,col=a=>mixc(a,dk),ln=mixc('#6b4a2c',dk);
+ const flap=(pts,fill)=>{c.fillStyle=col(fill);c.beginPath();pts.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.fill();c.lineWidth=1.4;c.strokeStyle=ln;c.stroke()};
+ if(back){c.save();c.globalAlpha=.28;oval(x+3*d,y+2,w+8,7*d,'#3b2a20');c.restore();
+  const top=y-h-9*d;flap([[x-w,top],[x+w,top],[x+w-6*d,top-12*d],[x-w+6*d,top-12*d]],'#b88a50');   // aba de trás, em pé
+  c.fillStyle=col('#4a321c');c.fillRect(x-w+2,top+1,w*2-4,9*d);   // o fundo escuro de dentro
+  flap([[x-w,top+1],[x-w-11*d,top-14*d],[x-w+9*d,top-17*d],[x-w+12*d,top+1]],'#d3a465');flap([[x+w,top+1],[x+w+10*d,top-15*d],[x+w-9*d,top-17*d],[x+w-12*d,top+1]],'#c89858');return}
+ const top=y-h;c.fillStyle=col('#d1a061');c.fillRect(x-w,top,w*2,h);
+ c.fillStyle=col('#b9884e');c.fillRect(x+w-7*d,top,7*d,h);   // lateral na sombra (volume)
+ c.fillStyle=col('#e9cf98');c.fillRect(x-2.5*d,top,5*d,h);   // fita
+ c.fillStyle=col('#e6c58a');c.fillRect(x-w,top,w*2,2.5*d);   // borda clara de cima
+ c.lineWidth=1.6;c.strokeStyle=ln;c.strokeRect(x-w,top,w*2,h);c.beginPath();c.moveTo(x+w-7*d,top);c.lineTo(x+w-7*d,y);c.stroke();
+ c.fillStyle=col('#f3e4c4');c.fillRect(x-w+5*d,top+8*d,11*d,8*d);c.strokeStyle=col('#a77845');c.lineWidth=1;c.strokeRect(x-w+5*d,top+8*d,11*d,8*d);   // etiqueta
+ c.fillStyle=col('#a77845');c.beginPath();c.arc(x-w+10.5*d,top+12.6*d,1.8*d,0,7);c.fill();for(const[a,b]of[[-2.2,-2.6],[0,-3.4],[2.2,-2.6]]){c.beginPath();c.arc(x-w+10.5*d+a*d,top+12.6*d+b*d,.9*d,0,7);c.fill()}}   // patinha carimbada
 const mixc=(hex,k)=>{const n=parseInt(hex.slice(1),16),r=n>>16&255,g=n>>8&255,b=n&255,t=[58,53,80];return'rgb('+[r,g,b].map((v,i)=>Math.round(v+(t[i]-v)*k)).join(',')+')'};
 const WILD_OK=new Set(['walk','explore','sit','sniff','sniffwalk','wag','stand','alert','hop','peck','seek','groom','lie','stretch','yawn']);
 const wildSfx=k=>{if(k==='buzz'||Math.random()<.7)Sound.sfx[k]?.()};
@@ -594,7 +602,7 @@ function bdayCard(){const B=bdayInfo();if(!B||B.done)return;const k='pv-bday-'+B
 function welcomeBack(away){if(!p||p.died||away<3*H||Brain.isAsleep(motion)||p.sickSince||p.coldSince||motion.onBed)return;const t=performance.now();Brain.start(motion,'welcome',t,ctxFor());setTimeout(()=>{Sound.voice(KIND[p.species],ageStage(ageDays()),'happy');for(let i=0;i<4;i++)sparks.push({x:motion.fx+(i-1.5)*14,y:motion.fy-70-i*6,t0:performance.now()+i*180,k:'heart'});toast(p.name+' sentiu sua falta! 💛',3000)},1200)}
 function wildTick(m,t,dt,ctx,scene,ts){if(!welcomeDone&&p&&!p.died&&bootSeen!==null){welcomeDone=true;welcomeBack(Date.now()-bootSeen)}if(!m.tricks&&p?.species)syncTricks();
  const hr=new Date().getHours(),pets=[m,...visitors.map(v=>guestBrain(v,t))];
- Wild.stepWorld(wild,t,dt,{scene,night:ts.night,dusk:hr>=18&&hr<20,raining:raining(),wet:false,temp:weather.temp,season:season(new Date(),coords?.lat),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),flowers:hasDecor('flores')},pets,wildSfx);
+ Wild.stepWorld(wild,t,dt,{scene,waste:scene==='house'?(p.waste||[]).filter(w=>w.scene==='house'):null,night:ts.night,dusk:hr>=18&&hr<20,raining:raining(),wet:false,temp:weather.temp,season:season(new Date(),coords?.lat),feeder:hasDecor('comedouro'),pond:hasDecor('laguinho'),lantern:hasDecor('lanterna'),flowers:hasDecor('flores')},pets,wildSfx);
  if(m.ate&&t-m.ate<100){m.ate=0;Sound.sfx.snap();sparks.push({x:m.fx,y:m.fy-60,t0:t,k:'heart'})}
  if((scene!=='garden'&&scene!=='house')||t<wildAt||!p||p.died)return;
  wildAt=t+3500+Math.random()*5000;
