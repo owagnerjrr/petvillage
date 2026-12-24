@@ -219,6 +219,8 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'lanterna', stored: true }); ok(r.code === 409, 'não guarda o que não tem');
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'laguinho', stored: false }); ok(r.body.items.find(i => i.item === 'laguinho').stored === false, 'traz de volta');
   await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');
+  { const vb = r.body.pets.map(x => x.owner_id); ok(vb.includes(a.id) && vb.includes(b.id), 'visitante vê o bichinho do dono e o seu');
+    const ra = await call(visits, 'A', 'GET'); const va = ra.body.pets.map(x => x.owner_id); ok(ra.body.hostId === a.id && va.includes(b.id), 'dono vê o bichinho de quem está visitando'); }
   await call(visits, 'B', 'POST', { action: 'leave' });
   // Acessórios combinados: um por região (cabeça, pescoço, enfeite)
   const eq = r => r.body.items.filter(i => i.equipped).map(i => i.item).sort().join(',');
