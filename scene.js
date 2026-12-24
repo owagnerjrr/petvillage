@@ -60,10 +60,14 @@ function skyColors(ts, cls) {
 // ---------- Cache de camadas ----------
 const cache = {};
 let SCALE = 1;
-export function setScale(k) { if (k !== SCALE) { SCALE = k; for (const x of Object.keys(cache)) delete cache[x]; } }
+export function setScale(k) { if (k !== SCALE) { SCALE = k; for (const x of Object.keys(cache)) { try { cache[x].width = cache[x].height = 0; } catch { } delete cache[x]; } } }
+// Guarda até 2 versões de cada camada (a atual e a próxima, preparada antes): assim a troca de horário não trava.
+const born = {};
 function layer(key, draw) {
   if (cache[key]) return cache[key];
-  for (const k of Object.keys(cache)) if (k.split('|')[0] === key.split('|')[0]) delete cache[k];
+  const pre = key.split('|')[0], same = Object.keys(cache).filter(k => k.split('|')[0] === pre).sort((a, b) => born[a] - born[b]);
+  while (same.length >= 2) { const k = same.shift(); try { cache[k].width = cache[k].height = 0; } catch { } delete cache[k]; delete born[k]; }   // libera a memória na hora (evita a faxina pesada depois)
+  born[key] = performance.now();
   const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W * SCALE, H * SCALE) : Object.assign(document.createElement('canvas'), { width: W * SCALE, height: H * SCALE });
   const lc = cv.getContext('2d'); lc.scale(SCALE, SCALE); draw(lc);
   return (cache[key] = cv);
@@ -307,6 +311,15 @@ function ceilingLamp(c, ts, on, t) {
 // nos minijogos, o fim da tela ficava sem fundo e os petiscos deixavam rastro.
 const ctxScale = c => { try { return c.getTransform().d || 1; } catch { return SCALE; } };
 function extend(c, L) { const FH = c.canvas.height / ctxScale(c); if (FH > H) { c.save(); c.imageSmoothingEnabled = false; c.drawImage(L, 0, (H - 2) * SCALE, W * SCALE, 2 * SCALE, 0, H, W, FH - H); c.restore(); } }
+// Prepara (num momento livre) a camada do próximo horário, para a troca de 10 em 10 minutos não dar travadinha.
+let warmCv = null;
+const warm = L => { try { warmCv ??= Object.assign(document.createElement('canvas'), { width: 2, height: 2 }); warmCv.getContext('2d').drawImage(L, 0, 0, 2, 2); } catch { } return L; };   // já manda a imagem para a placa de vídeo
+export function prewarmBackdrop(sceneName, env, part) {
+  const { ts, cls } = env, bucket = Math.floor(ts.h * 6);
+  if (sceneName === 'house') { const wl = env.room?.wall || '', fl = env.room?.floor || ''; warm(layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl))); return; }
+  if (part !== 'land') warm(layer(`sky|${bucket}|${cls}`, cc => skyLayer(cc, ts, cls)));
+  if (part !== 'sky') warm(layer(`land|${bucket}|${cls}|${env.season}`, cc => gardenLand(cc, ts, cls, env.season)));
+}
 // ---------- API principal ----------
 export function drawBackdrop(c, sceneName, t, env) {
   const { ts, cls } = env, bucket = Math.floor(ts.h * 6);   // refaz a cada 10 minutos

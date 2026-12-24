@@ -1,14 +1,14 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-06';let reported=0;
+const VERSION='2027-01-07';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
 import {setupSocial} from './social.js';
 import * as N from './nav.js';
 import * as Brain from './brain.js';
-import {drawBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason,LAMP_SPOT,setScale as setSceneScale} from './scene.js';
+import {drawBackdrop,prewarmBackdrop,drawAtmosphere,props,timeState,weatherClass,isWet,weatherIcon,season,isNewYearSeason,fireworkRate,fireworkSlot,fireworkAt,isCarnival,isCarnivalSeason,LAMP_SPOT,setScale as setSceneScale} from './scene.js';
 import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
@@ -401,6 +401,10 @@ function notifLabel(){const on=!!localStorage.getItem('pv-notif');$('notif').tex
 $('notifsocial').onclick=async()=>{const off=!localStorage.getItem('pv-social-off');try{const reg=await navigator.serviceWorker?.ready,sub=await reg?.pushManager?.getSubscription();if(sub&&social?.online())await social.call('push',{action:'social',endpoint:sub.endpoint,on:!off});if(off)localStorage.setItem('pv-social-off','1');else localStorage.removeItem('pv-social-off');notifLabel();toast(off?'Avisos dos amigos desligados':'👥 Você vai saber quando um amigo visitar, mandar presente ou cuidar de '+(p?.name||'seu bichinho'),4500)}catch(e){reportError(e,'notifsocial');toast('Não foi possível mudar agora')}};
 $('restart').onclick=()=>{p=null;localStorage.removeItem('petvillage-v1');$('farewell').hidden=true;show()};$('wait').onclick=()=>{$('farewell').hidden=true;$('info').onclick=()=>$('farewell').hidden=false};
 function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.name+' partiu. Cada carinho permanecerá na sua memória.';$('farewell').hidden=false;$('nav').hidden=true}}showFarewell();
+// A cada 30 s, num momento livre, prepara o cenário dos próximos minutos (céu e jardim mudam de 10 em 10 min).
+setInterval(()=>{if(document.hidden||!p||fullLayers.length)return;const soon=new Date(Date.now()+150000),ts=timeState(soon);if(Math.floor(ts.h*6)===Math.floor(timeState().h*6))return;
+ const env={ts,cls:weatherClass(weather.code),season:season(soon,coords?.lat),room:hostDecor?null:{wall:p?.layout?.wall,floor:p?.layout?.floor}},idle=f=>(window.requestIdleCallback||setTimeout)(f,{timeout:2000});
+ if(indoors)idle(()=>prewarmBackdrop('house',env));else{idle(()=>prewarmBackdrop('garden',env,'sky'));setTimeout(()=>idle(()=>prewarmBackdrop('garden',env,'land')),700)}},30000);
 needs();setInterval(needs,30000);setInterval(dirtTick,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);setTimeout(bdayCard,5000);setTimeout(showNews,4200);setInterval(bdayCard,60000);setTimeout(carnivalCard,6500);setInterval(carnivalCard,60000);
 
 // ---------- Desenho auxiliar ----------
@@ -696,7 +700,10 @@ let lastT=0,hudAt=0,portraitAt=0;
 let lastDraw=0,dtCap=40;const BUSY=new Set(['ball','fetch','airball','frolic','chase','hunt','run','box','spin','binky','welcome','fly','food','water','medicine','greet','dash','wheel','zoomies','stalk']);
 // Celular mais fraco: se desenhar em alta definição pesar, volta sozinho para a definição normal.
 let qSum=0,qN=0;function quality(ms){if(K<2)return;qSum+=ms;if(++qN<180)return;const avg=qSum/qN;qSum=qN=0;if(avg>12){lowRes=true;try{localStorage.setItem('pv-sd','1')}catch{}fitCanvas()}}
-function targetFps(){const m=motion,idle=Date.now()-lastActive;if(idle<8000||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
+// 60 quadros sempre que o bichinho estiver se mexendo (andando a 30 ele parecia dar travadinhas); 30 só parado, 12 dormindo.
+let pfx=0,pfy=0,movedAt=0;
+function targetFps(){const m=motion,idle=Date.now()-lastActive,now=performance.now();if(Math.abs(m.fx-pfx)+Math.abs(m.fy-pfy)>.05||m.jump)movedAt=now;pfx=m.fx;pfy=m.fy;
+ if(idle<8000||now-movedAt<600||BUSY.has(m.beh)||visitors.length||sparks.length)return 60;if(Brain.isAsleep(m))return 12;return 30}
 // Com um minijogo/corrida em tela cheia por cima, o jardim de trás não é desenhado (economiza bateria e evita travadas).
 const fullLayers=document.getElementsByClassName('mgbox');
 function frame(t){if(fullLayers.length){lastDraw=t;requestAnimationFrame(frame);return}const fps=targetFps();if(fps<60&&t-lastDraw<1000/fps-4){requestAnimationFrame(frame);return}dtCap=fps<60?1000/fps+20:40;lastDraw=t;try{const a=performance.now();drawFrame(t);quality(performance.now()-a)}catch(err){reportError(err,'frame');if(!frame.warned){frame.warned=true;toast('Algo deu errado ao desenhar. Recarregue a página.',6000)}}requestAnimationFrame(frame)}
