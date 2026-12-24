@@ -81,6 +81,7 @@ export function spawn(type, t, env = {}) {
 }
 
 // Anda o mundo um passo. pets = cérebros dos animais na cena (o seu e as visitas).
+let W_waste = [];
 function spawnIndoor(type, t) {
   const g = N.randomFree('house');
   const c = { type, t0: t, x: Math.random() < .5 ? WINDOW.x - 40 : WINDOW.x + 40, y: WINDOW.y, z: WINDOW.z, dir: 1, phase: rnd(0, 6), spooked: 0, dead: false, indoor: true, state: 'fly', life: rnd(40000, 90000), goal: { x: g.x, y: g.y, z: rnd(40, 150) } };
@@ -97,6 +98,7 @@ function stepIndoor(c, t, dt, pets, sound, still) {
   if (c.state === 'rest') { if (t > c.restUntil) { c.state = 'fly'; c.goal = null; } }
   else {
     const sp = c.type === 'mosca' ? .09 : .04;
+    if (c.type === 'mosca' && c.goal && c.goal.waste == null && W_waste.length) { const w = W_waste[Math.floor(Math.random() * W_waste.length)]; c.goal = { x: w.x + rnd(-10, 10), y: w.y + rnd(-4, 4), z: rnd(6, 26), waste: 1 }; }   // ronda a sujeira
     if (!c.goal || flyTo(c.goal, sp)) {
       if (c.goal && Math.random() < (c.type === 'moth' ? .5 : .3)) { c.state = 'rest'; c.restUntil = t + rnd(2000, 5000); }
       const win = Math.random() < (c.type === 'moth' ? .6 : .3), g = N.randomFree('house');
@@ -110,12 +112,14 @@ function stepIndoor(c, t, dt, pets, sound, still) {
 export function stepWorld(W, t, dt, env, pets, sound) {
   if (env.scene === 'house') {
     if (W.where !== 'house') { W.list.length = 0; W.next = {}; W.where = 'house'; }
-    const want = { mosca: !env.night && env.season !== 'winter' && (env.temp == null || env.temp >= 18), moth: env.night };
+    // Mosquinha só aparece quando tem cocô ou xixi dentro de casa; limpou, ela vai embora pela janela.
+    const want = { mosca: !!env.waste?.length && !env.night, moth: env.night };
+    W.waste = env.waste || [];
     for (const type of Object.keys(HOUSE_LIMIT)) {
       if (!want[type]) continue; if (W.next[type] == null) W.next[type] = t + rnd(4000, 15000);
       if (W.list.filter(c => c.type === type).length < HOUSE_LIMIT[type] && t > W.next[type]) { W.list.push(spawnIndoor(type, t)); W.next[type] = t + rnd(...HOUSE_GAP[type]); }
     }
-    for (const c of W.list) stepIndoor(c, t, dt, pets, sound, want[c.type]);
+    W_waste = W.waste; for (const c of W.list) stepIndoor(c, t, dt, pets, sound, want[c.type]);
     W.list = W.list.filter(c => !c.dead); return;
   }
   if (env.scene !== 'garden') { W.list.length = 0; return; }
