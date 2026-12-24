@@ -221,6 +221,12 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');
   { const vb = r.body.pets.map(x => x.owner_id); ok(vb.includes(a.id) && vb.includes(b.id), 'visitante vê o bichinho do dono e o seu');
     const ra = await call(visits, 'A', 'GET'); const va = ra.body.pets.map(x => x.owner_id); ok(ra.body.hostId === a.id && va.includes(b.id), 'dono vê o bichinho de quem está visitando'); }
+  await q`UPDATE presence SET seen_at=now()-interval '2 minutes' WHERE player_id=${b.id}`;
+  { const rc = await call(visits, 'A', 'GET'); ok(!rc.body.pets.some(x => x.owner_id === b.id), 'visitante que saiu do jogo some do jardim do dono'); }
+  await call(visits, 'B', 'GET'); { const rd = await call(visits, 'A', 'GET'); ok(rd.body.pets.some(x => x.owner_id === b.id), 'visitante que volta aparece de novo'); }
+  await call(visits, 'B', 'POST', { action: 'leave' });
+  { const re = await call(visits, 'A', 'GET'); ok(!re.body.pets.some(x => x.owner_id === b.id), 'visitante que fecha o jogo sai na hora');
+    const rf = await call(visits, 'B', 'GET'); ok(rf.body.hostId === b.id && rf.body.pets.every(x => x.owner_id === b.id), 'bichinho do visitante volta só para o jardim dele'); }
   await call(visits, 'B', 'POST', { action: 'leave' });
   // Acessórios combinados: um por região (cabeça, pescoço, enfeite)
   const eq = r => r.body.items.filter(i => i.equipped).map(i => i.item).sort().join(',');
