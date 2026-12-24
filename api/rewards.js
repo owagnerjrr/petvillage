@@ -1,7 +1,7 @@
 import { notifyFriend } from './_push.js';
 import { neon } from '@neondatabase/serverless';
 import { identify } from './_auth.js';
-import { kart } from './_kart.js';
+import { kart, ablyToken } from './_kart.js';
 // Recompensa diária (com sequência de dias), conquistas e presente de Natal.
 // As tabelas são criadas automaticamente na primeira chamada; nada existente é alterado.
 export const ACHIEVEMENTS={
@@ -17,6 +17,7 @@ const GAMES={chuva:{secs:MG_SECONDS-3,max:MG_MAX,per:1/3},esconde:{secs:12,max:1
 // Missões: o progresso vem só do que o servidor registrou (cuidados e presentes), então não dá para trapacear.
 export const MISSIONS={
  d_food:{a:'food',n:2,r:10},d_water:{a:'water',n:2,r:10},d_love:{a:'love',n:5,r:10},d_play:{a:'play',n:3,r:10},d_clean:{a:'clean',n:1,r:10},
+ d_mini:{a:'mini',n:1,r:10},d_walk:{a:'walk',n:1,r:10},d_kart:{a:'kart',n:1,r:12},
  d_friend:{a:'friend',n:1,r:15},d_gift:{a:'gift',n:1,r:15},d_all:{a:'all',n:3,r:20},
  fs_comer:{a:'fs',n:1,r:10,first:true},fs_carinho:{a:'fs',n:1,r:10,first:true},fs_loja:{a:'fs',n:1,r:10,first:true},fs_album:{a:'fs',n:1,r:10,first:true},fs_truque:{a:'fs',n:1,r:10,first:true},fs_amigo:{a:'fs',n:1,r:10,first:true},fs_all:{a:'fs',n:6,r:30,first:true},
  w_love:{a:'love',n:25,r:40,week:true},w_play:{a:'play',n:12,r:40,week:true},w_days:{a:'days',n:5,r:50,week:true},w_friend:{a:'friend',n:3,r:40,week:true},w_clean:{a:'clean',n:5,r:40,week:true}
@@ -26,7 +27,7 @@ export const ALBUM=['borboleta_amarela','borboleta_branca','borboleta_azul','bor
 // Truques: cada um precisa de 5 treinos, com pelo menos 2 h entre um treino e outro do mesmo truque.
 const FIRST=['fs_comer','fs_carinho','fs_loja','fs_album','fs_truque','fs_amigo'];
 export const TRICKS=['sentar','deitar','rolar','girar','pular','voar'];
-const pickDaily=(owner,day,social)=>{const pool=['d_food','d_water','d_love','d_play','d_clean'];let h=0;for(const ch of owner+day)h=(h*31+ch.charCodeAt(0))>>>0;
+const pickDaily=(owner,day,social)=>{const pool=['d_food','d_water','d_love','d_play','d_clean','d_mini','d_walk','d_kart'];let h=0;for(const ch of owner+day)h=(h*31+ch.charCodeAt(0))>>>0;
  const out=[];while(out.length<(social?2:3)){const k=pool.splice(h%pool.length,1)[0];out.push(k);h=(h*1103515245+12345)>>>0}
  if(social)out.push(h%2?'d_friend':'d_gift');return out};                 // 7º dia seguido rende mais
 let ready=false;
@@ -41,6 +42,8 @@ async function migrate(sql){if(ready)return;
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return res.status(405).end();
+ // TEMPORÁRIO, só no preview (nunca vai para produção): pedido de token para a sala de teste da página ably-teste.
+ if(process.env.VERCEL_ENV==='preview'&&req.query?.ablytest)return res.json({token:await ablyToken('teste-'+String(req.query.ablytest).slice(0,8),'kart:live:teste')});
  if(!process.env.DATABASE_URL||!process.env.GOOGLE_CLIENT_ID)return res.status(503).json({error:'Servidor não configurado'});
  let sub;
  sub=(await identify(req,neon(process.env.DATABASE_URL)))?.sub;if(!sub)return res.status(401).json({error:'Sessão inválida'});
@@ -56,8 +59,13 @@ export default async function handler(req,res){
    FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND (ce.created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date GROUP BY 1,2`;
   const [x]=await sql`SELECT (SELECT count(DISTINCT (created_at AT TIME ZONE 'America/Sao_Paulo')::date) FROM care_events WHERE actor_id=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date>=${per.week}::date)::int AS days,
    (SELECT count(*) FROM gifts WHERE sender=${me.id} AND (created_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date)::int AS gd`;
+  // Minijogos, passeios e corridas terminados hoje (cada tabela só existe depois do primeiro uso de alguém).
+  const today=async q=>{try{return (await q)[0].n}catch{return 0}};
+  x.mg=await today(sql`SELECT count(*)::int AS n FROM minigame_plays WHERE owner_id=${me.id} AND finished_at IS NOT NULL AND (finished_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`);
+  x.wk=await today(sql`SELECT count(*)::int AS n FROM walks WHERE owner_id=${me.id} AND finished_at IS NOT NULL AND (finished_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`);
+  x.kt=await today(sql`SELECT count(*)::int AS n FROM kart_runs WHERE owner_id=${me.id} AND finished_at IS NOT NULL AND (finished_at AT TIME ZONE 'America/Sao_Paulo')::date=${per.day}::date`);
   const claims=new Set((await sql`SELECT id,to_char(period,'YYYY-MM-DD') AS period FROM mission_claims WHERE owner_id=${me.id} AND (period>=${per.week}::date OR period='2000-01-01')`).map(r=>r.id+'@'+r.period));
-  const count=(a,week)=>a==='days'?x.days:a==='gift'?x.gd:a==='friend'?ev.filter(e=>e.friend).reduce((s,e)=>s+(week?e.w:e.d),0):ev.filter(e=>e.action===a&&!e.friend).reduce((s,e)=>s+(week?e.w:e.d),0);
+  const count=(a,week)=>a==='days'?x.days:a==='gift'?x.gd:a==='mini'?x.mg:a==='walk'?x.wk:a==='kart'?x.kt:a==='friend'?ev.filter(e=>e.friend).reduce((s,e)=>s+(week?e.w:e.d),0):ev.filter(e=>e.action===a&&!e.friend).reduce((s,e)=>s+(week?e.w:e.d),0);
   // Primeiros passos (uma vez só na vida da conta): ensinam o básico do jogo.
   let fs={};try{[fs]=await sql`SELECT EXISTS(SELECT 1 FROM care_events ce JOIN pets p ON p.id=ce.pet_id WHERE ce.actor_id=${me.id} AND p.owner_id=${me.id} AND ce.action='food') AS comer,
    EXISTS(SELECT 1 FROM care_events ce WHERE ce.actor_id=${me.id} AND ce.action='love') AS carinho,
@@ -83,7 +91,9 @@ export default async function handler(req,res){
   if(!rows.length)return res.status(409).json({error:'Recompensa de hoje já resgatada',...await state()});
   const reward=DAILY[(rows[0].streak-1)%7];
   await sql`UPDATE pets SET coins=coins+${reward} WHERE id=${me.pet_id}`;
-  return res.json(await state({reward}));
+  // 7 dias seguidos: Medalha de dedicação (uma vez; acessório exclusivo, não se compra).
+  let medal=false;if(rows[0].streak%7===0){medal=(await sql`INSERT INTO inventory(owner_id,item,qty) VALUES(${me.id},'medalha',1) ON CONFLICT DO NOTHING RETURNING item`).length>0}
+  return res.json(await state({reward,medal}));
  }
  if(action==='achievement'){
   if(typeof id!=='string'||!Object.hasOwn(ACHIEVEMENTS,id))return res.status(400).json({error:'Conquista inválida'});

@@ -44,6 +44,15 @@ r = await call(shop, 'A', 'POST', { action: 'equip', item: 'chapeu' }); ok(r.bod
 r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.body.reward === 5 && r.body.daily.streak === 1, 'recompensa diária');
 r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.code === 409, 'um resgate por dia');
 await q`UPDATE daily_rewards SET last_day=last_day-1`; r = await call(rewards, 'A', 'POST', { action: 'daily' }); ok(r.body.daily.streak === 2 && r.body.reward === 7, 'sequência cresce');
+// 7º dia seguido: medalha de dedicação (uma vez só) e o 14º não dá outra
+for (let k = 3; k <= 7; k++) { await q`UPDATE daily_rewards SET last_day=last_day-1`; r = await call(rewards, 'A', 'POST', { action: 'daily' }); }
+ok(r.body.daily.streak === 7 && r.body.medal === true && r.body.reward === 30, 'sétimo dia: medalha + 30 moedas');
+r = await call(shop, 'A', 'GET'); ok(r.body.items.some(i => i.item === 'medalha'), 'medalha vai para a mochila');
+r = await call(shop, 'A', 'POST', { action: 'buy', item: 'medalha' }); ok(r.code === 400, 'medalha não se compra');
+r = await call(shop, 'A', 'POST', { action: 'equip', item: 'medalha' }); ok(r.body.items.find(i => i.item === 'medalha').equipped, 'medalha pode ser usada');
+// missões novas: minijogo, passeio e corrida contam pelo que o servidor registrou
+r = await call(rewards, 'A', 'GET'); { const ids = r.body.missions.daily.map(m => m.id); ok(ids.length === 4 && ids.includes('d_all'), 'missões do dia: 3 + bônus'); }
+
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.body.reward === 10, 'conquista paga');
 r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok(r.body.reward === 0, 'conquista paga uma vez');
 // Código de amizade curto (6 caracteres), com o antigo ainda aceito.
@@ -169,6 +178,9 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
     if (M) for (let i = 0; i < k.n; i++) await call(care, 'A', 'POST', { petId: pa.id, action: M });
     if (k.id === 'd_friend') { await call(visits, 'A', 'POST', { action: 'join', hostId: b.id }); r = await call(care, 'A', 'POST', { petId: bp.id, action: 'water' }); ok(r.code === 200, 'cuida do amigo'); }
     if (k.id === 'd_gift') { r = await call(friends, 'A', 'POST', { action: 'gift', playerId: b.id, item: 'petisco' }); ok(r.code === 200, 'manda presente'); }
+    if (k.id === 'd_mini') { await q`CREATE TABLE IF NOT EXISTS minigame_plays (id bigserial PRIMARY KEY,owner_id uuid NOT NULL,day date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,score integer,reward integer NOT NULL DEFAULT 0)`; await q`INSERT INTO minigame_plays(owner_id,day,finished_at,score) VALUES(${a.id},current_date,now(),10)`; }
+    if (k.id === 'd_walk') { await q`CREATE TABLE IF NOT EXISTS walks (id bigserial PRIMARY KEY,owner_id uuid NOT NULL,place text NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,reward integer NOT NULL DEFAULT 0)`; await q`INSERT INTO walks(owner_id,place,finished_at) VALUES(${a.id},'parque',now())`; }
+    if (k.id === 'd_kart') { await q`CREATE TABLE IF NOT EXISTS kart_runs (id bigserial PRIMARY KEY,owner_id uuid NOT NULL,track text NOT NULL,week date NOT NULL,started_at timestamptz NOT NULL DEFAULT now(),finished_at timestamptz,time_ms integer,ghost jsonb,reward integer NOT NULL DEFAULT 0)`; await q`INSERT INTO kart_runs(owner_id,track,week,finished_at,time_ms) VALUES(${a.id},'jardim',current_date,now(),99000)`; }
     r = await call(rewards, 'A', 'POST', { action: 'mission', id: k.id }); ok(r.code === 200 && r.body.reward === k.reward, 'missão cumprida paga: ' + k.id);
     r = await call(rewards, 'A', 'POST', { action: 'mission', id: k.id }); ok(r.code === 409, 'missão paga uma vez: ' + k.id);
   }
@@ -201,6 +213,11 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   ok(meRow && meRow.album >= 1 && meRow.tricks === 1 && bRow && !r.body.board.some(x => x.google_subject || x.email), 'quadro dos amigos com álbum e truques, sem dados privados');
   ok(r.body.board.every(x => x.me || r.body.friends.some(f => f.id === x.id && f.status === 'accepted')), 'quadro só mostra amigos aceitos');
   r = await call(shop, 'A', 'POST', { action: 'buy', item: 'laguinho' }); ok(r.code === 200 && r.body.items.some(i => i.item === 'laguinho'), 'compra decoração nova');
+  // Guardar e trazer de volta (o item continua seu; visitas não veem o que está guardado)
+  r = await call(shop, 'A', 'POST', { action: 'store', item: 'laguinho', stored: true }); ok(r.code === 200 && r.body.items.find(i => i.item === 'laguinho').stored === true, 'guarda decoração');
+  r = await call(shop, 'A', 'POST', { action: 'store', item: 'chapeu', stored: true }); ok(r.code === 400, 'acessório não se guarda');
+  r = await call(shop, 'A', 'POST', { action: 'store', item: 'lanterna', stored: true }); ok(r.code === 409, 'não guarda o que não tem');
+  r = await call(shop, 'A', 'POST', { action: 'store', item: 'laguinho', stored: false }); ok(r.body.items.find(i => i.item === 'laguinho').stored === false, 'traz de volta');
   await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');
   await call(visits, 'B', 'POST', { action: 'leave' });
   // Acessórios combinados: um por região (cabeça, pescoço, enfeite)

@@ -454,7 +454,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // espécie (acompanham todos os movimentos). top/bottom: topo e queixo; w: meia largura.
 // ---------------------------------------------------------------------------
 // Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
-export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco' };
+export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco', medalha: 'neck' };
 const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
@@ -529,6 +529,12 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     c.translate(cx - w * .5, top + 5);
     for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 - .3; K.oval(Math.cos(a) * 5, Math.sin(a) * 5, 4, 4, T('#f7a8c4'), INK); }
     K.oval(0, 0, 2.6, 2.6, '#f6d34a', INK); K.poly([[2, 4], [7, 9], [5, 10], [1, 5]], '#5f9e4a');
+  } else if (acc === 'medalha') {                  // medalha de 7 dias seguidos: fitinha e medalha dourada com estrela
+    c.translate(cx, bottom - 1);
+    if (!back) { K.poly([[-7, -3], [-2, -3], [1, 6], [-4, 6]], T('#3f7fd9'), INK); K.poly([[7, -3], [2, -3], [-1, 6], [4, 6]], T('#d94b5e'), INK);
+      K.oval(0, 9, 6.2, 6.2, '#f2c14e', INK); K.oval(0, 9, 4.2, 4.2, '#ffd970');
+      K.poly([[0, 5.6], [1, 8], [3.4, 8.2], [1.6, 9.7], [2.2, 12], [0, 10.7], [-2.2, 12], [-1.6, 9.7], [-3.4, 8.2], [-1, 8]], '#c98a1b'); K.rect(-2.6, 6.8, 1.2, 1.2, '#fff6c8'); }
+    else K.rect(-w * .6, -2, w * 1.2, 3, T('#3f7fd9'));
   } else if (acc === 'gravata') {                  // gravatinha borboleta no pescoço
     c.translate(cx, bottom - 1);
     if (!back) { K.poly([[0, 0], [-11, -7], [-11, 7]], T('#d9455f'), INK); K.poly([[0, 0], [11, -7], [11, 7]], T('#d9455f'), INK); K.rect(-9, -1, 3, 2, '#f7a1b2'); K.rect(6, -1, 3, 2, '#f7a1b2'); K.oval(0, 0, 3, 3.2, '#f2c14e', INK); }
