@@ -27,10 +27,12 @@ function askNickname(force){return new Promise(done=>{if(document.querySelector(
  if(force)card.append(button('Cancelar',()=>{box.remove();done()}));
  box.append(card);document.body.append(box);setTimeout(()=>input.focus(),50)})}
 async function afterLogin(initial){let j=await api('pet');me=j.player;if(!j.pet&&getPet()&&!getPet().id){let p=getPet();j=await api('pet',{name:p.name,species:({Gato:'cat',Cachorro:'dog',Raposa:'fox',Coelho:'rabbit',Hamster:'hamster',Calopsita:'cockatiel',Morcego:'bat'})[p.species],color:p.color})}if(j.pet)onPet(j.pet);else onPet(null);onLogin?.();if(!me.nickname)askNickname(false);if(initial)api('friends').then(g=>{if(g.gifts?.length)onEvent('gifts',g.gifts)}).catch(()=>{});if(initial)sheet.hidden=true;else await list();await sync();loop()}
-// Consulta o jardim a cada 15 s (assim o convite da corrida ao vivo chega rápido) e, para poupar o banco, para de vez com a tela escondida ou sem toque há 5 minutos.
+// Consulta o jardim a cada 15 s (assim o convite da corrida ao vivo e as visitas chegam rápido).
 let lastInput=Date.now(),company=false,paused=false;
 // Visitando (ou com visita em casa) a consulta continua mesmo sem toque por até 30 min: antes parava em 5 min e a visita expirava sozinha.
-function loop(){clearTimeout(timer);if(!token||!me)return;const together=(host&&host!==me.id)||company,idle=Date.now()-lastInput>(together?1800000:300000);if(document.hidden||idle){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},15000)}
+// Com a tela aberta, nunca para de vez: sem toque há 5 min passa a consultar a cada 45 s (antes parava e quem estava
+// só olhando o jardim não via o amigo chegar). Com visita, a cada 15 s. Tela escondida ou 1 h sem toque: para.
+function loop(){clearTimeout(timer);if(!token||!me)return;const together=(host&&host!==me.id)||company,quiet=Date.now()-lastInput;if(document.hidden||quiet>3600000){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},together||quiet<300000?15000:45000)}
 function wake(){lastInput=Date.now();if(paused&&token&&me){paused=false;sync().catch(()=>{}).finally(loop)}}
 for(const ev of ['pointerdown','keydown','touchstart'])addEventListener(ev,wake,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else loop()});
