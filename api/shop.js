@@ -5,7 +5,8 @@ import { identify } from './_auth.js';
 import { CATALOG, loadCatalog, inSeason, slotOf } from './_catalog.js';
 export { CATALOG };
 let ready=false;
-async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;ready=true}
+const STORABLE=['caixa','tapete','camaluxo','laguinho','flores','comedouro','lanterna'];
+async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;await sql`ALTER TABLE IF EXISTS inventory ADD COLUMN IF NOT EXISTS stored boolean NOT NULL DEFAULT false`;ready=true}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  if(!['GET','POST'].includes(req.method))return res.status(405).end();
@@ -16,7 +17,7 @@ export default async function handler(req,res){
  const sql=neon(process.env.DATABASE_URL);await migrate(sql);
  const [me]=await sql`SELECT a.id,p.id AS pet_id,p.coins FROM players a JOIN pets p ON p.owner_id=a.id AND p.died_at IS NULL WHERE a.google_subject=${sub}`;
  if(!me)return res.status(409).json({error:'Adote um bichinho primeiro'});
- const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped FROM inventory WHERE owner_id=${me.id} AND qty>0`});
+ const list=async()=>({coins:(await sql`SELECT coins FROM pets WHERE id=${me.pet_id}`)[0].coins,items:await sql`SELECT item,qty,equipped,stored FROM inventory WHERE owner_id=${me.id} AND qty>0`});
  if(req.method==='GET')return res.json(await list());
  const C=await loadCatalog(sql),b=req.body||{},{action,item}=b,c=typeof item==='string'&&Object.hasOwn(C.catalog,item)?C.catalog[item]:null;   // hasOwn: impede nomes como 'constructor'
  if(action==='buy'){
@@ -38,6 +39,13 @@ export default async function handler(req,res){
   else{const same=C.accessories.filter(k=>slotOf(C.catalog,k)===slotOf(C.catalog,item));
    if(!(await sql`SELECT 1 FROM inventory WHERE owner_id=${me.id} AND item=${item} AND qty>0`).length)return res.status(409).json({error:'Você não tem esse item'});
    await sql`UPDATE inventory SET equipped=(item=${item}) WHERE owner_id=${me.id} AND item = ANY(${same})`}
+  return res.json(await list());
+ }
+ // Guardar / trazer de volta uma decoração comprada (não perde a compra).
+ if(action==='store'){
+  if(!STORABLE.includes(item))return res.status(400).json({error:'Esse item não pode ser guardado'});
+  const rows=await sql`UPDATE inventory SET stored=${!!b.stored},updated_at=now() WHERE owner_id=${me.id} AND item=${item} AND qty>0 RETURNING item`;
+  if(!rows.length)return res.status(409).json({error:'Você não tem esse item'});
   return res.json(await list());
  }
  if(action==='use'){
