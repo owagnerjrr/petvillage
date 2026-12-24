@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-07';let reported=0;
+const VERSION='2027-01-08';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -883,7 +883,8 @@ function drawDecorHandles(t){const L=editing.draft,bad=new Set(clashes(L));c.sav
   const lbl=DECOR_NAME[k].slice(DECOR_NAME[k].indexOf(' ')+1),lw=c.measureText(lbl).width+10;c.fillStyle='rgba(60,40,30,.75)';c.fillRect(x-lw/2,y-hh-13,lw,11);c.fillStyle='#fff';c.fillText(lbl,x,y-hh-4)}
  c.restore()}
 // Guardar / trazer de volta decorações compradas (o item continua seu).
-function storeSheet(names,owned){const box=document.createElement('div');box.className='nickbox';const d=document.createElement('div');const h=document.createElement('h2');h.textContent='📦 Guardar itens';const tip=document.createElement('p');tip.textContent='Guarde o que não quer ver agora. O item continua seu e volta quando você quiser.';d.append(h,tip);
+function storeSheet(names,owned){const box=document.createElement('div');box.className='nickbox';box.style.zIndex='70';   /* acima da camada do modo Decorar (antes ficava por baixo e não recebia toque) */
+ const d=document.createElement('div');d.style.position='relative';const h=document.createElement('h2');h.textContent='📦 Guardar itens';const xb=document.createElement('button');xb.textContent='✕';xb.setAttribute('aria-label','Fechar');xb.style.cssText='position:absolute;right:10px;top:10px;width:36px;height:36px;padding:0;border-radius:50%';xb.onclick=()=>box.remove();d.append(xb);const tip=document.createElement('p');tip.textContent='Guarde o que não quer ver agora. O item continua seu e volta quando você quiser.';d.append(h,tip);
  const draw=()=>{d.querySelectorAll('.srow').forEach(e=>e.remove());for(const k of owned){const st=p.stored?.includes(k),r=document.createElement('div');r.className='srow';r.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0';const n=document.createElement('span');n.textContent=names[k]+(st?' · guardado':'');const b=document.createElement('button');b.textContent=st?'Trazer de volta':'Guardar';b.style.cssText='flex:0 0 auto;padding:6px 12px';
   b.onclick=async()=>{b.disabled=true;try{if(!social?.online())throw Error('Entre com Google para guardar itens');invSet(await social.call('shop',{action:'store',item:k,stored:!st}));appliedLayout=null;applyLayout();Sound.sfx.tap();toast(st?names[k]+' voltou ✨':names[k]+' guardado 📦',2200)}catch(e){toast(e.message)}draw()};r.append(n,b);d.insertBefore(r,close)}};
  const close=document.createElement('button');close.textContent='Pronto';close.onclick=()=>box.remove();d.append(close);box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box);draw()}
