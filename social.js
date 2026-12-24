@@ -35,7 +35,12 @@ let lastInput=Date.now(),company=false,paused=false;
 function loop(){clearTimeout(timer);if(!token||!me)return;const together=(host&&host!==me.id)||company,quiet=Date.now()-lastInput;if(document.hidden||quiet>3600000){paused=true;timer=null;return}paused=false;timer=setTimeout(()=>{sync().catch(()=>{}).finally(loop)},together||quiet<300000?15000:45000)}
 function wake(){lastInput=Date.now();if(paused&&token&&me){paused=false;sync().catch(()=>{}).finally(loop)}}
 for(const ev of ['pointerdown','keydown','touchstart'])addEventListener(ev,wake,{passive:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else loop()});
+// Saiu do jogo durante uma visita: avisa o servidor na hora, e o bichinho volta para o próprio jardim.
+// Uma olhadinha rápida em outro app (menos de 1 min) mantém a visita; mais que isso, volta para casa.
+let hiddenSince=0;
+function leaveNow(){if(token&&me&&host&&host!==me.id)try{fetch('/api/visits',{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{"action":"leave"}'})}catch{}}
+addEventListener('pagehide',leaveNow);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(hiddenSince&&Date.now()-hiddenSince>60000&&me&&host&&host!==me.id){host=null;paused=true}hiddenSince=0;wake()}else{hiddenSince=Date.now();loop()}});
 async function sync(){if(!token)return;if(host&&host!==me.id)await api('visits',{action:'join',hostId:host});let j=await api('visits');host=j.hostId;const others=j.pets.filter(p=>p.owner_id!==me.id);company=others.length>0;onVisitors(others,host===me.id);onReactions(j.reactions||[],me.id,host!==me.id||company);onDecor(j.hostId!==me.id?(j.decor||[]):null);onCareTarget(host===me.id?null:j.pets.find(p=>p.owner_id===host)||null);onKartInvite(j.kartInvite||null);onHostOnline(host!==me.id?j.hostOnline:null,j.pets.find(p=>p.owner_id===host)||null)}
 // Tela de amigos: seu código, convite, convites recebidos e cartões com o retrato de cada animal.
 const KIND={cockatiel:'bird'},COLORS={Laranja:'#e6b37a',Cinza:'#a4a6af',Preto:'#51505b',Creme:'#e6d6b5',Caramelo:'#cf9650',Marrom:'#957768',Branco:'#e4ddd0',Ruiva:'#db7940','Ártica':'#dddcd8',Bege:'#d6c5bb',Dourado:'#c99b69',Lutino:'#eee3b8','Cara branca':'#f4f1e8',Grafite:'#777080'},SPECIES={cat:'Gato',dog:'Cachorro',fox:'Raposa',rabbit:'Coelho',hamster:'Hamster',cockatiel:'Calopsita',bat:'Morcego'};
