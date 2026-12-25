@@ -273,10 +273,21 @@ export function props(sceneName, env) {
     } },
     { id: 'bed', y: L.bed.y, draw: at('bed', 58, 334, c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(58, 340, 48, 9, '#3b2a20'); c.restore();
-      const lux = env.luxBed;
-      oval(58, 334, 44, 16, col(lux ? '#3e5f8f' : '#8f5f5a')); oval(58, 330, 42, 14, col(lux ? '#5b84c4' : '#c8807a')); oval(58, 331, 32, 9, col(lux ? '#dce8f7' : '#f1d6c0'));
-      oval(40, 327, 10, 4, col(lux ? '#f2c14e' : '#ffffff')); rect(66, 326, 18, 3, col(lux ? '#f2c14e' : '#a8c2d6')); rect(70, 329, 14, 2, col(lux ? '#f2c14e' : '#a8c2d6'));
-      if (lux) for (let k = 0; k < 6; k++) rect(22 + k * 12, 344, 4, 2, '#f2c14e');
+      // Caminha com borda fofa em volta, almofada e (na de luxo) acabamento dourado. Antes o miolo tinha
+      // um oval e listras amarelas soltos que pareciam manchas de xixi.
+      const lux = env.luxBed, P = lux ? ['#34507c', '#5b84c4', '#86a8db', '#e6eefa', '#cfdcf0'] : ['#7d4f4a', '#c8807a', '#dba29b', '#f6e4d3', '#e9cdb6'];
+      const ring = (y, rx, ry, w, color) => { c.save(); c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.ellipse(58, y, rx, ry, 0, 0, Math.PI * 2); c.stroke(); c.restore(); };
+      oval(58, 335, 44, 15, col(P[0]));                 // base
+      oval(58, 330, 42, 14, col(P[1]));                 // borda
+      oval(58, 330, 31, 9, col(P[4])); oval(58, 329, 29, 8, col(P[3]));   // colchãozinho
+      for (const [x, y] of [[50, 331], [62, 333], [74, 330], [64, 326]]) rect(x, y, 2, 1, col(P[4]));   // botõezinhos do estofado
+      c.save(); c.beginPath(); c.rect(0, 336, 120, 30); c.clip(); oval(58, 333, 42, 11, col(P[1])); oval(58, 332, 40, 9, col(P[2])); c.restore();   // frente da borda por cima
+      // almofada no canto esquerdo
+      rect(33, 323, 16, 9, col(P[0])); rect(34, 322, 14, 9, col('#fffaf2')); rect(33, 323, 1, 7, col('#fffaf2')); rect(48, 323, 1, 7, col('#fffaf2')); rect(34, 329, 14, 2, col(P[4])); rect(36, 323, 4, 2, col('#ffffff'));
+      if (lux) {
+        ring(330, 42, 14, 1.2, col('#f2c14e'));
+        rect(56, 339, 5, 4, col('#f2c14e')); rect(57, 338, 3, 1, col('#fff0b0')); rect(55, 340, 1, 2, col('#c99a2e')); rect(61, 340, 1, 2, col('#c99a2e'));   // medalhinha dourada
+      } else for (let k = 0; k < 9; k++) rect(24 + k * 8, 339 + Math.round(Math.sin(k / 8 * Math.PI) * 2), 4, 1, col('#f7e2d6'));   // costura
     }) },
     { id: 'bowls', y: L.bowls.y, draw: at('bowls', 197, 334, c => { const { oval, rect } = tools(c);
       for (const [x, fill] of [[180, fed ? '#b4733e' : '#7a5a44'], [215, '#9bcddd']]) {
