@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-12';let reported=0;
+const VERSION='2027-01-13';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -742,7 +742,7 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
   const bowlFor=(m,d)=>{if(['food','water','medicine'].includes(m.beh)&&m.stage===1&&scene==='garden'){const bx=m.fx+m.dir*40*d,e=t-m.start;items.push({y:m.fy-.3,draw:()=>{bowl(bx,m.fy+1,m.beh,d);if(m.beh==='food')for(let i=0;i<Math.max(0,5-Math.floor(e/700));i++)rect(bx+(-9+i*4)*d,m.fy-6*d,3*d,3*d,'#9d6637');if(m.beh==='water')oval(bx,m.fy-3*d,(4+Math.sin(t/120)*3)*d,2*d,'#d9f0f1')}})}};
   bowlFor(m,d);
   if(!m.hidden)items.push({y:r.sortY,draw:()=>{c.save();c.translate(m.fx,m.fy);if(r.tilt)c.rotate(r.tilt);c.scale(d,d);c.translate(-m.fx,-m.fy);
-   const bp=bath?{pose:'sit',facing:'front'}:{},sx=bath?.stage==='shake'?Math.sin(t/35)*3:0,P={species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx+sx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:bath?'happy':petMood(),stuffed:r.stuffed,ease:r.ease,acc:bath?null:petAcc(),pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered,...bp};
+   const bp=bath?{pose:'sit',facing:'front'}:{},sx=bath?.stage==='shake'?Math.sin(t/35)*3:0,P={species:ctx.kind,fur:colors[p.color],...look(p.species),age:ctx.age,x:m.fx+sx,y:m.fy-44,dir:m.dir,facing:m.facing,mood:bath?'happy':petMood(),thirsty:!bath&&!p.died&&Date.now()-p.water>=5*H,stuffed:r.stuffed,ease:r.ease,acc:bath?null:petAcc(),pose,elapsed:t-m.start,distance:m.dist,jump:r.jump,blanket:p.covered,...bp};
    if(bath){bath.d=d;drawTub(m.fx,m.fy,t,false)}
    const dirt=(p.dirt||0)*(bath?1-Math.min(1,bath.foam):1);if(dirt>.22)drawDirty(P,dirt);else drawPet(c,P);
    if(bath)drawTub(m.fx,m.fy,t,true);c.restore()}});
@@ -752,7 +752,7 @@ function drawFrame(t){c.setTransform(K,0,0,K,0,0);const dt=Math.min(dtCap,Math.m
   if(visitors.length){const ag=[m,...visitors.map(v=>guestBrain(v,t))];for(let a=0;a<ag.length;a++)for(let k=a+1;k<ag.length;k++){const A=ag[a],B=ag[k];if(A.jump||B.jump||A.beh==='roost'||B.beh==='roost'||A.hidden||B.hidden)continue;const pal=(A.beh==='greet'||A.beh==='chase')&&(B.beh==='greet'||B.beh==='chase'),R=(pal?62:80)*N.depthAt(scene,(A.fy+B.fy)/2);const dx=B.fx-A.fx,dy=(B.fy-A.fy)*2.2,dd=Math.hypot(dx,dy);if(dd<R){const ux=dd>.01?dx/dd:(Math.random()-.5),uy=dd>.01?dy/dd/2.2:0,push=Math.min(3.2,(R-dd)*.12);for(const [Q,s] of [[A,-1],[B,1]]){const nx=Q.fx+ux*push*s,ny=Q.fy+uy*push*s;if(!N.blockedAt(scene,nx,ny)){Q.fx=nx;Q.fy=ny}}}}}
   for(const v of visitors){const b=guestBrain(v,t);bowlFor(b,N.depthAt(scene,b.fy));const age=Math.floor((Date.now()-Date.parse(v.born_at))/DAY),vk=v.species==='cockatiel'?'bird':v.species,vctx={scene,kind:vk,age:ageStage(age),raining:raining(),night:ts.night},vr=Brain.update(b,t,dt,vctx),vd=N.depthAt(scene,b.fy),vmood=b.beh==='greet'||b.beh==='chase'?'happy':(Date.now()-Date.parse(v.fed_at||0)>6*H||Date.now()-Date.parse(v.watered_at||0)>6*H)?'sad':'neutral';if(b.hidden)continue;
    if(b.ball)items.push({y:b.ball.y-.2,draw:()=>drawBall(b.ball,t)});
-   items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',...look(API_NAME[v.species]),acc:accFor((v.acc||[]).filter(k=>CATALOG[k])),mood:vmood,age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
+   items.push({y:vr.sortY,draw:()=>{c.save();c.translate(b.fx,b.fy);c.scale(vd,vd);c.translate(-b.fx,-b.fy);drawPet(c,{species:vk,fur:colors[v.color]||'#e6b37a',...look(API_NAME[v.species]),acc:accFor((v.acc||[]).filter(k=>CATALOG[k])),mood:vmood,thirsty:!!v.watered_at&&Date.now()-new Date(v.watered_at).getTime()>=5*H,age:ageStage(age),x:b.fx,y:b.fy-44,dir:b.dir,facing:b.facing,pose:vr.pose,ease:vr.ease,elapsed:t-b.start,distance:b.dist,jump:vr.jump,blanket:v.blanket});c.restore();
     c.save();c.font='bold 9px system-ui';c.textAlign='center';const w=c.measureText(v.name).width+10,ty=b.fy+10;c.fillStyle='rgba(255,246,229,.85)';c.beginPath();c.roundRect(b.fx-w/2,ty,w,13,6);c.fill();c.fillStyle='#674939';c.fillText(v.name,b.fx,ty+10);c.restore()}})}
  }
  items.sort((a,b)=>a.y-b.y);for(const it of items)if(it.y<9999)it.draw(c);
