@@ -1,6 +1,6 @@
 export const WHITEFACE='#a8aab3';
 // Canvas renderer: local coordinates, ground at y=44. No network dependencies.
-export function drawPet(c,{species='cat',fur='#e6b37a',light='#f8d69d',stripe='#b57c52',age=0,x=160,y=400,dir=1,pose='sit',elapsed=0,distance=0,jump=0,blanket=false,facing='side',mood='neutral',stuffed=0,ease=1,acc=null,thirsty=false}={}){
+function drawPetInner(c,{species='cat',fur='#e6b37a',light='#f8d69d',stripe='#b57c52',age=0,x=160,y=400,dir=1,pose='sit',elapsed=0,distance=0,jump=0,blanket=false,facing='side',mood='neutral',stuffed=0,ease=1,acc=null,thirsty=false}={}){
 // Calopsita cara-branca: corpo cinza, cara e crista brancas, sem as bochechas laranja.
 const whiteface=species==='bird'&&fur===WHITEFACE;if(whiteface)light='#f8f6ef';
 const ink='#674939',cream='#fff0d4',baby=age===0,t=elapsed;
@@ -109,7 +109,10 @@ c.restore();
 // Vistas direcionais (frente e costas), golpe de pata na bolinha e utilidades.
 // ---------------------------------------------------------------------------
 const FACING_POSES = new Set(['walk', 'run', 'sit', 'lie', 'nap']);
-const INK = '#674939', CREAM = '#fff0d4';
+let INK = '#674939';
+const CREAM = '#fff0d4';
+// ink: cor do contorno. Em parede escura, bichinho de pelo escuro some na parede: aí o contorno fica claro.
+export function drawPet(c, o = {}) { const prev = INK; if (o.ink) INK = o.ink; try { return drawPetInner(c, o); } finally { INK = prev; } }
 // Cobertor de verdade: manta xadrez com barra clara, contorno e franjinhas na borda de baixo.
 // pts = [canto sup. esq., canto sup. dir., canto inf. dir., canto inf. esq.]
 function quilt(c, pts, wrap = false) {
