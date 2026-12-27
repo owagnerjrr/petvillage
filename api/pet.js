@@ -23,7 +23,7 @@ export default async function handler(req,res){
   const L=req.body.layout===null?null:cleanLayout(req.body.layout);
   if(req.body.layout!==null&&!L)return res.status(400).json({error:'Arrumação inválida'});
   // papel de parede e piso: só os que a pessoa comprou
-  for(const k of ['wall','floor'])if(L?.[k]){const own=await sql`SELECT 1 FROM inventory WHERE owner_id=${player.id} AND item=${L[k]} AND qty>0`.catch(()=>[]);if(!own.length)return res.status(403).json({error:'Você ainda não tem esse item'})}
+  for(const k of Object.keys(ROOM))if(L?.[k]){const own=await sql`SELECT 1 FROM inventory WHERE owner_id=${player.id} AND item=${L[k]} AND qty>0`.catch(()=>[]);if(!own.length)return res.status(403).json({error:'Você ainda não tem esse item'})}
   await sql`UPDATE players SET house_layout=${L?JSON.stringify(L):null}::jsonb WHERE id=${player.id}`;
   return res.json({ok:true,layout:L});
  }
