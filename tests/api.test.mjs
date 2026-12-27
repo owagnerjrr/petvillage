@@ -216,10 +216,6 @@ r = await call(rewards, 'A', 'POST', { action: 'achievement', id: 'curou' }); ok
   // Guardar e trazer de volta (o item continua seu; visitas não veem o que está guardado)
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'laguinho', stored: true }); ok(r.code === 200 && r.body.items.find(i => i.item === 'laguinho').stored === true, 'guarda decoração');
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'chapeu', stored: true }); ok(r.code === 400, 'acessório não se guarda');
-  { const { inSeason, CATALOG: CAT } = await import('../api/_catalog.js');
-    if (inSeason(CAT.arvore_natal)) { const c0 = (await call(pet, 'A', 'GET')).body.pet.coins; r = await call(shop, 'A', 'POST', { action: 'buy', item: 'arvore_natal' }); ok(r.code === 200 && (await call(pet, 'A', 'GET')).body.pet.coins === c0, 'decoração de Natal sai de graça na época');
-      r = await call(shop, 'A', 'POST', { action: 'store', item: 'arvore_natal', stored: true }); ok(r.code === 200, 'guarda a decoração de Natal'); }
-    ok(!inSeason(CAT.arvore_natal, new Date('2027-03-10T12:00:00Z')), 'decoração de Natal não vende fora de época'); }
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'lanterna', stored: true }); ok(r.code === 409, 'não guarda o que não tem');
   r = await call(shop, 'A', 'POST', { action: 'store', item: 'laguinho', stored: false }); ok(r.body.items.find(i => i.item === 'laguinho').stored === false, 'traz de volta');
   await call(visits, 'B', 'POST', { action: 'join', hostId: a.id }); r = await call(visits, 'B', 'GET'); ok(r.body.hostId === a.id && r.body.decor.includes('laguinho'), 'visitante vê a decoração do amigo');

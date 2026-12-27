@@ -263,7 +263,8 @@ export function props(sceneName, env) {
     }) }] : []),
   ];
   // Casa
-  const xmas = !env.xmas && env.ny && env.treeSlot ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); nyBalloons(c, env); c.restore(); } }] : env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
+  const ny = env.ny ? [{ id: 'balloons', y: 268, draw: c => { c.save(); c.translate(98 - 232, 270 - 312); nyBalloons(c, env); c.restore(); } }] : [];   // balões no cantinho da parede, perto da janela
+  const xmas = env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   const L = env.layout || HOUSE_DEFAULT, at = (k, x0, y0, f) => c => { c.save(); c.translate(L[k].x - x0, L[k].y - y0); f(c); c.restore(); };   // móveis no lugar escolhido pelo jogador
   return [
@@ -312,7 +313,7 @@ export function props(sceneName, env) {
         if (x < 200 && fed) for (let i = 0; i < 4; i++) rect(x - 6 + i * 3, 329, 2, 2, '#e0a466');
       }
     }) },
-    ...xmas,
+    ...xmas, ...ny,
     { id: 'plant', y: L.plant.y, draw: at('plant', 34, 438, c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
       rect(25, 420, 18, 20, col('#c8764f')); rect(23, 418, 22, 5, col('#a85f3e'));
