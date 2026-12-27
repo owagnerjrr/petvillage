@@ -356,7 +356,7 @@ export function drawBackdrop(c, sceneName, t, env) {
     const wl = env.room?.wall || '', fl = env.room?.floor || '';
     const L = layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)); c.drawImage(L, 0, 0, W, H); extend(c, L);
     roomWindow(c, ts, cls, t, env.room?.curtain);
-    if (env.ny) newYearBanner(c, a => mix(a, '#3a3550', ts.dark * .35), env.ny);   // por cima da janela e das cortinas
+    if (env.ny) { newYearBanner(c, a => mix(a, '#3a3550', ts.dark * .35), env.ny); nyStars(c, t); }   // por cima da janela e das cortinas
     ceilingLamp(c, ts, !env.lightsOff, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;
@@ -392,6 +392,7 @@ export function drawAtmosphere(c, sceneName, t, env) {
         if (on) { c.fillStyle = 'rgba(250,240,140,.35)'; c.fillRect(x - 2, y - 2, 5, 5); c.fillStyle = '#fff6a8'; c.fillRect(x, y, 2, 2); } }
     }
   }
+  if (sceneName === 'garden' && env.ny) nyGarden(c, t);
   // Iluminação: noite azulada, amanhecer/entardecer alaranjados. Dentro de casa, abajur.
   const inside = sceneName === 'house';
   if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, FH); }
@@ -446,6 +447,29 @@ function newYearBanner(c, col, year) {
     c.save(); c.fillStyle = col(fg); c.font = 'bold 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, cx, top + 10); c.restore();
   });
   for (let k = 0; k < 26; k++) { const x = k % 2 ? 4 + (k * 37) % 18 : 300 + (k * 29) % 16, y = 100 + (k * 59) % 140; rect(x, y, 2, 2, col(['#f2c14e', '#ffffff', '#7aa2e0', '#f28fb0'][k % 4])); }   // confetes
+}
+// Estrelas douradas e prateadas penduradas do teto, girando devagar
+function nyStars(c, t) {
+  const { rect, poly } = tools(c);
+  for (const [x, len, k] of [[12, 118, 0], [44, 140, 1], [86, 108, 2], [236, 112, 3], [276, 138, 4], [308, 120, 5]]) {   // compridas, para aparecerem abaixo do nome do jogo e das moedas
+    rect(x, 0, 1, len, '#b9a58a');
+    const y = len + 8, s = 8 + (k % 2) * 2, sq = Math.abs(Math.cos(t / 900 + k)) * .8 + .2, col = k % 2 ? '#dfe6ee' : '#f2c14e';   // "gira" achatando a estrela
+    poly([[x, y - s], [x + s * .3 * sq, y - s * .3], [x + s * sq, y - s * .25], [x + s * .45 * sq, y + s * .2], [x + s * .6 * sq, y + s], [x, y + s * .5], [x - s * .6 * sq, y + s], [x - s * .45 * sq, y + s * .2], [x - s * sq, y - s * .25], [x - s * .3 * sq, y - s * .3]], col);
+    if (Math.sin(t / 400 + k * 2) > .7) rect(x + 2, y - 3, 2, 2, '#ffffff');
+  }
+}
+// Jardim de Ano Novo: varal de bandeirinhas da árvore até a beira, balões presos no tronco e confetes na grama
+function nyGarden(c, t) {
+  const { rect, poly, oval } = tools(c), x0 = 78, x1 = 318, y0 = 120, sag = 22, n = 11;
+  const yAt = x => y0 - 14 * (x - x0) / (x1 - x0) + sag * (1 - ((x - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2);
+  for (let x = x0; x < x1; x += 2) rect(x, Math.round(yAt(x)), 2, 1, '#7a5a3a');
+  for (let i = 0; i < n; i++) { const cx = x0 + (i + .5) * (x1 - x0) / n, top = yAt(cx), sw = Math.sin(t / 700 + i) * 1.5; poly([[cx - 8, top], [cx + 8, top], [cx + sw, top + 16]], ['#fbf8f1', '#d63b3b', '#f2c14e'][i % 3]); }
+  for (const [dx, dy, a, hi, k] of [[22, -40, '#f2c14e', '#fff0b0', 0], [36, -50, '#fbf8f1', '#ffffff', 1], [46, -36, '#d63b3b', '#ff9a9a', 2]]) {   // presos no tronco, flutuando ao lado
+    const bx = 58 + dx + Math.sin(t / 900 + k) * 1.5, by = 296 + dy + Math.sin(t / 700 + k) * 1.2;
+    c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(60, 292); c.lineTo(bx, by + 10); c.stroke(); c.restore();
+    oval(bx, by, 8, 10, a); rect(bx - 1.5, by + 9, 3, 2, a); oval(bx - 2.5, by - 3, 2, 3, hi);
+  }
+  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 130 + u * 420; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
 }
 function nyBalloons(c, env) {
   const { rect, oval } = tools(c), x = 232, y = 312, t = env.t || 0;
