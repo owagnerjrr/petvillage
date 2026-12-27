@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-14';let reported=0;
+const VERSION='2027-01-15';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -88,7 +88,7 @@ async function care(a){if(!authenticated||!p||p.died)return;
  ({food:Sound.sfx.eat,water:Sound.sfx.drink,medicine:Sound.sfx.medicine,clean:Sound.sfx.clean,blanket:Sound.sfx.pop})[a]?.();
  if(a==='love'||a==='play')Sound.voice(KIND[p.species],ageStage(ageDays()),petMood());
  Brain.trigger(motion,a,performance.now(),ctxFor());bondAdd({love:3,play:3,food:1,water:1,clean:1,medicine:2,blanket:1}[a]||1);save();$('items').hidden=true}
-const CARE_EXTRA={bath:()=>startBath(),horta:()=>openHorta(),walk:()=>{$('items').hidden=true;openWalkUI()},decor:()=>startDecor(),colors:()=>openColors(),light:()=>{$('items').hidden=true;toggleLight()}};
+const CARE_EXTRA={bath:()=>startBath(),horta:()=>openHorta(),walk:()=>{$('items').hidden=true;openWalkUI()},decor:()=>decorPick(),colors:()=>openColors(),light:()=>{$('items').hidden=true;toggleLight()}};
 document.querySelectorAll('[data-care]').forEach(b=>b.onclick=()=>CARE_EXTRA[b.dataset.care]?CARE_EXTRA[b.dataset.care]():b.dataset.care==='play'&&!(careTarget&&careTarget.id!==p?.id)?playPicker():care(b.dataset.care));
 $('info').onclick=()=>{if(p&&!p.died){shopTab='care';openItems()}};
 
@@ -895,6 +895,11 @@ function storeSheet(names,owned){const box=document.createElement('div');box.cla
 function openColors(){if(!p||p.died||hostDecor)return;const mine=[...Object.keys(WALLS),...Object.keys(FLOORS),...Object.keys(CURTAINS)].some(id=>p.inv[id]);
  if(mine){shopTab='items';iTab='coisas'}else{shopTab='shop';shopCat='room'}openItems();
  if(mine)requestAnimationFrame(()=>{const h=[...document.querySelectorAll('#itemsBody .sect, #itemsBody h4, #itemsBody h3')].find(x=>/Paredes, pisos/i.test(x.textContent));h?.scrollIntoView({block:'start'});const more=document.createElement('button');more.className='ghost';more.textContent='🛍️ Ver mais cores na loja';more.style.cssText='width:100%;margin:6px 0 10px';more.onclick=()=>{shopTab='shop';shopCat='room';openItems()};const last=[...document.querySelectorAll('#itemsBody .item')].filter(x=>/Parede|Piso|Azulejo|Carpete|Cimento|Porcelanato|Cortina/.test(x.textContent)).pop();last?.after(more)})}
+// Decorar: um botão só, que pergunta se é para mudar os móveis de lugar ou as cores (parede, piso e cortina).
+function decorPick(){if(!p||p.died||hostDecor)return;const box=document.createElement('div');box.className='nickbox decorpick';box.style.zIndex='70';const d=document.createElement('div');d.style.position='relative';
+ const h=document.createElement('h2');h.textContent='🏡 Decorar';const xb=document.createElement('button');xb.textContent='✕';xb.setAttribute('aria-label','Fechar');xb.style.cssText='position:absolute;right:10px;top:10px;width:36px;height:36px;padding:0;border-radius:50%;margin:0';xb.onclick=()=>box.remove();
+ const opt=(t,sub,fn)=>{const b=document.createElement('button');b.textContent=t;const sm=document.createElement('small');sm.textContent=sub;b.append(sm);b.onclick=()=>{box.remove();fn()};return b};
+ d.append(xb,h,opt('🛋️ Mover os móveis','Arraste as coisas da casa ou do jardim',startDecor),opt('🎨 Cores da casa','Parede, piso e cortina',openColors));box.append(d);box.onclick=e=>{if(e.target===box)box.remove()};document.body.append(box)}
 function startDecor(){if(!p||p.died||hostDecor||editing)return;$('items').hidden=true;const scene=indoors?'house':'garden';
  editing={scene,draft:scene==='house'?{...houseLayout}:{...gardenLayout},drag:null,off:null};const bar=document.createElement('div');bar.className='decorbar';
  const tx=document.createElement('p');tx.textContent=scene==='house'?'Arraste os móveis para qualquer lugar da casa 🛋️':'Arraste as coisas do jardim para onde quiser 🌳';const row=document.createElement('div');
@@ -1002,13 +1007,13 @@ async function shop(action,item,off){
 function careTiles(){if(!p)return;const elapsed=k=>Math.floor((Date.now()-p[k])/H);const T=(id,cls,txt)=>{const el=$(id);if(!el)return;el.classList.remove('need','alert','on');if(cls)el.classList.add(cls);if(txt!=null)el.querySelector('small').textContent=txt};
  const visiting=careTarget&&careTarget.id!==p.id;$('careFor').hidden=!visiting;for(const el of document.querySelectorAll('#carePanel .own'))el.hidden=!!visiting;for(const id of ['tBath'])$(id).hidden=!!visiting;
  T('tLight',p.lightsOff?'on':null,p.lightsOff?'acender a luz':'apagar e dormir');if(visiting)$('careFor').textContent='Cuidando de '+(careTarget.name||'um amigo')+' · os custos saem das suas moedas';
- if(visiting){T('tFood',null,'3 🪙');T('tWater',null,'grátis');T('tClean',null,'grátis');T('tPlay',null,'brincar');T('tBlanket',null,'liga/desliga');T('tMed',null,'10 🪙');return}
+ if(visiting){T('tFood',null,'3 🪙');T('tWater',null,'grátis');T('tClean',null,'grátis');T('tPlay',null,'brincar');T('tBlanket',null,'liga/desliga');T('tMed',null,'10 🪙');$('tMed').hidden=false;return}
  const ff=freeFood();T('tFood',elapsed('food')>=7?'need':null,(elapsed('food')>=7?'com fome · ':'')+(ff?'grátis hoje':'3 🪙'));
  T('tWater',elapsed('water')>=5?'need':null,elapsed('water')>=5?'com sede · grátis':'grátis');
  const dirty=(p.waste||[]).length;T('tClean',dirty?'need':null,dirty?'precisa limpar':'grátis');
  const reward=Date.now()-(p.playReward||0)>=4*H;T('tPlay',null,reward?'rende +5 🪙':'brincar');
  T('tBlanket',p.covered?'on':(p.coldSince?'need':null),p.covered?'ligado':(p.coldSince?'está com frio!':'desligado'));
- T('tMed',p.sickSince||p.coldSince||p.fluSince?'alert':null,p.sickSince||p.coldSince?(emergencyMed()?'grátis · cuide já!':isWeak()?'10 🪙 · urgente!':'10 🪙 · doente!'):(p.fluSince?'10 🪙 · resfriado':'10 🪙'))}
+ $('tMed').hidden=!(p.sickSince||p.coldSince||p.fluSince);T('tMed',p.sickSince||p.coldSince||p.fluSince?'alert':null,p.sickSince||p.coldSince?(emergencyMed()?'grátis · cuide já!':isWeak()?'10 🪙 · urgente!':'10 🪙 · doente!'):(p.fluSince?'10 🪙 · resfriado':'10 🪙'))}
 function chips(opts,cur,pick){const d=document.createElement('div');d.className='chips';for(const [k,l,n] of opts){const b=document.createElement('button');b.textContent=l;if(n!=null){const i=document.createElement('i');i.textContent=n;b.append(i)}if(k===cur)b.className='on';b.onclick=()=>{pick(k);openItems();$('items').scrollTop=0};d.append(b)}return d}
 const sect=t=>{const h=document.createElement('h4');h.className='sect';h.textContent=t;return h};
 const GARDEN_DECOR=new Set(['flores','comedouro','laguinho','lanterna']);
