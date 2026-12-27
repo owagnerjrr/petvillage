@@ -316,6 +316,9 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     await q`UPDATE pets SET coins=coins+100 WHERE owner_id=${b.id} AND died_at IS NULL`; await call(shop, 'B', 'POST', { action: 'buy', item: 'parede_estrelas' }); await call(shop, 'B', 'POST', { action: 'buy', item: 'piso_marmore' });
     r2 = await call(pet, 'B', 'POST', { layout: { ...L, wall: 'parede_estrelas', floor: 'piso_marmore' } }); { const hl = (await call(pet, 'B', 'GET')).body.player.house_layout; ok(r2.code === 200 && hl.wall === 'parede_estrelas' && hl.floor === 'piso_marmore', 'cores novas de parede e piso compradas e usadas'); }
     r2 = await call(pet, 'B', 'POST', { layout: { ...L, wall: 'parede_ceu' } }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout.wall === 'parede_ceu', 'troca de volta para outra parede que já é sua');
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, curtain: 'cortina_azul' } }); ok(r2.code === 403, 'cortina que não comprou é recusada');
+    await call(shop, 'B', 'POST', { action: 'buy', item: 'cortina_azul' });
+    r2 = await call(pet, 'B', 'POST', { layout: { ...L, curtain: 'cortina_azul' } }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout.curtain === 'cortina_azul', 'usa cortina comprada');
     r2 = await call(pet, 'B', 'POST', { layout: null }); ok(r2.code === 200 && (await call(pet, 'B', 'GET')).body.player.house_layout === null, 'volta à arrumação original'); }
   // Aniversário: presente uma vez por mês, só no dia certo
   { const [bp3] = await q`SELECT id, born_at FROM pets WHERE owner_id=${b.id} AND died_at IS NULL`;

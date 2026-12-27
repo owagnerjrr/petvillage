@@ -157,6 +157,8 @@ function clouds(c, ts, cls, t) {
 export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens', parede_rosa: 'Rosa', parede_azul: 'Azul', parede_menta: 'Verde-menta', parede_lilas: 'Lilás', parede_amarela: 'Amarelinha', parede_tijolo: 'Tijolinhos', parede_madeira: 'Madeira', parede_estrelas: 'Estrelinhas', parede_preta: 'Preta' };
 // Paredes de uma cor só: [cor, cor das linhas finas]
 const PLAIN_WALL = { parede_rosa: ['#f7d9e3', '#efc8d6'], parede_azul: ['#d6e7f6', '#c3d9ee'], parede_menta: ['#d5efdf', '#c0e3cd'], parede_lilas: ['#e6ddf5', '#d6caee'], parede_amarela: ['#fbefbb', '#f2e0a0'], parede_preta: ['#2e2b31', '#3a363e'] };
+// Cortinas: [cor do pano, cor das dobras]
+export const CURTAINS = { cortina_azul: ['#8fb3dc', '#7499c6'], cortina_verde: ['#9ccc95', '#80b479'], cortina_amarela: ['#f3d36e', '#dfbb4f'], cortina_lilas: ['#bda6e3', '#a28acf'], cortina_rosa: ['#f2a9bf', '#de8ea7'], cortina_branca: ['#f7f3ea', '#e2dccf'], cortina_preta: ['#3a3740', '#2a2830'], cortina_bolinhas: ['#e8726f', '#cf5b59'] };
 export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde', piso_claro: 'Madeira clara', piso_marmore: 'Mármore', piso_cimento: 'Cimento queimado', piso_rosa: 'Azulejo rosa', piso_azul: 'Carpete azul', piso_preto: 'Porcelanato preto' };
 function roomLayer(c, ts, wall, floor) {
   const { rect, oval } = tools(c), d = ts.dark * .35, col = (a) => mix(a, '#3a3550', d);
@@ -182,15 +184,18 @@ function roomLayer(c, ts, wall, floor) {
   else { rect(0, 264, 320, 304, col('#b78356')); for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); } }
   rect(0, 252, 320, 12, col('#82583e'));   // rodapé
 }
-function roomWindow(c, ts, cls, t) {
+function roomWindow(c, ts, cls, t, curtain) {
   const { rect } = tools(c), [top, bottom] = skyColors(ts, cls), g = c.createLinearGradient(0, 73, 0, 182);
   rect(101, 65, 118, 125, '#79553d'); g.addColorStop(0, top); g.addColorStop(1, bottom); c.fillStyle = g; c.fillRect(109, 73, 102, 109);
   if (ts.dark > .4) for (let i = 0; i < 9; i++) rect(112 + (i * 37) % 96, 78 + (i * 23) % 60, 1, 1, '#f6efd2');
   if (isWet(cls)) for (let i = 0; i < 18; i++) rect(110 + (i * 29 + t / 12) % 98, 75 + (i * 17 + t / 4) % 100, 1, 8, '#dce8ef');
   if (cls === 'snow') for (let i = 0; i < 14; i++) rect(110 + (i * 29 + Math.sin(t / 900 + i) * 6 + 6) % 98, 75 + (i * 17 + t / 25) % 100, 2, 2, '#ffffff');
   rect(156, 73, 7, 109, '#79553d'); rect(109, 124, 102, 7, '#79553d'); rect(92, 190, 136, 8, '#a4754c');
-  rect(24, 70, 55, 120, '#c98d78'); rect(241, 70, 55, 120, '#c98d78');
-  for (const x of [30, 42, 54, 66, 247, 259, 271, 283]) rect(x, 75, 3, 108, '#b87968');
+  const [cA, cB] = CURTAINS[curtain] || ['#c98d78', '#b87968'];
+  rect(24, 70, 55, 120, cA); rect(241, 70, 55, 120, cA);
+  for (const x of [30, 42, 54, 66, 247, 259, 271, 283]) rect(x, 75, 3, 108, cB);
+  if (curtain === 'cortina_bolinhas') for (let r = 0; r < 8; r++) for (const x0 of [24, 241]) for (let k = 0; k < 4; k++) rect(x0 + 6 + k * 13 + (r % 2) * 6, 78 + r * 14, 3, 3, '#ffffff');
+  if (curtain === 'cortina_branca') { rect(24, 186, 55, 4, '#e2dccf'); rect(241, 186, 55, 4, '#e2dccf'); }
   rect(20, 64, 280, 6, '#82583e');
 }
 
@@ -349,7 +354,7 @@ export function drawBackdrop(c, sceneName, t, env) {
   if (sceneName === 'house') {
     const wl = env.room?.wall || '', fl = env.room?.floor || '';
     const L = layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)); c.drawImage(L, 0, 0, W, H); extend(c, L);
-    roomWindow(c, ts, cls, t);
+    roomWindow(c, ts, cls, t, env.room?.curtain);
     ceilingLamp(c, ts, !env.lightsOff, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;

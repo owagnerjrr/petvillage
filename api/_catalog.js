@@ -7,7 +7,8 @@ export const CATALOG = {
   piso_escuro: { price: 40, kind: 'decor' }, piso_xadrez: { price: 45, kind: 'decor' }, piso_carpete: { price: 40, kind: 'decor' },
   parede_rosa: { price: 30, kind: 'decor' }, parede_azul: { price: 30, kind: 'decor' }, parede_menta: { price: 30, kind: 'decor' }, parede_lilas: { price: 30, kind: 'decor' }, parede_amarela: { price: 30, kind: 'decor' },
   parede_tijolo: { price: 50, kind: 'decor' }, parede_madeira: { price: 45, kind: 'decor' }, parede_estrelas: { price: 55, kind: 'decor' },
-  piso_claro: { price: 40, kind: 'decor' }, piso_marmore: { price: 55, kind: 'decor' }, piso_cimento: { price: 35, kind: 'decor' }, piso_rosa: { price: 45, kind: 'decor' }, piso_azul: { price: 40, kind: 'decor' }, parede_preta: { price: 40, kind: 'decor' }, piso_preto: { price: 45, kind: 'decor' },
+  piso_claro: { price: 40, kind: 'decor' }, piso_marmore: { price: 55, kind: 'decor' }, piso_cimento: { price: 35, kind: 'decor' }, piso_rosa: { price: 45, kind: 'decor' }, piso_azul: { price: 40, kind: 'decor' }, parede_preta: { price: 40, kind: 'decor' },
+  cortina_azul: { price: 25, kind: 'decor' }, cortina_verde: { price: 25, kind: 'decor' }, cortina_amarela: { price: 25, kind: 'decor' }, cortina_lilas: { price: 25, kind: 'decor' }, cortina_rosa: { price: 25, kind: 'decor' }, cortina_branca: { price: 25, kind: 'decor' }, cortina_preta: { price: 25, kind: 'decor' }, cortina_bolinhas: { price: 35, kind: 'decor' }, piso_preto: { price: 45, kind: 'decor' },
   plumas: { price: 30, kind: 'accessory', season: 'carnival' }, colar: { price: 20, kind: 'accessory', season: 'carnival' },   // só nas 2 semanas antes do Carnaval   // chapéu de festa: só vende de 26/12 a 6/1
   bone: { price: 30, kind: 'accessory' }, flor: { price: 15, kind: 'accessory' }, gravata: { price: 20, kind: 'accessory' }, bandana: { price: 25, kind: 'accessory' },
   novelo: { price: 15, kind: 'toy' }, bolapraia: { price: 20, kind: 'toy' },
