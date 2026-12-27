@@ -3,6 +3,7 @@ export const CATALOG = {
   laco: { price: 25, kind: 'accessory' }, gorro: { price: 20, kind: 'accessory' }, chapeu: { price: 30, kind: 'accessory' },
   cachecol: { price: 25, kind: 'accessory' }, coroa: { price: 60, kind: 'accessory' },
   festa: { price: 25, kind: 'accessory', season: 'newyear' },
+  arvore_natal: { price: 0, kind: 'decor', season: 'xmas' },   // de graça: quem quiser volta com a árvore de Natal depois do dia 26
   parede_listras: { price: 40, kind: 'decor' }, parede_flores: { price: 45, kind: 'decor' }, parede_ceu: { price: 50, kind: 'decor' },
   piso_escuro: { price: 40, kind: 'decor' }, piso_xadrez: { price: 45, kind: 'decor' }, piso_carpete: { price: 40, kind: 'decor' },
   parede_rosa: { price: 30, kind: 'decor' }, parede_azul: { price: 30, kind: 'decor' }, parede_menta: { price: 30, kind: 'decor' }, parede_lilas: { price: 30, kind: 'decor' }, parede_amarela: { price: 30, kind: 'decor' },
@@ -34,6 +35,7 @@ function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d =
 export function inSeason(item, now = new Date()) {
   if (!item?.season) return true;
   const d = new Date(now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  if (item.season === 'xmas') return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
   if (item.season === 'newyear') return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
   if (item.season === 'carnival') { const e = easter(d.getFullYear()), tue = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 47), k = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - tue) / 864e5); return k >= -14 && k <= 1; }
   return true;

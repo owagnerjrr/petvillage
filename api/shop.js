@@ -5,7 +5,7 @@ import { identify } from './_auth.js';
 import { CATALOG, loadCatalog, inSeason, slotOf } from './_catalog.js';
 export { CATALOG };
 let ready=false;
-const STORABLE=['caixa','tapete','camaluxo','laguinho','flores','comedouro','lanterna'];
+const STORABLE=['arvore_natal','caixa','tapete','camaluxo','laguinho','flores','comedouro','lanterna'];
 async function migrate(sql){if(ready)return;await sql`CREATE TABLE IF NOT EXISTS inventory (owner_id uuid NOT NULL REFERENCES players(id),item text NOT NULL,qty integer NOT NULL DEFAULT 0 CHECK(qty>=0),equipped boolean NOT NULL DEFAULT false,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(owner_id,item))`;await sql`ALTER TABLE IF EXISTS inventory ADD COLUMN IF NOT EXISTS stored boolean NOT NULL DEFAULT false`;ready=true}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
