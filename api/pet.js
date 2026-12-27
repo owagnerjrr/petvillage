@@ -7,7 +7,7 @@ let ready=false;
 async function ensureNick(sql){if(ready)return;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS nickname text`;await sql`ALTER TABLE players ADD COLUMN IF NOT EXISTS house_layout jsonb`;ready=true}
 // Casa decorada: posição (centro) de cada móvel, dentro dos limites do chão.
 const LIMITS={bush:[28,292,300,450],rocks:[20,300,304,456],feeder:[12,308,312,456],pond:[30,294,306,450],lantern:[12,308,320,458],flowers:[32,288,304,458],bed:[46,274,298,448],bowls:[36,284,294,448],box:[24,296,312,456],rug:[66,254,300,452],carpet:[100,220,320,446],plant:[18,302,296,456],drawer:[32,288,290,456],tree:[20,300,296,456]};
-const ROOM={wall:['parede_listras','parede_flores','parede_ceu'],floor:['piso_escuro','piso_xadrez','piso_carpete']};
+const ROOM={wall:['parede_listras','parede_flores','parede_ceu','parede_rosa','parede_azul','parede_menta','parede_lilas','parede_amarela','parede_tijolo','parede_madeira','parede_estrelas','parede_preta'],floor:['piso_escuro','piso_xadrez','piso_carpete','piso_claro','piso_marmore','piso_cimento','piso_rosa','piso_azul','piso_preto'],curtain:['cortina_azul','cortina_verde','cortina_amarela','cortina_lilas','cortina_rosa','cortina_branca','cortina_preta','cortina_bolinhas']};
 const cleanLayout=L=>{if(!L||typeof L!=='object'||Array.isArray(L))return null;if(Object.keys(L).some(k=>!LIMITS[k]&&!ROOM[k]))return null;const out={};for(const k of Object.keys(ROOM))if(L[k]!=null){if(!ROOM[k].includes(L[k]))return null;out[k]=L[k]}for(const [k,[x0,x1,y0,y1]] of Object.entries(LIMITS)){const v=L[k];if(v===undefined)continue;if(!v||!Number.isFinite(v.x)||!Number.isFinite(v.y)||v.x<x0||v.x>x1||v.y<y0||v.y>y1)return null;out[k]={x:Math.round(v.x),y:Math.round(v.y)}}return Object.keys(out).length?out:null};
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
@@ -23,7 +23,7 @@ export default async function handler(req,res){
   const L=req.body.layout===null?null:cleanLayout(req.body.layout);
   if(req.body.layout!==null&&!L)return res.status(400).json({error:'Arrumação inválida'});
   // papel de parede e piso: só os que a pessoa comprou
-  for(const k of ['wall','floor'])if(L?.[k]){const own=await sql`SELECT 1 FROM inventory WHERE owner_id=${player.id} AND item=${L[k]} AND qty>0`.catch(()=>[]);if(!own.length)return res.status(403).json({error:'Você ainda não tem esse item'})}
+  for(const k of Object.keys(ROOM))if(L?.[k]){const own=await sql`SELECT 1 FROM inventory WHERE owner_id=${player.id} AND item=${L[k]} AND qty>0`.catch(()=>[]);if(!own.length)return res.status(403).json({error:'Você ainda não tem esse item'})}
   await sql`UPDATE players SET house_layout=${L?JSON.stringify(L):null}::jsonb WHERE id=${player.id}`;
   return res.json({ok:true,layout:L});
  }
