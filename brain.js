@@ -339,7 +339,7 @@ export function update(m, t, dt, ctx) {
       const b = m.ball; if (b && !m.carry) N.stepBall(m.scene, b, dt);
       if (m.stage < 2) {
         const u = Math.min(1, e / m.flyMs), k = u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
-        if (m.stage === 0 && b) m.to = { x: b.x, y: b.y };                 // acompanha a bolinha que ainda rola
+        if (m.stage === 0 && b) m.to = { x: b.x, y: Math.max(N.SCENES[m.scene].bounds.y0, b.y) };   // acompanha a bolinha que ainda rola (sem ir para trás dos móveis, encostado na parede)
         const px = m.fx; m.fx = m.from.x + (m.to.x - m.from.x) * k; m.fy = m.from.y + (m.to.y - m.from.y) * k;
         if (Math.abs(m.fx - px) > .01) m.dir = Math.sign(m.fx - px);
         jump = Math.sin(Math.PI * u) * m.flyH + (m.stage === 0 && u > .85 ? 0 : 7) + (m.stage === 0 ? (m.h0 || 0) * (1 - k) : 0); pose = 'jump'; m.facing = 'side';
@@ -354,7 +354,7 @@ export function update(m, t, dt, ctx) {
         const still = !b || (Math.hypot(b.vx, b.vy) < .012 && b.z < .5);
         if (e > 700 && still) {
           if (--m.reps <= 0 || !b) next(m, t, ctx);
-          else { m.stage = 0; m.start = t; m.carry = false; m.from = { x: m.fx, y: m.fy }; m.to = { x: b.x, y: b.y }; m.flyH = rnd(30, 55); m.flyMs = Math.max(800, Math.hypot(b.x - m.fx, b.y - m.fy) / .08); }
+          else { m.stage = 0; m.start = t; m.carry = false; m.from = { x: m.fx, y: m.fy }; m.to = { x: b.x, y: Math.max(N.SCENES[m.scene].bounds.y0, b.y) }; m.flyH = rnd(30, 55); m.flyMs = Math.max(800, Math.hypot(b.x - m.fx, b.y - m.fy) / .08); }
         }
       }
       break;

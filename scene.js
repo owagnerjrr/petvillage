@@ -263,7 +263,7 @@ export function props(sceneName, env) {
     }) }] : []),
   ];
   // Casa
-  const ny = env.ny ? [{ id: 'balloons', y: 268, draw: c => { c.save(); c.translate(98 - 232, 270 - 312); nyBalloons(c, env); c.restore(); } }] : [];   // balões no cantinho da parede, perto da janela
+  const ny = env.ny ? [{ id: 'balloons', y: 268, draw: c => { c.save(); c.translate(160 - 232, 270 - 312); nyBalloons(c, env); c.restore(); } }] : [];   // balões encostados na parede, embaixo da janela (no canto atrapalhavam o galho do morcego e da calopsita)
   const xmas = env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   const L = env.layout || HOUSE_DEFAULT, at = (k, x0, y0, f) => c => { c.save(); c.translate(L[k].x - x0, L[k].y - y0); f(c); c.restore(); };   // móveis no lugar escolhido pelo jogador
