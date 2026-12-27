@@ -489,7 +489,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // espécie (acompanham todos os movimentos). top/bottom: topo e queixo; w: meia largura.
 // ---------------------------------------------------------------------------
 // Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
-export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco', medalha: 'neck' };
+export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco', medalha: 'neck', roupa_branca: 'neck', roupa_vermelha: 'neck', roupa_preta: 'neck', tiara_ny: 'head', oculos_ny: 'deco' };
 const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function ACC(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
@@ -574,6 +574,29 @@ function ACC(c, acc, cx, top, bottom, w, back = false) {
     c.translate(cx, bottom - 1);
     if (!back) { K.poly([[0, 0], [-11, -7], [-11, 7]], T('#d9455f'), INK); K.poly([[0, 0], [11, -7], [11, 7]], T('#d9455f'), INK); K.rect(-9, -1, 3, 2, '#f7a1b2'); K.rect(6, -1, 3, 2, '#f7a1b2'); K.oval(0, 0, 3, 3.2, '#f2c14e', INK); }
     else K.rect(-w * .6, -2, w * 1.2, 3, T('#d9455f'));
+  } else if (acc === 'roupa_branca' || acc === 'roupa_vermelha' || acc === 'roupa_preta') {   // roupinha de Réveillon: golinha e capinha com brilhos dourados
+    const [a, b, s2] = { roupa_branca: ['#fbf8f1', '#e3dccd', '#f2c14e'], roupa_vermelha: ['#d63b3b', '#a92a2c', '#f2c14e'], roupa_preta: ['#2f2c35', '#1d1b22', '#f2c14e'] }[acc];
+    c.translate(cx, bottom - 3);
+    if (back) { K.poly([[-w * .9, -2], [w * .9, -2], [w * 1.05, 22], [-w * 1.05, 22]], T(a), INK, 1.5); for (let k = 0; k < 7; k++) K.rect(-w * .8 + k * w * .27, 6 + (k % 2) * 7, 2, 2, s2); }
+    else {
+      K.poly([[-w * .95, -2], [w * .95, -2], [w * .75, 8], [w * .3, 13], [0, 9], [-w * .3, 13], [-w * .75, 8]], T(a), INK, 1.5);   // golinha
+      K.poly([[-w * .6, 1], [w * .6, 1], [w * .5, 5], [-w * .5, 5]], D(b));
+      K.rect(-w * .9, -3, w * 1.8, 3, s2);                                               // faixa dourada
+      for (const [x, y] of [[-w * .55, 5], [w * .5, 4], [-w * .2, 8], [w * .2, 9]]) { K.rect(x - 1, y - 1, 3, 1, '#fff3b0'); K.rect(x, y - 2, 1, 3, '#fff3b0'); }   // brilhos
+      K.oval(0, 8, 3, 3, s2, INK);                                                       // botãozinho dourado
+    }
+  } else if (acc === 'tiara_ny') {                  // tiara de Ano Novo com duas estrelinhas em molinhas
+    c.translate(cx, top + 4);
+    K.poly([[-w * .55, 1], [w * .55, 1], [w * .5, -3], [-w * .5, -3]], T('#f2c14e'), INK, 1.2);
+    for (const sx of [-1, 1]) {
+      K.stroke([[sx * w * .25, -2], [sx * w * .3, -8], [sx * w * .22, -13], [sx * w * .32, -18]], 1.4, '#8a7a6a');
+      const x = sx * w * .32, y = -21; K.poly([[x, y - 6], [x + 2, y - 2], [x + 6, y - 1.5], [x + 3, y + 1.5], [x + 4, y + 6], [x, y + 3.5], [x - 4, y + 6], [x - 3, y + 1.5], [x - 6, y - 1.5], [x - 2, y - 2]], sx < 0 ? '#f2c14e' : '#dfe6ee', INK, 1.2);
+    }
+  } else if (acc === 'oculos_ny') {                 // óculos de festa em forma de estrela, dourados
+    if (back) { c.restore(); return; }
+    c.translate(cx, top + (bottom - top) * .42);
+    for (const sx of [-1, 1]) { const x = sx * w * .3, y = 0; K.poly([[x, y - 8], [x + 2.6, y - 2.6], [x + 8, y - 2], [x + 4, y + 2], [x + 5.2, y + 8], [x, y + 4.8], [x - 5.2, y + 8], [x - 4, y + 2], [x - 8, y - 2], [x - 2.6, y - 2.6]], T('#f2c14e'), INK, 1.2); K.oval(x, y, 3, 3, '#3a3550'); K.rect(x - 2, y - 2, 1.5, 1.5, '#ffffff'); }
+    K.rect(-w * .12, -1, w * .24, 2, T('#f2c14e'));
   } else if (acc === 'bandana') {                  // bandana triangular no pescoço
     c.translate(cx, bottom - 3);
     K.poly([[-w * .8, -2], [w * .8, -2], [w * .75, 3], [-w * .75, 3]], T('#d94f4f'));
