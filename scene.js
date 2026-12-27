@@ -216,7 +216,7 @@ export function props(sceneName, env) {
       if (env.season === 'spring') for (const [x, y] of [[30, 132], [50, 124], [70, 134], [40, 160], [62, 152], [80, 160], [28, 150]]) { rect(x, y, 4, 4, col('#f6b5cc', '#7c5868')); rect(x + 1, y + 1, 2, 2, '#fff0f5'); }
       if (env.cls === 'snow') { poly([[24, 128], [44, 113], [66, 113], [82, 128], [60, 122]], '#f4f6f8'); }
       if (!env.ts.night && env.season !== 'winter' && env.season !== 'autumn') for (const [x, y] of [[40, 150], [62, 138], [72, 160]]) { rect(x, y, 5, 5, col('#e8584f', '#6b3a3a')); rect(x + 1, y, 2, 1, '#ffd2c4'); }
-      if (env.xmas) for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, x = 53 + Math.cos(a) * 34, y = 148 + Math.sin(a) * 26, on = Math.sin(env.t / 300 + k * 1.7) > -.2; rect(x - 1.5, y - 1.5, 3.5, 3.5, on ? ['#ff5a5a', '#ffd34d', '#5ad0ff', '#7dff8a'][k % 4] : '#5a4a3a'); }
+      if (env.xmas || env.ny) for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, x = 53 + Math.cos(a) * 34, y = 148 + Math.sin(a) * 26, on = Math.sin(env.t / 300 + k * 1.7) > -.2; rect(x - 1.5, y - 1.5, 3.5, 3.5, on ? (env.xmas ? ['#ff5a5a', '#ffd34d', '#5ad0ff', '#7dff8a'] : ['#ffd34d', '#fff6d0', '#f2b84b', '#ffffff'])[k % 4] : '#5a4a3a'); }   // Natal: colorido · Ano Novo: dourado
       c.restore();
       // Galho lateral: a calopsita pousa em cima e o morcego dorme pendurado embaixo.
       poly([[55, 257], [110, 245], [113, 250], [56, 266]], col('#8b5e3c', '#4f3a2c'), '#5a3d28');
@@ -263,6 +263,7 @@ export function props(sceneName, env) {
     }) }] : []),
   ];
   // Casa
+  const ny = env.ny ? [{ id: 'balloons', y: 268, draw: c => { c.save(); c.translate(98 - 232, 270 - 312); nyBalloons(c, env); c.restore(); } }] : [];   // balões no cantinho da parede, perto da janela
   const xmas = env.xmas ? [{ id: 'tree', y: (env.layout || HOUSE_DEFAULT).tree.y, draw: c => { const T = (env.layout || HOUSE_DEFAULT).tree; c.save(); c.translate(T.x - 232, T.y - 312); xmasTree(c, env); c.restore(); } }] : [];
   const fed = env.foodFresh, d = env.ts.dark * .3, col = a => mix(a, '#3a3550', d);
   const L = env.layout || HOUSE_DEFAULT, at = (k, x0, y0, f) => c => { c.save(); c.translate(L[k].x - x0, L[k].y - y0); f(c); c.restore(); };   // móveis no lugar escolhido pelo jogador
@@ -312,7 +313,7 @@ export function props(sceneName, env) {
         if (x < 200 && fed) for (let i = 0; i < 4; i++) rect(x - 6 + i * 3, 329, 2, 2, '#e0a466');
       }
     }) },
-    ...xmas,
+    ...xmas, ...ny,
     { id: 'plant', y: L.plant.y, draw: at('plant', 34, 438, c => { const { rect, oval } = tools(c);
       c.save(); c.globalAlpha = .25; oval(34, 440, 15, 4, '#3b2a20'); c.restore();
       rect(25, 420, 18, 20, col('#c8764f')); rect(23, 418, 22, 5, col('#a85f3e'));
@@ -355,6 +356,7 @@ export function drawBackdrop(c, sceneName, t, env) {
     const wl = env.room?.wall || '', fl = env.room?.floor || '';
     const L = layer(`room|${bucket}|${wl}|${fl}`, cc => roomLayer(cc, ts, wl, fl)); c.drawImage(L, 0, 0, W, H); extend(c, L);
     roomWindow(c, ts, cls, t, env.room?.curtain);
+    if (env.ny) { newYearBanner(c, a => mix(a, '#3a3550', ts.dark * .35), env.ny); nyStars(c, t); }   // por cima da janela e das cortinas
     ceilingLamp(c, ts, !env.lightsOff, t);
     if (env.fw) drawWindowFireworks(c, env.fw);
     return;
@@ -390,6 +392,7 @@ export function drawAtmosphere(c, sceneName, t, env) {
         if (on) { c.fillStyle = 'rgba(250,240,140,.35)'; c.fillRect(x - 2, y - 2, 5, 5); c.fillStyle = '#fff6a8'; c.fillRect(x, y, 2, 2); } }
     }
   }
+  if (sceneName === 'garden' && env.ny) nyGarden(c, t);
   // Iluminação: noite azulada, amanhecer/entardecer alaranjados. Dentro de casa, abajur.
   const inside = sceneName === 'house';
   if (ts.dark > 0) { c.fillStyle = `rgba(18,24,60,${(inside ? .18 : .38) * ts.dark})`; c.fillRect(0, 0, W, FH); }
@@ -429,6 +432,57 @@ function skyBirds(c, ts, cls, t) {
 }
 
 // Árvore de Natal (dentro de casa, perto do gaveteiro) com luzes piscando e presente a partir de 24/12.
+// ---------- Ano Novo: bandeirinhas "FELIZ 2027" na parede e balões no lugar da árvore ----------
+function newYearBanner(c, col, year) {
+  const { rect, poly } = tools(c), words = [['F', 'E', 'L', 'I', 'Z'], String(year).split('')];
+  const flags = [['#f2c14e', '#5a4300'], ['#dfe6ee', '#3d4a5c'], ['#4f6fc0', '#ffffff']];
+  // um varal só, pendurado logo abaixo do lustre e na frente da janela (em cima ficava escondido atrás das moedas e do nome do jogo)
+  const letters = [...words[0], ' ', ...words[1]], n = letters.length, x0 = 6, x1 = 314, y0 = 70, sag = 16;
+  const yAt = x => y0 + sag * (1 - ((x - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2);
+  for (let x = x0; x < x1; x += 2) rect(x, Math.round(yAt(x)), 2, 1, col('#8a6a4a'));   // cordão
+  letters.forEach((ch, i) => {
+    if (ch === ' ') return;
+    const cx = x0 + (i + .5) * (x1 - x0) / n, top = yAt(cx), [bg, fg] = flags[i % 3];
+    poly([[cx - 12, top], [cx + 12, top], [cx, top + 26]], col(bg)); poly([[cx - 12, top], [cx + 12, top], [cx + 10, top + 3], [cx - 10, top + 3]], col('#ffffff'));
+    c.save(); c.fillStyle = col(fg); c.font = 'bold 12px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ch, cx, top + 10); c.restore();
+  });
+  for (let k = 0; k < 26; k++) { const x = k % 2 ? 4 + (k * 37) % 18 : 300 + (k * 29) % 16, y = 100 + (k * 59) % 140; rect(x, y, 2, 2, col(['#f2c14e', '#ffffff', '#7aa2e0', '#f28fb0'][k % 4])); }   // confetes
+}
+// Estrelas douradas e prateadas penduradas do teto, girando devagar
+function nyStars(c, t) {
+  const { rect, poly } = tools(c);
+  for (const [x, len, k] of [[12, 118, 0], [44, 140, 1], [86, 108, 2], [236, 112, 3], [276, 138, 4], [308, 120, 5]]) {   // compridas, para aparecerem abaixo do nome do jogo e das moedas
+    rect(x, 0, 1, len, '#b9a58a');
+    const y = len + 8, s = 8 + (k % 2) * 2, sq = Math.abs(Math.cos(t / 900 + k)) * .8 + .2, col = k % 2 ? '#dfe6ee' : '#f2c14e';   // "gira" achatando a estrela
+    poly([[x, y - s], [x + s * .3 * sq, y - s * .3], [x + s * sq, y - s * .25], [x + s * .45 * sq, y + s * .2], [x + s * .6 * sq, y + s], [x, y + s * .5], [x - s * .6 * sq, y + s], [x - s * .45 * sq, y + s * .2], [x - s * sq, y - s * .25], [x - s * .3 * sq, y - s * .3]], col);
+    if (Math.sin(t / 400 + k * 2) > .7) rect(x + 2, y - 3, 2, 2, '#ffffff');
+  }
+}
+// Jardim de Ano Novo: varal de bandeirinhas da árvore até a beira, balões presos no tronco e confetes na grama
+function nyGarden(c, t) {
+  const { rect, poly, oval } = tools(c), x0 = 78, x1 = 318, y0 = 120, sag = 22, n = 11;
+  const yAt = x => y0 - 14 * (x - x0) / (x1 - x0) + sag * (1 - ((x - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2);
+  for (let x = x0; x < x1; x += 2) rect(x, Math.round(yAt(x)), 2, 1, '#7a5a3a');
+  for (let i = 0; i < n; i++) { const cx = x0 + (i + .5) * (x1 - x0) / n, top = yAt(cx), sw = Math.sin(t / 700 + i) * 1.5; poly([[cx - 8, top], [cx + 8, top], [cx + sw, top + 16]], ['#fbf8f1', '#d63b3b', '#f2c14e'][i % 3]); }
+  for (const [dx, dy, a, hi, k] of [[22, -40, '#f2c14e', '#fff0b0', 0], [36, -50, '#fbf8f1', '#ffffff', 1], [46, -36, '#d63b3b', '#ff9a9a', 2]]) {   // presos no tronco, flutuando ao lado
+    const bx = 58 + dx + Math.sin(t / 900 + k) * 1.5, by = 296 + dy + Math.sin(t / 700 + k) * 1.2;
+    c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(60, 292); c.lineTo(bx, by + 10); c.stroke(); c.restore();
+    oval(bx, by, 8, 10, a); rect(bx - 1.5, by + 9, 3, 2, a); oval(bx - 2.5, by - 3, 2, 3, hi);
+  }
+  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 130 + u * 420; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
+}
+function nyBalloons(c, env) {
+  const { rect, oval } = tools(c), x = 232, y = 312, t = env.t || 0;
+  c.save(); c.globalAlpha = .25; oval(x, y + 2, 18, 4, '#3b2a20'); c.restore();
+  rect(x - 5, y - 6, 10, 7, '#c99a2e'); rect(x - 4, y - 7, 8, 2, '#f2c14e');   // pesinho dourado
+  const B = [[-14, -58, '#f2c14e', '#fff0b0'], [8, -66, '#dfe6ee', '#ffffff'], [-2, -80, '#4f6fc0', '#9db6ee'], [16, -46, '#f28fb0', '#ffd0e0'], [-20, -36, '#dfe6ee', '#ffffff']];
+  B.forEach(([dx, dy, a, hi], i) => {
+    const bx = x + dx + Math.sin(t / 900 + i * 1.3) * 1.5, by = y + dy + Math.sin(t / 700 + i) * 1.2;
+    c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(x, y - 6); c.quadraticCurveTo(x + dx * .4, y - 20, bx, by + 12); c.stroke(); c.restore();
+    oval(bx, by, 10, 12, a); rect(bx - 2, by + 11, 4, 3, a); oval(bx - 3, by - 4, 2.5, 4, hi);
+  });
+}
+
 function xmasTree(c, env) {
   const { rect, poly, oval } = tools(c), x = 232, y = 312, t = env.t;
   c.save(); c.globalAlpha = .25; oval(x, y + 2, 22, 5, '#3b2a20'); c.restore();
