@@ -154,10 +154,10 @@ function clouds(c, ts, cls, t) {
 
 // ---------- Casa ----------
 // Papéis de parede e pisos da loja (o padrão é a parede creme listrada e o assoalho de madeira).
-export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens', parede_rosa: 'Rosa', parede_azul: 'Azul', parede_menta: 'Verde-menta', parede_lilas: 'Lilás', parede_amarela: 'Amarelinha', parede_tijolo: 'Tijolinhos', parede_madeira: 'Madeira', parede_estrelas: 'Estrelinhas' };
+export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens', parede_rosa: 'Rosa', parede_azul: 'Azul', parede_menta: 'Verde-menta', parede_lilas: 'Lilás', parede_amarela: 'Amarelinha', parede_tijolo: 'Tijolinhos', parede_madeira: 'Madeira', parede_estrelas: 'Estrelinhas', parede_preta: 'Preta' };
 // Paredes de uma cor só: [cor, cor das linhas finas]
-const PLAIN_WALL = { parede_rosa: ['#f7d9e3', '#efc8d6'], parede_azul: ['#d6e7f6', '#c3d9ee'], parede_menta: ['#d5efdf', '#c0e3cd'], parede_lilas: ['#e6ddf5', '#d6caee'], parede_amarela: ['#fbefbb', '#f2e0a0'] };
-export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde', piso_claro: 'Madeira clara', piso_marmore: 'Mármore', piso_cimento: 'Cimento queimado', piso_rosa: 'Azulejo rosa', piso_azul: 'Carpete azul' };
+const PLAIN_WALL = { parede_rosa: ['#f7d9e3', '#efc8d6'], parede_azul: ['#d6e7f6', '#c3d9ee'], parede_menta: ['#d5efdf', '#c0e3cd'], parede_lilas: ['#e6ddf5', '#d6caee'], parede_amarela: ['#fbefbb', '#f2e0a0'], parede_preta: ['#2e2b31', '#3a363e'] };
+export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde', piso_claro: 'Madeira clara', piso_marmore: 'Mármore', piso_cimento: 'Cimento queimado', piso_rosa: 'Azulejo rosa', piso_azul: 'Carpete azul', piso_preto: 'Porcelanato preto' };
 function roomLayer(c, ts, wall, floor) {
   const { rect, oval } = tools(c), d = ts.dark * .35, col = (a) => mix(a, '#3a3550', d);
   // parede
@@ -177,6 +177,7 @@ function roomLayer(c, ts, wall, floor) {
   else if (floor === 'piso_marmore') { rect(0, 264, 320, 304, col('#f2efea')); for (let y = 264; y < 568; y += 40) rect(0, y, 320, 2, col('#dcd6ce')); for (let x = 0; x < 320; x += 40) rect(x, 264, 2, 304, col('#dcd6ce')); for (let k = 0; k < 14; k++) { const x = (k * 89) % 300, y = 280 + (k * 47) % 270; for (let j = 0; j < 6; j++) rect(x + j * 3, y + j * 2, 4, 1, col('#cfc8c0')); } }
   else if (floor === 'piso_cimento') { rect(0, 264, 320, 304, col('#c3beb7')); for (let k = 0; k < 700; k++) { const x = (k * 97) % 320, y = 266 + (k * 61) % 300; rect(x, y, 2, 1, col(k % 2 ? '#b2ada6' : '#d0cbc5')); } for (let y = 344; y < 568; y += 80) rect(0, y, 320, 1, col('#a9a39c')); for (let x = 106; x < 320; x += 106) rect(x, 264, 1, 304, col('#a9a39c')); }
   else if (floor === 'piso_rosa') { rect(0, 264, 320, 304, col('#ffffff')); for (let r = 0; r < 11; r++) for (let x = 0; x < 320; x += 28) rect(x + 1, 264 + r * 28 + 1, 26, 26, col((x / 28 + r) % 2 ? '#f9e3e9' : '#f2c9d4')); }
+  else if (floor === 'piso_preto') { rect(0, 264, 320, 304, col('#4a4850')); for (let r = 0; r * 40 < 304; r++) for (let x = 0; x < 320; x += 40) { rect(x + 1, 264 + r * 40 + 1, 38, 38, col('#302f35')); rect(x + 4, 264 + r * 40 + 4, 10, 2, col('#423f47')); rect(x + 4, 264 + r * 40 + 6, 2, 6, col('#3b3940')); } }   // porcelanato preto brilhante, com rejunte cinza para o bichinho escuro não sumir
   else if (floor === 'piso_azul') { rect(0, 264, 320, 304, col('#94b5dc')); for (let k = 0; k < 900; k++) { const x = (k * 97) % 320, y = 266 + (k * 53) % 300; rect(x, y, 1, 2, col(k % 2 ? '#82a5cf' : '#a8c5e8')); } }
   else { rect(0, 264, 320, 304, col('#b78356')); for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); } }
   rect(0, 252, 320, 12, col('#82583e'));   // rodapé
