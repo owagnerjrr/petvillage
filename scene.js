@@ -154,19 +154,30 @@ function clouds(c, ts, cls, t) {
 
 // ---------- Casa ----------
 // Papéis de parede e pisos da loja (o padrão é a parede creme listrada e o assoalho de madeira).
-export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens' };
-export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde' };
+export const WALLS = { parede_listras: 'Listras pastel', parede_flores: 'Florzinhas', parede_ceu: 'Céu com nuvens', parede_rosa: 'Rosa', parede_azul: 'Azul', parede_menta: 'Verde-menta', parede_lilas: 'Lilás', parede_amarela: 'Amarelinha', parede_tijolo: 'Tijolinhos', parede_madeira: 'Madeira', parede_estrelas: 'Estrelinhas' };
+// Paredes de uma cor só: [cor, cor das linhas finas]
+const PLAIN_WALL = { parede_rosa: ['#f7d9e3', '#efc8d6'], parede_azul: ['#d6e7f6', '#c3d9ee'], parede_menta: ['#d5efdf', '#c0e3cd'], parede_lilas: ['#e6ddf5', '#d6caee'], parede_amarela: ['#fbefbb', '#f2e0a0'] };
+export const FLOORS = { piso_escuro: 'Madeira escura', piso_xadrez: 'Azulejo xadrez', piso_carpete: 'Carpete verde', piso_claro: 'Madeira clara', piso_marmore: 'Mármore', piso_cimento: 'Cimento queimado', piso_rosa: 'Azulejo rosa', piso_azul: 'Carpete azul' };
 function roomLayer(c, ts, wall, floor) {
   const { rect, oval } = tools(c), d = ts.dark * .35, col = (a) => mix(a, '#3a3550', d);
   // parede
   if (wall === 'parede_listras') { rect(0, 0, 320, 264, col('#f6e6ee')); for (let x = 0; x < 320; x += 32) rect(x, 0, 14, 264, col('#e3f0f6')); for (let x = 14; x < 320; x += 32) rect(x, 0, 2, 264, col('#ffffff')); }
   else if (wall === 'parede_flores') { rect(0, 0, 320, 264, col('#eef5df')); for (let r = 0; r < 9; r++) for (let k = 0; k < 9; k++) { const y = 14 + r * 30, x = (r % 2) * 20 + 10 + k * 40, pc = col(['#f3a8bf', '#f6d36b', '#b9a2ea'][(r + k) % 3]); for (const [a, b] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) oval(x + a, y + b, 2.6, 2.6, pc); oval(x, y, 1.6, 1.6, col('#fff6d0')); } }
   else if (wall === 'parede_ceu') { rect(0, 0, 320, 264, col('#cfe7f7')); for (const [x, y] of [[40, 40], [200, 26], [120, 120], [260, 150], [30, 200], [180, 220]]) { oval(x, y, 18, 7, col('#ffffff')); oval(x - 10, y + 2, 10, 5, col('#ffffff')); oval(x + 11, y + 2, 11, 5, col('#ffffff')); } }
+  else if (PLAIN_WALL[wall]) { const [a, b] = PLAIN_WALL[wall]; rect(0, 0, 320, 264, col(a)); for (let y = 0; y < 270; y += 24) rect(0, y, 320, 2, col(b)); }
+  else if (wall === 'parede_tijolo') { rect(0, 0, 320, 264, col('#f4e1d4')); for (let r = 0; r * 16 < 264; r++) for (let x = (r % 2) * -18; x < 320; x += 36) { rect(x + 1, r * 16 + 1, 34, 14, col(r % 3 === 1 && (x / 36 | 0) % 2 ? '#dca98f' : '#e6b59c')); rect(x + 2, r * 16 + 2, 32, 2, col('#efc6b0')); } }
+  else if (wall === 'parede_madeira') { rect(0, 0, 320, 264, col('#ddb07e')); for (let x = 0; x < 320; x += 20) { rect(x, 0, 2, 264, col('#c4935f')); rect(x + 3, 0, 2, 264, col('#e8c194')); } for (const [x, y] of [[46, 60], [128, 170], [210, 40], [290, 200], [86, 230]]) oval(x, y, 3, 5, col('#c69a6a')); }
+  else if (wall === 'parede_estrelas') { rect(0, 0, 320, 264, col('#4b5b9a')); for (let k = 0; k < 46; k++) { const x = (k * 131 + 17) % 314, y = (k * 71 + 9) % 250, big = k % 3 === 0, c2 = col(k % 4 ? '#ffe27a' : '#ffffff'); if (big) { rect(x, y - 3, 2, 8, c2); rect(x - 3, y, 8, 2, c2); } else rect(x, y, 2, 2, c2); } }
   else { rect(0, 0, 320, 264, col('#f3dfba')); for (let y = 0; y < 270; y += 24) rect(0, y, 320, 2, col('#e7cba4')); }
   // piso
   if (floor === 'piso_escuro') { rect(0, 264, 320, 304, col('#7a4f36')); for (let y = 270; y < 568; y += 26) { rect(0, y, 320, 2, col('#5d3a27')); for (let x = (y % 52 ? 30 : 0); x < 320; x += 70) rect(x, y, 2, 26, col('#5d3a27')); } }
   else if (floor === 'piso_xadrez') { rect(0, 264, 320, 304, col('#f4efe6')); for (let r = 0; r < 11; r++) for (let x = (r % 2) * 28; x < 320; x += 56) rect(x, 264 + r * 28, 28, 28, col('#9cc3d8')); }
   else if (floor === 'piso_carpete') { rect(0, 264, 320, 304, col('#8fbf86')); for (let k = 0; k < 900; k++) { const x = (k * 97) % 320, y = 266 + (k * 53) % 300; rect(x, y, 1, 2, col(k % 2 ? '#7cae74' : '#a3cf98')); } }
+  else if (floor === 'piso_claro') { rect(0, 264, 320, 304, col('#e6c38f')); for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#caa36e')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#caa36e')); } }
+  else if (floor === 'piso_marmore') { rect(0, 264, 320, 304, col('#f2efea')); for (let y = 264; y < 568; y += 40) rect(0, y, 320, 2, col('#dcd6ce')); for (let x = 0; x < 320; x += 40) rect(x, 264, 2, 304, col('#dcd6ce')); for (let k = 0; k < 14; k++) { const x = (k * 89) % 300, y = 280 + (k * 47) % 270; for (let j = 0; j < 6; j++) rect(x + j * 3, y + j * 2, 4, 1, col('#cfc8c0')); } }
+  else if (floor === 'piso_cimento') { rect(0, 264, 320, 304, col('#c3beb7')); for (let k = 0; k < 700; k++) { const x = (k * 97) % 320, y = 266 + (k * 61) % 300; rect(x, y, 2, 1, col(k % 2 ? '#b2ada6' : '#d0cbc5')); } for (let y = 344; y < 568; y += 80) rect(0, y, 320, 1, col('#a9a39c')); for (let x = 106; x < 320; x += 106) rect(x, 264, 1, 304, col('#a9a39c')); }
+  else if (floor === 'piso_rosa') { rect(0, 264, 320, 304, col('#ffffff')); for (let r = 0; r < 11; r++) for (let x = 0; x < 320; x += 28) rect(x + 1, 264 + r * 28 + 1, 26, 26, col((x / 28 + r) % 2 ? '#f9e3e9' : '#f2c9d4')); }
+  else if (floor === 'piso_azul') { rect(0, 264, 320, 304, col('#94b5dc')); for (let k = 0; k < 900; k++) { const x = (k * 97) % 320, y = 266 + (k * 53) % 300; rect(x, y, 1, 2, col(k % 2 ? '#82a5cf' : '#a8c5e8')); } }
   else { rect(0, 264, 320, 304, col('#b78356')); for (let y = 270; y < 568; y += 30) { rect(0, y, 320, 2, col('#936340')); for (let x = (y % 60 ? 40 : 0); x < 320; x += 80) rect(x, y, 2, 30, col('#936340')); } }
   rect(0, 252, 320, 12, col('#82583e'));   // rodapé
 }
