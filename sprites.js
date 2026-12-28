@@ -49,7 +49,7 @@ if(species==='bird'||species==='bat'){
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.translate(14,4);c.rotate(-.5+flap*.75);poly([[0,-4],[38,-14],[46,-6],[34,8],[0,14]],wing);rect(18,-6,14,4,'#f7f3e6');c.restore()}
  }
  oval(0,14,22,26,fur);ink&&(()=>{c.strokeStyle=ink;c.lineWidth=2.5;c.beginPath();c.ellipse(0,14,22,26,0,0,Math.PI*2);c.stroke()})();
- if(!bat)oval(2,20,13,16,shade(fur,.12));
+ if(!bat)oval(2,20,13,16,shade(fur,.12));{const O=outfitOf(acc);if(O)COAT(c,ellPath(0,14,22,26),-24,17,24,42,O,true)}
  if(!flying){
   if(bat)for(const side of [-1,1]){c.save();c.scale(side,1);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));c.restore()}
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
@@ -84,6 +84,7 @@ else{poly([[-35,0],[-23,-15],[17,-15],[32,0],[30,34],[-30,34],[-36,14]],fur);rec
  if(species==='fox'){poly([[14,-10],[31,1],[29,30],[12,24]],'#fbf1de',null);rect(-30,-12,14,3,shade(fur,-.12))}
  if(age===2&&(species==='dog'||species==='fox')){poly([[22,-2],[33,4],[28,10],[34,14],[24,16]],'#fbf1de',null)}}
 if(species==='cat')for(let i=0;i<3;i++)rect(-23+i*9,-12,4,12,stripe);
+{const O=outfitOf(acc);if(O){if(species==='hamster')COAT(c,ellPath(-2,20,36,23),-40,8,36,45,O,false);else COAT(c,polyPath([[-35,0],[-23,-15],[17,-15],[32,0],[30,34],[-30,34],[-36,14]]),-38,-16,34,36,O,false)}}
 if(blanket)quilt(c,[[-35,-6],[9,-6],[13,23],[-31,23]]);
 if(species==='fox'&&nap){poly([[-40,18],[-10,12],[22,16],[36,26],[24,36],[-36,36]],fur);poly([[24,36],[36,26],[30,22],[18,30]],cream,null)}
 c.restore();c.save();c.translate(species==='hamster'?16:27,(species==='hamster'?-4:-14)+(lw>0?22*lw:groom?11:crouch?15:sick?17:0)+Math.sin(t/650)*1.2);c.scale(baby?1.18:age===1?1.08:1,baby?1.18:age===1?1.08:1);c.rotate(Math.sin(t/1100)*.035);
@@ -183,6 +184,22 @@ function THIRST(R, x, y, t, k, eyes, fur, dx, dy) {
   TONGUE(R, x, y, t, k);
 }
 
+// Roupinha de Réveillon no corpo todo: pinta a roupa por cima do corpo (recortada no formato dele), com barra e
+// faixa dourada, brilhinhos e botões; depois refaz o contorno. A golinha (no pescoço) continua por cima.
+const OUTFIT = { roupa_branca: ['#fbf8f1', '#e3dccd'], roupa_vermelha: ['#d63b3b', '#a92a2c'], roupa_preta: ['#2f2c35', '#1d1b22'] };
+function outfitOf(acc) { for (const id of (Array.isArray(acc) ? acc : String(acc || '').split(','))) if (OUTFIT[id]) return OUTFIT[id]; return null; }
+const polyPath = pts => c => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
+const ellPath = (x, y, rx, ry) => c => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
+function COAT(c, path, x0, y0, x1, y1, [a, b], buttons) {
+  c.save(); path(c); c.clip();
+  c.fillStyle = a; c.fillRect(x0, y0, x1 - x0, y1 - y0);
+  c.fillStyle = b; c.fillRect(x0, y1 - 7, x1 - x0, 7); c.fillRect(x1 - (x1 - x0) * .18, y0, (x1 - x0) * .18, y1 - y0);   // barra e sombrinha de um lado
+  c.fillStyle = '#f2c14e'; c.fillRect(x0, y1 - 9, x1 - x0, 2);                                                         // faixa dourada
+  c.fillStyle = '#fff3b0'; for (const [u, v] of [[.22, .3], [.7, .22], [.4, .62], [.8, .55], [.15, .72]]) { const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0 - 9) * v; c.fillRect(x - 1.5, y - .5, 3, 1); c.fillRect(x - .5, y - 1.5, 1, 3); }
+  if (buttons) for (const v of [.3, .58]) { const x = (x0 + x1) / 2, y = y0 + (y1 - y0) * v; c.beginPath(); c.ellipse(x, y, 2.2, 2.2, 0, 0, 7); c.fillStyle = '#f2c14e'; c.fill(); }
+  c.restore(); path(c); c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke();
+}
+
 function kit(c, ink = INK) {
   const poly = (a, f, s = ink, w = 2.5) => { c.beginPath(); a.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = f; c.fill(); if (s) { c.strokeStyle = s; c.lineWidth = w; c.stroke(); } };
   const rect = (x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h); };
@@ -229,6 +246,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
   if (sit) for (const s of [-1, 1]) K.oval(s * 15, 16, 8, 7, coat, o);
   if (back) { for (let i = 0; i < 3; i++) K.rect(-13, top + 3 + i * 6, 26, 3, mark); }
   else { K.rect(-19, 2, 3, 8, mark); K.rect(16, 2, 3, 8, mark); K.poly([[-8, top + 2], [8, top + 2], [10, 9], [5, 17], [-5, 17], [-10, 9]], CREAM, null); }
+  { const O = outfitOf(acc); if (O) COAT(c, polyPath([[-16, top], [16, top], [21, 6], [20, 21], [-20, 21], [-21, 6]]), -22, top, 22, 22, O, !back); }
   // Patas (de frente: dianteiras; de costas: traseiras com almofadas visíveis ao levantar)
   for (const [x0, lift] of [[-11, g.a], [4, g.b]]) {
     const yb = 23 - lift;
@@ -301,6 +319,7 @@ function quadFacing(c, { species, fur, light, stripe, age, pose, t, distance, fa
   else K.poly(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]], fur);
   if (sit) for (const s of [-1, 1]) K.oval(s * 19, 33, 10, 8, fur, INK);
   if (!back && species !== 'hamster') K.poly([[-11, top + 3], [11, top + 3], [14, 20], [8, 32], [-8, 32], [-14, 20]], CREAM, null);
+  { const O = outfitOf(acc); if (O && species !== 'hamster') COAT(c, polyPath(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]]), -29, top, 29, 40, O, !back); }
   if (blanket) quilt(c, [[-27, top + 4], [27, top + 4], [29, 28], [-29, 28]]);
   c.restore();
   if (stand && species !== 'hamster') { for (const s of [-1, 1]) { K.limb(s * 12, 0, s * 13, 10, s * 5, 8 + Math.sin(t / 300 + s) * 1.5, fur); K.oval(s * 5, 8, 4, 3.5, CREAM, INK); } }
@@ -453,6 +472,7 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
   if (side) { K.oval(-10, 12, 20, 6, dark); K.oval(-12, 9, 10, 3, hi); K.oval(4, 31, 21, 10, cream); }
   else if (!back) K.oval(0, stand ? 26 : 31, 17, stand ? 14 : 10, cream);
   else K.oval(0, 30, 3.5, 3, hi, INK);                       // rabinho
+  { const O = outfitOf(acc); if (O) { if (side) COAT(c, ellPath(-6, 23, 30, 20), -37, 21, 25, 44, O, false); else COAT(c, ellPath(0, stand ? 20 : 25, 27, stand ? 22 : 19), -28, stand ? 13 : 22, 28, 45, O, !back); } }
   if (blanket) quilt(c, [[-29, 11], [13, 11], [17, 32], [-31, 32]]);
   // Rosto
   const ex = side ? [hx - 9, hx + 9] : [-10, 10], eyeY = hy - 5;
