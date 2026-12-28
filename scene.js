@@ -460,16 +460,26 @@ function nyStars(c, t) {
 }
 // Jardim de Ano Novo: varal de bandeirinhas da árvore até a beira, balões presos no tronco e confetes na grama
 function nyGarden(c, t) {
-  const { rect, poly, oval } = tools(c), x0 = 78, x1 = 318, y0 = 120, sag = 22, n = 11;
-  const yAt = x => y0 - 14 * (x - x0) / (x1 - x0) + sag * (1 - ((x - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2);
-  for (let x = x0; x < x1; x += 2) rect(x, Math.round(yAt(x)), 2, 1, '#7a5a3a');
-  for (let i = 0; i < n; i++) { const cx = x0 + (i + .5) * (x1 - x0) / n, top = yAt(cx), sw = Math.sin(t / 700 + i) * 1.5; poly([[cx - 8, top], [cx + 8, top], [cx + sw, top + 16]], ['#fbf8f1', '#d63b3b', '#f2c14e'][i % 3]); }
-  for (const [dx, dy, a, hi, k] of [[22, -40, '#f2c14e', '#fff0b0', 0], [36, -50, '#fbf8f1', '#ffffff', 1], [46, -36, '#d63b3b', '#ff9a9a', 2]]) {   // presos no tronco, flutuando ao lado
-    const bx = 58 + dx + Math.sin(t / 900 + k) * 1.5, by = 296 + dy + Math.sin(t / 700 + k) * 1.2;
-    c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(60, 292); c.lineTo(bx, by + 10); c.stroke(); c.restore();
+  const { rect, poly, oval } = tools(c);
+  // dois varais de bandeirinhas, de uma ponta à outra da tela, presos num poste no meio (logo abaixo das moedas e do nome do jogo)
+  const swag = (x0, x1, y0, sag) => {
+    const yAt = x => y0 + sag * (1 - ((x - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2);
+    for (let x = x0; x < x1; x += 2) rect(x, Math.round(yAt(x)), 2, 1, '#7a5a3a');
+    const n = Math.round((x1 - x0) / 17);
+    for (let i = 0; i < n; i++) { const cx = x0 + (i + .5) * (x1 - x0) / n, top = yAt(cx), sw = Math.sin(t / 700 + i + x0) * 1.2; poly([[cx - 6.5, top], [cx + 6.5, top], [cx + sw, top + 13]], ['#fbf8f1', '#d63b3b', '#f2c14e', '#7aa2e0'][i % 4]); rect(cx - 6, top, 12, 1, 'rgba(255,255,255,.5)'); }
+  };
+  swag(-4, 160, 62, 18); swag(160, 324, 62, 18);
+  const sx = 160, sy = 60; poly([[sx, sy - 6], [sx + 2, sy - 2], [sx + 6, sy - 1.5], [sx + 3, sy + 1.5], [sx + 4, sy + 6], [sx, sy + 3.5], [sx - 4, sy + 6], [sx - 3, sy + 1.5], [sx - 6, sy - 1.5], [sx - 2, sy - 2]], '#f2c14e');   // estrelinha no meio
+  // buquê de balões no gramado, entre a árvore e o arbusto (no tronco atrapalhava o galho dos passarinhos)
+  const bx0 = 150, by0 = 262;
+  c.save(); c.globalAlpha = .22; oval(bx0, by0 + 2, 12, 3, '#2d3b1c'); c.restore();
+  rect(bx0 - 4, by0 - 5, 8, 6, '#c99a2e'); rect(bx0 - 3, by0 - 6, 6, 2, '#f2c14e');
+  for (const [dx, dy, a, hi, k] of [[-10, -44, '#f2c14e', '#fff0b0', 0], [4, -54, '#fbf8f1', '#ffffff', 1], [14, -40, '#d63b3b', '#ff9a9a', 2], [-2, -66, '#7aa2e0', '#c4d6f6', 3]]) {
+    const bx = bx0 + dx + Math.sin(t / 900 + k) * 1.5, by = by0 + dy + Math.sin(t / 700 + k) * 1.2;
+    c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(bx0, by0 - 5); c.lineTo(bx, by + 10); c.stroke(); c.restore();
     oval(bx, by, 8, 10, a); rect(bx - 1.5, by + 9, 3, 2, a); oval(bx - 2.5, by - 3, 2, 3, hi);
   }
-  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 130 + u * 420; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
+  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 90 + u * 460; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
 }
 function nyBalloons(c, env) {
   const { rect, oval } = tools(c), x = 232, y = 312, t = env.t || 0;
