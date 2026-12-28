@@ -203,6 +203,7 @@ function roomWindow(c, ts, cls, t, curtain) {
 export function props(sceneName, env) {
   const GL = () => env.glayout || GARDEN_DEFAULT, gat = (k, x0, y0, f) => c => { const P = GL()[k]; c.save(); c.translate(P.x - x0, P.y - y0); f(c); c.restore(); };   // enfeites do jardim no lugar escolhido
   if (sceneName === 'garden') return [
+    ...(env.ny ? [{ id: 'nyballoons', y: 262, draw: c => nyGardenBalloons(c, env.t || 0) }] : []),   // balões entram na ordem de profundidade (antes ficavam por cima do bichinho)
     { y: 303, draw: c => { const { rect, poly, oval } = tools(c), d = env.ts.dark, col = (a, b) => mix(a, b, d);
       c.save(); c.globalAlpha = .22; oval(54, 302, 26, 6, '#2e3a2a'); c.restore();
       c.save(); c.scale(1, WX);
@@ -470,6 +471,10 @@ function nyGarden(c, t) {
   };
   swag(-4, 160, 62, 18); swag(160, 324, 62, 18);
   const sx = 160, sy = 60; poly([[sx, sy - 6], [sx + 2, sy - 2], [sx + 6, sy - 1.5], [sx + 3, sy + 1.5], [sx + 4, sy + 6], [sx, sy + 3.5], [sx - 4, sy + 6], [sx - 3, sy + 1.5], [sx - 6, sy - 1.5], [sx - 2, sy - 2]], '#f2c14e');   // estrelinha no meio
+  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 90 + u * 460; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
+}
+function nyGardenBalloons(c, t) {
+  const { rect, oval } = tools(c);
   // buquê de balões no gramado, entre a árvore e o arbusto (no tronco atrapalhava o galho dos passarinhos)
   const bx0 = 150, by0 = 262;
   c.save(); c.globalAlpha = .22; oval(bx0, by0 + 2, 12, 3, '#2d3b1c'); c.restore();
@@ -479,7 +484,6 @@ function nyGarden(c, t) {
     c.save(); c.strokeStyle = '#8a7a6a'; c.lineWidth = .8; c.beginPath(); c.moveTo(bx0, by0 - 5); c.lineTo(bx, by + 10); c.stroke(); c.restore();
     oval(bx, by, 8, 10, a); rect(bx - 1.5, by + 9, 3, 2, a); oval(bx - 2.5, by - 3, 2, 3, hi);
   }
-  for (let k = 0; k < 16; k++) { const u = ((t / (7000 + k * 500)) + k * .41) % 1, x = (k * 61 + Math.sin(t / 900 + k) * 10 + u * 30) % 320, y = 90 + u * 460; c.save(); c.translate(x, y); c.rotate(t / 400 + k); c.fillStyle = ['#f2c14e', '#fbf8f1', '#d63b3b', '#7aa2e0'][k % 4]; c.fillRect(-1.5, -1, 3, 2); c.restore(); }   // confete caindo devagar
 }
 function nyBalloons(c, env) {
   const { rect, oval } = tools(c), x = 232, y = 312, t = env.t || 0;
