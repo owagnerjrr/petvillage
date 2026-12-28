@@ -357,6 +357,7 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   if (walking) { c.translate(0, -Math.abs(Math.sin(stepP)) * 3.5); c.rotate(bob * .06); }
   if (bat) for (const s of [-1, 1]) { c.save(); c.scale(s, 1); c.rotate(-.35); K.poly([[0, 0], [w * .45, -18], [w * .6, -6], [w * .4, 14], [0, 15]], stripe); c.restore(); }
   K.oval(0, 14, 22, 26, fur, INK);
+  { const O = outfitOf(acc); if (O) COAT(c, ellPath(0, 14, 22, 26), -24, -4, 24, 42, O, false); }   // costas da roupinha
   if (!bat) { c.save(); c.translate(0, 30); c.rotate(-bob * .2); K.poly([[-6, 0], [6, 0], [4, 28], [0, 32], [-4, 28]], stripe); c.restore(); for (const s of [-1, 1]) { K.poly([[s * 4, -4], [s * 22, 4], [s * 20, 34], [s * 8, 30]], stripe); K.rect(s > 0 ? 12 : -18, 10, 6, 4, '#f7f3e6'); } }
   if (blanket) quilt(c, [[-27, 4], [27, 4], [18, 34], [-18, 34]], true);
   const peck = pose === 'crouch' ? 6 + Math.abs(Math.sin(t / (bat ? 260 : 150))) * 6 : 0;
@@ -364,7 +365,7 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   if (bat) { K.poly([[-23, -7], [-28, -39], [-9, -24], [9, -24], [28, -39], [23, -7]], fur); }
   else K.poly([[-7, -16], [0, -44], [9, -33], [15, -17]], light);
   K.poly([[-23, -15], [-12, -25], [13, -25], [24, -12], [25, 10], [12, 20], [-14, 20], [-25, 8]], bat ? fur : light);
-  ACC(c, noCollar(acc), 0, -24, 19, 24, true);
+  ACC(c, acc, 0, -24, 19, 24, true);   // de costas a capinha da roupa aparece normal
   c.restore();
   for (const [lx, ph] of [[-8, 0], [8, Math.PI]]) { const sv = walking ? Math.sin(stepP + ph) : 0, up = Math.max(0, sv) * 5; K.stroke([[lx, 34], [lx + (walking ? Math.cos(stepP + ph) * 2 : 0), 43 - up]], 4, bat ? INK : '#8a5f52'); if (!bat) K.rect(lx - 3, 41 - up, 6, 2, '#8a5f52'); }
 }
