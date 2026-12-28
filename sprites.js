@@ -49,7 +49,7 @@ if(species==='bird'||species==='bat'){
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.translate(14,4);c.rotate(-.5+flap*.75);poly([[0,-4],[38,-14],[46,-6],[34,8],[0,14]],wing);rect(18,-6,14,4,'#f7f3e6');c.restore()}
  }
  oval(0,14,22,26,fur);ink&&(()=>{c.strokeStyle=ink;c.lineWidth=2.5;c.beginPath();c.ellipse(0,14,22,26,0,0,Math.PI*2);c.stroke()})();
- if(!bat)oval(2,20,13,16,shade(fur,.12));{const O=outfitOf(acc);if(O)COAT(c,ellPath(0,14,22,26),-24,17,24,42,O,true)}
+ if(!bat)oval(2,20,13,16,shade(fur,.12));{const O=outfitOf(acc);if(O)COAT(c,ellPath(0,14,22,26),-24,0,24,42,O,true)}
  if(!flying){
   if(bat)for(const side of [-1,1]){c.save();c.scale(side,1);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));c.restore()}
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
@@ -61,7 +61,7 @@ if(species==='bird'||species==='bat'){
  poly([[-23,-15],[-12,-25],[13,-25],[24,-12],[25,10],[12,20],[-14,20],[-25,8]],bat?fur:light);
  eye(-16,-10,closed,mood==='happy'&&!bat?light:null);eye(5,-10,closed,mood==='happy'&&!bat?light:null);
  if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{if(!whiteface){oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53')}poly([[-5,3],[7,3],[1,12]],'#bd9862')}
- ACC(c,acc,0,-24,19,24);c.restore();
+ ACC(c,noCollar(acc),0,-24,19,24);c.restore();
  if(eating)c.restore();
  if(hang){rect(-9,40,4,7,ink);rect(5,40,4,7,ink)}
  else if(!flying){const legC=bat?ink:'#d29b86';for(const [lx,ph] of [[-8,0],[8,Math.PI]]){const sv=walk?Math.sin(stepP+ph):0,up=Math.max(0,sv)*5,fx=lx+(walk?Math.cos(stepP+ph)*4:0);c.lineCap='round';c.strokeStyle=bat?ink:'#8a5f52';c.lineWidth=4;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();c.strokeStyle=legC;c.lineWidth=2.2;c.beginPath();c.moveTo(lx,34);c.lineTo(fx,43-up);c.stroke();if(!bat){rect(fx-4,42-up,8,2,'#8a5f52');rect(fx+2,41-up,3,2,'#8a5f52')}}}
@@ -187,6 +187,8 @@ function THIRST(R, x, y, t, k, eyes, fur, dx, dy) {
 // Roupinha de Réveillon no corpo todo: pinta a roupa por cima do corpo (recortada no formato dele), com barra e
 // faixa dourada, brilhinhos e botões; depois refaz o contorno. A golinha (no pescoço) continua por cima.
 const OUTFIT = { roupa_branca: ['#fbf8f1', '#e3dccd'], roupa_vermelha: ['#d63b3b', '#a92a2c'], roupa_preta: ['#2f2c35', '#1d1b22'] };
+// Na calopsita e no morcego o rosto fica no próprio corpo: a golinha da roupa caía no queixo e parecia uma barba.
+const noCollar = acc => (Array.isArray(acc) ? acc : String(acc || '').split(',')).filter(id => id && !OUTFIT[id.split('|')[0]]).join(',');
 function outfitOf(acc) { for (const id of (Array.isArray(acc) ? acc : String(acc || '').split(','))) if (OUTFIT[id]) return OUTFIT[id]; return null; }
 const polyPath = pts => c => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
 const ellPath = (x, y, rx, ry) => c => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); };
@@ -362,7 +364,7 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
   if (bat) { K.poly([[-23, -7], [-28, -39], [-9, -24], [9, -24], [28, -39], [23, -7]], fur); }
   else K.poly([[-7, -16], [0, -44], [9, -33], [15, -17]], light);
   K.poly([[-23, -15], [-12, -25], [13, -25], [24, -12], [25, 10], [12, 20], [-14, 20], [-25, 8]], bat ? fur : light);
-  ACC(c, acc, 0, -24, 19, 24, true);
+  ACC(c, noCollar(acc), 0, -24, 19, 24, true);
   c.restore();
   for (const [lx, ph] of [[-8, 0], [8, Math.PI]]) { const sv = walking ? Math.sin(stepP + ph) : 0, up = Math.max(0, sv) * 5; K.stroke([[lx, 34], [lx + (walking ? Math.cos(stepP + ph) * 2 : 0), 43 - up]], 4, bat ? INK : '#8a5f52'); if (!bat) K.rect(lx - 3, 41 - up, 6, 2, '#8a5f52'); }
 }
