@@ -21,8 +21,8 @@ const o='#75482f',coat=fur==='#e6b37a'?'#efa95f':fur,hi=fur==='#e6b37a'?'#ffc77d
 const lw=nap||pose==='lie'||pose==='roll'?Math.max(0,Math.min(1,ease)):0,resting=lw>.5,stretch=pose==='stretch',sit=pose==='sit',low=12*lw;
 const mix=(A,B,u)=>A.map((p,k)=>[p[0]+(B[k][0]-p[0])*u,p[1]+(B[k][1]-p[1])*u]);
 const droop=sick||cold||mood==='sad';c.save();c.translate(-25,5);c.rotate(-1.45*lw+(droop?-1.05*(1-lw):0)+Math.sin(t/(crouch?70:happy?125:walk?180:mood==='happy'?380:650))*(crouch?.3:happy?.24:droop?.05:.12));poly([[0,0],[-12,-8],[-14,-29],[-8,-29],[-7,-12],[3,-6]],coat,o);c.restore();
-poly(lw>0?mix([[-27,-9],[-17,-17],[8,-12],[22,0],[25,20],[-26,20],[-30,12]],[[-33,8],[-25,1],[15,1],[29,9],[29,20],[-31,20],[-32,14]],lw):stretch?[[-35,0],[-23,-10],[14,4],[34,13],[34,20],[-32,20]]:sit?[[-27,-9],[-17,-17],[8,-12],[22,0],[25,20],[-26,20],[-30,12]]:[[-27,-5],[-19,-13],[13,-13],[25,-3],[25,20],[-26,20],[-30,12]],coat,o);rect(-20,-3+low,22,3,hi);
-rect(-23,14,44,4,mark);rect(-17,-10,4,9,mark);if(age===2&&!resting){poly([[14,-6],[22,-2],[19,4],[24,8],[16,10]],hi,null)}if(age===0)rect(-20,-3+low,16,3,cream);
+const CB=lw>0?mix([[-27,-9],[-17,-17],[8,-12],[22,0],[25,20],[-26,20],[-30,12]],[[-33,8],[-25,1],[15,1],[29,9],[29,20],[-31,20],[-32,14]],lw):stretch?[[-35,0],[-23,-10],[14,4],[34,13],[34,20],[-32,20]]:sit?[[-27,-9],[-17,-17],[8,-12],[22,0],[25,20],[-26,20],[-30,12]]:[[-27,-5],[-19,-13],[13,-13],[25,-3],[25,20],[-26,20],[-30,12]];poly(CB,coat,o);rect(-20,-3+low,22,3,hi);
+rect(-23,14,44,4,mark);rect(-17,-10,4,9,mark);if(age===2&&!resting){poly([[14,-6],[22,-2],[19,4],[24,8],[16,10]],hi,null)}if(age===0)rect(-20,-3+low,16,3,cream);{const O=outfitOf(acc);if(O)COAT(c,polyPath(CB),-36,-20,36,22,O,false)}
 const gu=(t%2400)/2400,flank=groom&&Math.floor(t/2400)%3===2,fk=flank?Math.min(1,Math.sin(Math.PI*gu)*2.2):0,raise=groom&&!flank?Math.min(1,gu*7,(1-gu)*7):0,wipe=groom&&!flank&&gu>.52&&gu<.85?Math.sin((gu-.52)/.33*Math.PI):0;for(let i=0;i<4;i++){if(((groom&&!flank)||reach)&&i===3)continue;let a=-23+(i%2)*35+(i<2?5:0),q=phase+(i%2)*Math.PI+(i<2?Math.PI:0),dx=walk?Math.sin(q)*(run?11:8):0,lift=walk?Math.max(0,Math.cos(q))*(run?9:6):0;if(air){let u=Math.min(1,jump/48);dx=(i%2?1:-1)*(5+u*7);lift=3+u*9}if(crouch){lift=0;dx=i%2?4:-4}if(lw>0){dx+=((i%2?-4:4)-dx)*lw;lift*=1-lw}if(stretch)dx=i%2?10:-4;poly([[a+dx*.35,10],[a+8+dx*.35,10],[a+7+dx,23-lift],[a-3+dx,23-lift]],i<2?hi:cream,o)}
 if(blanket)quilt(c,[[-29,-10],[6,-10],[9,14],[-30,14]]);
 c.save();c.translate(13-27*fk,-15+(flank?4+15*fk+Math.sin(t/110)*fk:groom?4+raise*7-wipe*5+Math.sin(t/120)*raise:crouch?15+Math.sin(t/135)*2:lw>0?20*lw+breath*(1-lw):stretch?17:walk?Math.sin(phase*2)*1.5:breath));c.scale(age===0?1.2:age===1?1.08:1,age===0?1.2:age===1?1.08:1);c.rotate(flank?-.55*fk:groom?-.13*raise+.18*wipe:pose==='roll'?Math.sin(t/300)*.35:crouch?.18:happy?Math.sin(t/240)*.045:walk?Math.sin(phase)*.025:0);
@@ -186,7 +186,7 @@ function THIRST(R, x, y, t, k, eyes, fur, dx, dy) {
 
 // Roupinha de Réveillon no corpo todo: pinta a roupa por cima do corpo (recortada no formato dele), com barra e
 // faixa dourada, brilhinhos e botões; depois refaz o contorno. A golinha (no pescoço) continua por cima.
-const OUTFIT = { roupa_branca: ['#fbf8f1', '#e3dccd'], roupa_vermelha: ['#d63b3b', '#a92a2c'], roupa_preta: ['#2f2c35', '#1d1b22'] };
+const OUTFIT = { roupa_branca: ['#ffffff', '#c9d3df'], roupa_vermelha: ['#d63b3b', '#a92a2c'], roupa_preta: ['#2f2c35', '#1d1b22'] };
 // Na calopsita e no morcego o rosto fica no próprio corpo: a golinha da roupa caía no queixo e parecia uma barba.
 const noCollar = acc => (Array.isArray(acc) ? acc : String(acc || '').split(',')).filter(id => id && !OUTFIT[id.split('|')[0]]).join(',');
 function outfitOf(acc) { for (const id of (Array.isArray(acc) ? acc : String(acc || '').split(','))) if (OUTFIT[id]) return OUTFIT[id]; return null; }
@@ -198,6 +198,7 @@ function COAT(c, path, x0, y0, x1, y1, [a, b], buttons) {
   c.fillStyle = b; c.fillRect(x0, y1 - 7, x1 - x0, 7); c.fillRect(x1 - (x1 - x0) * .18, y0, (x1 - x0) * .18, y1 - y0);   // barra e sombrinha de um lado
   c.fillStyle = '#f2c14e'; c.fillRect(x0, y1 - 9, x1 - x0, 2);                                                         // faixa dourada
   c.fillStyle = '#fff3b0'; for (const [u, v] of [[.22, .3], [.7, .22], [.4, .62], [.8, .55], [.15, .72]]) { const x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0 - 9) * v; c.fillRect(x - 1.5, y - .5, 3, 1); c.fillRect(x - .5, y - 1.5, 1, 3); }
+  if (buttons) { const mx = (x0 + x1) / 2, w = x1 - x0; c.fillStyle = '#f2c14e'; c.beginPath(); c.moveTo(mx - w * .28, y0); c.lineTo(mx, y0 + (y1 - y0) * .5); c.lineTo(mx + w * .28, y0); c.lineTo(mx + w * .2, y0); c.lineTo(mx, y0 + (y1 - y0) * .36); c.lineTo(mx - w * .2, y0); c.closePath(); c.fill(); }   // gola em V dourada (destaca a roupa branca do peito branco)
   if (buttons) for (const v of [.3, .58]) { const x = (x0 + x1) / 2, y = y0 + (y1 - y0) * v; c.beginPath(); c.ellipse(x, y, 2.2, 2.2, 0, 0, 7); c.fillStyle = '#f2c14e'; c.fill(); }
   c.restore(); path(c); c.strokeStyle = INK; c.lineWidth = 2.5; c.stroke();
 }
@@ -263,7 +264,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
   const eat = pose === 'crouch' ? 9 + Math.abs(Math.sin(t / 260)) * 2 : 0;
   if (lw > 0 && !back) for (const s of [-1, 1]) K.poly([[s * 3, 16], [s * 13, 16], [s * 14, 23], [s * 2, 23]], hi, o);   // patinhas estendidas à frente
   c.save(); if (lw > 0) { c.translate(0, 23); c.scale(1 / (1 + .18 * lw), 1 / (1 - .42 * lw + breathe * .02)); c.translate(0, -23); }
-  c.translate(0, (sit ? -21 : -17) - (sleeve && !lw && !eat ? 6 : 0) + g.bob + eat + 22 * lw - (g.walk ? 0 : Math.sin(t / 420) * .6));   // de roupinha a cabeça sobe um pouco para a roupa aparecer
+  c.translate(0, (sit ? -21 : -17) - (sleeve && !lw && !eat ? 10 : 0) + g.bob + eat + 22 * lw - (g.walk ? 0 : Math.sin(t / 420) * .6));   // de roupinha a cabeça sobe um pouco para a roupa aparecer
   const hs = age === 0 ? 1.2 : age === 1 ? 1.08 : 1; c.scale(hs, hs); c.rotate(g.sway * .015);
   K.poly([[-24, -9], [-24, -32], [-8, -21], [8, -21], [24, -32], [24, -9], [29, 0], [29, 15], [20, 23], [-20, 23], [-29, 15], [-29, 0]], coat, o);
   if (back) {
@@ -283,7 +284,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
     if (mood === 'happy' && !closed) { K.poly([[-3, 15], [3, 15], [2, 19], [-2, 19]], '#c57979', null); K.rect(-1, 17, 3, 2, '#f2b3b0'); }
     if (thirsty && !closed) THIRST(K.rect, 0, 15, t, 1, [[-17, -8, 11, 15], [7, -8, 11, 15]], hi, 27, -24);
   }
-  ACC(c, acc, 0, -24, 22, 27, back);
+  ACC(c, sleeve && !back && !lw ? noCollar(acc) : acc, 0, -24, 22, 27, back);   // de frente o gato mostra a roupa no corpo; a golinha cobria a gola em V
   c.restore();
   if (back) K.tail([[0, 17], [-2 + sw * .3, 4], [-6 + sw, -8], [-4 + sw, -18]], 5, coat, o);
 }
