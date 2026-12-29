@@ -236,23 +236,25 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
   const lw = pose === 'lie' || pose === 'nap' ? Math.max(0, Math.min(1, ease)) : 0, breathe = pose === 'nap' ? Math.sin(t / 700) * .8 : 0;
   const o = '#75482f', orange = fur === '#e6b37a', coat = orange ? '#efa95f' : fur, hi = orange ? '#ffc77d' : fur, mark = orange ? '#b77a4c' : '#80706b';
   const K = kit(c, o), g = gait(pose, distance), sit = pose === 'sit' || lw > 0, back = facing === 'back';
+  const OF = outfitOf(acc), sleeve = OF ? OF[0] : null;   // roupinha: pernas e coxinhas na cor da roupa (de frente a cabeça cobre quase todo o corpo)
   c.translate(0, 44 / size - 23 * 1.22); c.scale(1.22, 1.22); c.translate(g.sway * .4, 0);
   if (lw > 0) { c.translate(0, 23); c.scale(1 + .18 * lw, 1 - .42 * lw + breathe * .02); c.translate(0, -23); }
   const sw = Math.sin(t / (g.walk ? 260 : 650)) * (g.walk ? 3 : 4);
   if (!back) K.tail([[8, 16], [20, 6], [23 + sw, -8], [19 + sw, -18]], 5, coat, o);
   // Pernas traseiras (aparecem nas laterais de frente; em primeiro plano de costas).
-  if (!back) for (const s of [-1, 1]) { const lift = s < 0 ? g.b : g.a; K.poly([[s * 12, sit ? 10 : 11], [s * 19, sit ? 10 : 11], [s * 20, 23 - lift], [s * 12, 23 - lift]], coat, o); K.poly([[s * 12 - s, 20 - lift], [s * 20 + s, 20 - lift], [s * 20 + s, 23 - lift], [s * 12 - s, 23 - lift]], CREAM, o, 2); }
+  if (!back) for (const s of [-1, 1]) { const lift = s < 0 ? g.b : g.a; K.poly([[s * 12, sit ? 10 : 11], [s * 19, sit ? 10 : 11], [s * 20, 23 - lift], [s * 12, 23 - lift]], sleeve || coat, o); if (sleeve) K.rect(s > 0 ? 12 : -20, 18 - lift, 8, 2, '#f2c14e'); K.poly([[s * 12 - s, 20 - lift], [s * 20 + s, 20 - lift], [s * 20 + s, 23 - lift], [s * 12 - s, 23 - lift]], CREAM, o, 2); }
   // Tronco
   const top = sit ? -9 : -5;
   K.poly([[-16, top], [16, top], [21, 6], [20, 21], [-20, 21], [-21, 6]], coat, o);
-  if (sit) for (const s of [-1, 1]) K.oval(s * 15, 16, 8, 7, coat, o);
+  if (sit) for (const s of [-1, 1]) K.oval(s * 15, 16, 8, 7, sleeve || coat, o);
   if (back) { for (let i = 0; i < 3; i++) K.rect(-13, top + 3 + i * 6, 26, 3, mark); }
   else { K.rect(-19, 2, 3, 8, mark); K.rect(16, 2, 3, 8, mark); K.poly([[-8, top + 2], [8, top + 2], [10, 9], [5, 17], [-5, 17], [-10, 9]], CREAM, null); }
   { const O = outfitOf(acc); if (O) COAT(c, polyPath([[-16, top], [16, top], [21, 6], [20, 21], [-20, 21], [-21, 6]]), -22, top, 22, 22, O, !back); }
   // Patas (de frente: dianteiras; de costas: traseiras com almofadas visíveis ao levantar)
   for (const [x0, lift] of [[-11, g.a], [4, g.b]]) {
     const yb = 23 - lift;
-    K.poly([[x0, sit ? 4 : 9], [x0 + 7, sit ? 4 : 9], [x0 + 7, yb], [x0, yb]], back ? coat : hi, o);
+    K.poly([[x0, sit ? 4 : 9], [x0 + 7, sit ? 4 : 9], [x0 + 7, yb], [x0, yb]], sleeve || (back ? coat : hi), o);
+    if (sleeve) K.rect(x0, yb - 7, 7, 2, '#f2c14e');
     K.poly([[x0 - 1, yb - 4], [x0 + 8, yb - 4], [x0 + 8, yb], [x0 - 1, yb]], back && lift > 1 ? '#e99a9d' : CREAM, o, 2);
     if (!back) { K.rect(x0 + 2, yb - 3, 1, 3, mark); K.rect(x0 + 5, yb - 3, 1, 3, mark); }
   }
@@ -310,6 +312,7 @@ function quadFacing(c, { species, fur, light, stripe, age, pose, t, distance, fa
   if (lw > 0) { c.translate(0, 44); c.scale(1 + .15 * lw, 1 - .4 * lw + breathe * .02); c.translate(0, -44); }
   const sw = Math.sin(t / (species === 'dog' ? 150 : g.walk ? 260 : 700));
   const fox = species === 'fox', dog = species === 'dog', small = species === 'rabbit' || species === 'hamster';
+  const OF = species !== 'hamster' && outfitOf(acc), leg = OF ? OF[0] : fur;   // roupinha: pernas e coxinhas na cor da roupa
   if (!back) {
     if (fox) { c.save(); c.translate(16, 26); c.rotate(sw * .08); K.poly([[0, 0], [20, -16], [28, -38], [18, -42], [6, -20], [-6, -6]], fur); K.poly([[28, -38], [18, -42], [16, -33], [24, -30]], CREAM, null); c.restore(); }
     if (dog) { c.save(); c.translate(17, 18); c.rotate(-.5 + sw * .35); K.poly([[0, 4], [3, -18], [9, -20], [6, 4]], fur); c.restore(); }
@@ -319,18 +322,19 @@ function quadFacing(c, { species, fur, light, stripe, age, pose, t, distance, fa
   const top = stand ? -12 : sit ? 2 : 6;
   if (species === 'hamster') { K.oval(0, stand ? 16 : 24, 30, stand ? 26 : 20, fur, INK); if (!back) K.oval(0, stand ? 22 : 28, 18, stand ? 15 : 11, '#fbf1de'); }
   else K.poly(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]], fur);
-  if (sit) for (const s of [-1, 1]) K.oval(s * 19, 33, 10, 8, fur, INK);
+  if (sit) for (const s of [-1, 1]) K.oval(s * 19, 33, 10, 8, leg, INK);
   if (!back && species !== 'hamster') K.poly([[-11, top + 3], [11, top + 3], [14, 20], [8, 32], [-8, 32], [-14, 20]], CREAM, null);
   { const O = outfitOf(acc); if (O && species !== 'hamster') COAT(c, polyPath(stand ? [[-16, top], [16, top], [22, 14], [22, 39], [-22, 39], [-22, 14]] : [[-21, top], [21, top], [28, 22], [25, 39], [-25, 39], [-28, 22]]), -29, top, 29, 40, O, !back); }
   if (blanket) quilt(c, [[-27, top + 4], [27, top + 4], [29, 28], [-29, 28]]);
   c.restore();
-  if (stand && species !== 'hamster') { for (const s of [-1, 1]) { K.limb(s * 12, 0, s * 13, 10, s * 5, 8 + Math.sin(t / 300 + s) * 1.5, fur); K.oval(s * 5, 8, 4, 3.5, CREAM, INK); } }
+  if (stand && species !== 'hamster') { for (const s of [-1, 1]) { K.limb(s * 12, 0, s * 13, 10, s * 5, 8 + Math.sin(t / 300 + s) * 1.5, leg); K.oval(s * 5, 8, 4, 3.5, CREAM, INK); } }
   // Patas traseiras: aparecem nas laterais, por fora do corpo, alternando com as da frente.
-  if (!back && species !== 'hamster' && !stand && lw < .5) for (const s of [-1, 1]) { const lift = (s < 0 ? g.b : g.a) * 1.2, x = s * 25 * body; K.limb(x, 30, x + s * 1.5, 36 - lift * .5, x, 41 - lift, fur); K.poly([[x - 5, 38 - lift], [x + 5, 38 - lift], [x + 6, 43 - lift], [x - 6, 43 - lift]], species === 'fox' ? '#3d302b' : CREAM); }
+  if (!back && species !== 'hamster' && !stand && lw < .5) for (const s of [-1, 1]) { const lift = (s < 0 ? g.b : g.a) * 1.2, x = s * 25 * body; K.limb(x, 30, x + s * 1.5, 36 - lift * .5, x, 41 - lift, leg); if (OF) K.rect(x - 4, 35 - lift, 8, 2, '#f2c14e'); K.poly([[x - 5, 38 - lift], [x + 5, 38 - lift], [x + 6, 43 - lift], [x - 6, 43 - lift]], species === 'fox' ? '#3d302b' : CREAM); }
   if (lw > 0 && facing !== 'back') for (const s of [-1, 1]) K.poly([[s * 3, 34], [s * 15, 34], [s * 16, 44], [s * 2, 44]], CREAM);
   if (species === 'hamster') { for (const [x, lift] of [[-13, g.a], [13, g.b]]) { K.oval(x, 41 - lift, 8, 4.5, back && lift > 1 ? '#f2b8b5' : shade(fur, -.08), INK); if (!back) K.rect(x - 4, 41 - lift, 8, 2, '#f2b8b5'); } }
   for (const [x, lift] of (stand || lw > .5 || species === 'hamster' ? [] : [[-11, g.a], [11, g.b]])) {
-    K.limb(x, sit ? 22 : 26, x + (x > 0 ? 1 : -1), 34, x, 40 - lift, fur);
+    K.limb(x, sit ? 22 : 26, x + (x > 0 ? 1 : -1), 34, x, 40 - lift, leg);
+    if (OF) K.rect(x - 4, 34 - lift, 8, 2, '#f2c14e');
     K.poly([[x - 6, 37 - lift], [x + 6, 37 - lift], [x + 7, 43 - lift], [x - 7, 43 - lift]], back && lift > 1 ? '#e99a9d' : CREAM);
   }
   const eat = pose === 'crouch' ? 11 + Math.abs(Math.sin(t / 260)) * 2.5 : 0;
