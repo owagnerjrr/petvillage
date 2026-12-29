@@ -263,7 +263,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
   const eat = pose === 'crouch' ? 9 + Math.abs(Math.sin(t / 260)) * 2 : 0;
   if (lw > 0 && !back) for (const s of [-1, 1]) K.poly([[s * 3, 16], [s * 13, 16], [s * 14, 23], [s * 2, 23]], hi, o);   // patinhas estendidas à frente
   c.save(); if (lw > 0) { c.translate(0, 23); c.scale(1 / (1 + .18 * lw), 1 / (1 - .42 * lw + breathe * .02)); c.translate(0, -23); }
-  c.translate(0, (sit ? -21 : -17) + g.bob + eat + 22 * lw - (g.walk ? 0 : Math.sin(t / 420) * .6));
+  c.translate(0, (sit ? -21 : -17) - (sleeve && !lw && !eat ? 6 : 0) + g.bob + eat + 22 * lw - (g.walk ? 0 : Math.sin(t / 420) * .6));   // de roupinha a cabeça sobe um pouco para a roupa aparecer
   const hs = age === 0 ? 1.2 : age === 1 ? 1.08 : 1; c.scale(hs, hs); c.rotate(g.sway * .015);
   K.poly([[-24, -9], [-24, -32], [-8, -21], [8, -21], [24, -32], [24, -9], [29, 0], [29, 15], [20, 23], [-20, 23], [-29, 15], [-29, 0]], coat, o);
   if (back) {
