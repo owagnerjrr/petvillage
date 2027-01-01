@@ -517,7 +517,8 @@ function xmasTree(c, env) {
 // ---------- Réveillon: fogos de artifício ----------
 // Tudo sai do relógio (sem estado): cada fatia de 450 ms pode ter um fogo, com chance que depende da hora.
 // 31/12: alguns a partir das 20h, mais a partir das 23h30 e uma chuva deles na virada; no dia 1º vão diminuindo até as 2h.
-export const isNewYearSeason = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
+// Ano Novo: de 26/12 até as 6h do dia 1º (depois da virada a decoração sai e os adereços deixam de ser vendidos).
+export const isNewYearSeason = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() < 6);
 export function fireworkRate(d) {
   const m = d.getMonth(), D = d.getDate(), h = d.getHours() + d.getMinutes() / 60;
   if (m === 11 && D === 31) return h >= 23 + 59 / 60 ? 450 : h >= 23.5 ? 1800 : h >= 20 ? 6000 : 0;

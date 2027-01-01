@@ -456,9 +456,9 @@ r = await call(pet, 'A', 'GET'); ok(r.code === 200 && r.body.pet === null, 'entr
     g = await call(rewards, 'R', 'POST', { action: 'mg_start' }); await q`UPDATE minigame_plays SET started_at=now()-interval '31 seconds' WHERE id=${Number(g.body.playId)}`;
     await call(rewards, 'R', 'POST', { action: 'mg_finish', playId: g.body.playId, score: 36 }); ok(globalThis.__pushed.length === np, 'não avisa de novo quem já estava atrás');
     await q`DELETE FROM push_subs WHERE endpoint=${subB2.endpoint}`; delete globalThis.__pvHour; }
-  // Chapéu de festa: só vende no fim de ano (26/12 a 6/1, horário de Brasília)
+  // Chapéu de festa: só vende no fim de ano (26/12 até as 6h do dia 1º, horário de Brasília)
   { const { inSeason, CATALOG: CC } = await import(new URL('../api/_catalog.js', import.meta.url));
-    ok(!inSeason(CC.festa, new Date('2026-12-20T15:00:00Z')) && inSeason(CC.festa, new Date('2026-12-31T23:00:00Z')) && inSeason(CC.festa, new Date('2027-01-06T12:00:00Z')) && !inSeason(CC.festa, new Date('2027-01-07T12:00:00Z')) && inSeason(CC.laco), 'época do chapéu de festa');
+    ok(!inSeason(CC.festa, new Date('2026-12-20T15:00:00Z')) && inSeason(CC.festa, new Date('2026-12-31T23:00:00Z')) && inSeason(CC.festa, new Date('2027-01-01T05:00:00Z')) && !inSeason(CC.festa, new Date('2027-01-01T12:00:00Z')) && inSeason(CC.laco), 'época do chapéu de festa');
     r = await call(shop, 'B', 'POST', { action: 'buy', item: 'festa' }); ok(inSeason(CC.festa) ? r.code !== 400 || /moedas/i.test(r.body.error) : r.code === 400, 'chapéu de festa fora de época não vende'); }
   // Sugestões e erros enviados pelo jogo
   const logH = await load('log.js');
