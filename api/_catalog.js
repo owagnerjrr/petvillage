@@ -36,7 +36,7 @@ function easter(y) { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d =
 export function inSeason(item, now = new Date()) {
   if (!item?.season) return true;
   const d = new Date(now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
-  if (item.season === 'newyear') return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() <= 6);
+  if (item.season === 'newyear') return (d.getMonth() === 11 && d.getDate() >= 26) || (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() < 6);   // 26/12 até a madrugada do dia 1º
   if (item.season === 'carnival') { const e = easter(d.getFullYear()), tue = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 47), k = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - tue) / 864e5); return k >= -14 && k <= 1; }
   return true;
 }
