@@ -1,7 +1,7 @@
 // Código principal do Pet Village (antes ficava dentro do index.html; separado para permitir a
 // política de segurança que só aceita scripts vindos de arquivos do próprio site).
 // ---------- Aviso automático de erros (vai para os logs da Vercel) ----------
-const VERSION='2027-01-29';let reported=0;
+const VERSION='2027-02-01';let reported=0;
 window.reportError=(e,where='')=>{try{if(reported++>=5)return;const msg=String(e?.message||e),stack=String(e?.stack||'');console.error(e);fetch('/api/log',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({msg,stack,where,url:location.pathname,v:VERSION}),keepalive:true}).catch(()=>{})}catch{}};
 addEventListener('error',ev=>reportError(ev.error||ev.message,'window'));addEventListener('unhandledrejection',ev=>reportError(ev.reason,'promise'));
 import {ACC_SLOT,drawPet} from './sprites.js';
@@ -13,6 +13,7 @@ import * as Sound from './audio.js';
 import {isXmas} from './nav.js';
 import * as Wild from './critters.js';
 import {openWalk,WALK_ITEMS} from './walk.js';
+import {playEvolution} from './evolve.js';
 // Minijogos e horta só baixam quando o jogador abre (deixa a primeira abertura mais leve).
 const lazy=(file,name)=>async(...a)=>(await import(file))[name](...a);
 const openMinigame=lazy('./minigame.js','openMinigame'),openKartGame=lazy('./kart.js','openKart'),openHideSeek=lazy('./hide.js','openHideSeek'),hortaUI=lazy('./horta.js','openHorta');
@@ -346,6 +347,7 @@ function openPersona(){if(!p||p.died)return;$('items').hidden=true;const P=perso
  for(const [lbl,v,a,b] of [['⚡ Energia',P.energy,'Calminho','Agitado'],['🔎 Curiosidade',P.curiosity,'Caseiro','Explorador'],['💗 Carinho',P.affection,'Independente','Grudento']]){
   const tr=document.createElement('div');tr.className='tr';const t=document.createElement('b');t.className='t';t.textContent=lbl;const bar=document.createElement('div');bar.className='bar';const i=document.createElement('i');i.style.left='calc('+Math.round(v*100)+'% - 8px)';bar.append(i);
   const ends=document.createElement('div');const e1=document.createElement('span');e1.textContent=a;const e2=document.createElement('span');e2.textContent=b;ends.append(e1,e2);tr.append(t,bar,ends);wrap.append(tr)}
+ {const st=ageStage(ageDays());if(st>0){const rb=document.createElement('button');rb.className='ghost';rb.style.cssText='width:100%;margin:4px 0 8px';rb.textContent='✨ Rever a transformação';rb.onclick=()=>{box.remove();showEvolution(st-1,st)};wrap.append(rb)}}
  {const v=Math.round(bond()),row=document.createElement('div');row.className='tr';const t=document.createElement('b');t.className='t';t.textContent='💞 Vínculo com você';const hs=document.createElement('div');hs.style.cssText='font-size:20px;letter-spacing:2px';hs.textContent='♥'.repeat(Math.round(v/20))+'♡'.repeat(5-Math.round(v/20));hs.style.color='#e0607a';
   const sm=document.createElement('small');sm.textContent=bondName(v)+' · cresce com carinho, brincadeiras e cuidados; diminui se ficar dias sem aparecer';sm.style.cssText='display:block;opacity:.75';row.append(t,hs,sm);wrap.append(row)}
  const fly=kind==='bird'||kind==='bat',tips=[];
@@ -408,6 +410,14 @@ function showFarewell(){if(p?.died&&authenticated){$('faretext').textContent=p.n
 setInterval(()=>{if(document.hidden||!p||fullLayers.length)return;const soon=new Date(Date.now()+150000),ts=timeState(soon);if(Math.floor(ts.h*6)===Math.floor(timeState().h*6))return;
  const env={ts,cls:weatherClass(weather.code),season:season(soon,coords?.lat),room:hostDecor?hostRoom:{wall:p?.layout?.wall,floor:p?.layout?.floor,curtain:p?.layout?.curtain},ny:isNewYearSeason()?(new Date().getMonth()===11?new Date().getFullYear()+1:new Date().getFullYear()):0},idle=f=>(window.requestIdleCallback||setTimeout)(f,{timeout:2000});
  if(indoors)idle(()=>prewarmBackdrop('house',env));else{idle(()=>prewarmBackdrop('garden',env,'sky'));setTimeout(()=>idle(()=>prewarmBackdrop('garden',env,'land')),700)}},30000);
+// Transformação: quando muda de fase (filhote → jovem → adulto) aparece a cena especial. A última fase vista fica
+// guardada neste aparelho; na primeira vez só anota, para não mostrar a transformação de uma fase que já passou.
+function showEvolution(from,to){if(!p)return;const kind=KIND[p.species],fur=colors[p.color],lk=look(p.species),acc=petAcc();
+ playEvolution({name:p.name,from,to,drawPet:(c,stage,t)=>drawPet(c,{species:kind,fur,...lk,age:stage,x:0,y:-44,dir:1,facing:'front',pose:'sit',mood:'happy',acc,elapsed:t,distance:0,t}),
+  sound:{tap:()=>Sound.sfx.tap(),bell:()=>Sound.sfx.bell(),coin:()=>Sound.sfx.coin(),voice:()=>Sound.voice(kind,to,'happy')},onDone:()=>{if(to===2)moment(p.name+' virou adulto 🎓');else if(to===1)moment(p.name+' virou jovem ✨')}})}
+function checkStage(){if(!p||p.died||document.hidden||bath||editing||document.querySelector('.mgbox,.evolve'))return;const st=ageStage(ageDays()),k='pv-stage-'+(p.id||p.name);let v=null;try{v=localStorage.getItem(k)}catch{}
+ if(v===null){try{localStorage.setItem(k,st)}catch{}return}if(st>+v){try{localStorage.setItem(k,st)}catch{}showEvolution(+v,st)}}
+setTimeout(checkStage,4000);setInterval(checkStage,30000);
 needs();setInterval(needs,30000);setInterval(dirtTick,30000);setTimeout(newYearCard,3500);setInterval(newYearCard,60000);setTimeout(bdayCard,5000);setTimeout(showNews,4200);setInterval(bdayCard,60000);setTimeout(carnivalCard,6500);setInterval(carnivalCard,60000);
 
 // ---------- Desenho auxiliar ----------
@@ -806,7 +816,7 @@ function stat(k,n=1){if(!p)return 0;p.stats??={};p.stats[k]=(p.stats[k]||0)+n;sa
 async function unlock(id){if(!p||!ACH[id])return;p.ach??={};if(p.ach[id])return;p.ach[id]=Date.now();save();let reward=ACH[id][3];
  if(social?.online()&&p.id){try{const r=await social.call('rewards',{action:'achievement',id});p.coins=r.coins;reward=r.reward}catch{delete p.ach[id];save();return}}else p.coins+=reward;   // servidor recusou ou sem rede: tenta de novo depois
  save();if(reward){Sound.sfx.coin();toast('🏆 '+ACH[id][1]+'  +'+reward+' 🪙',4000)}}
-function checkAch(){if(!p)return;const s=p.stats||{};if(s.love>=10)unlock('carinho_10');if(s.love>=100)unlock('carinho_100');if(s.clean>=5)unlock('limpeza_5');if(ageDays()>=30&&!p.ach?.adulto){unlock('adulto');setTimeout(()=>moment(p.name+' virou adulto 🎓'),1500)}const st=p.daily?.streak||0;if(st>=3)unlock('sequencia_3');if(st>=7)unlock('sequencia_7');if(st>=30)unlock('sequencia_30');if(accList().length)unlock('acessorio');if(p.acc==='gorro')unlock('natal')}
+function checkAch(){if(!p)return;const s=p.stats||{};if(s.love>=10)unlock('carinho_10');if(s.love>=100)unlock('carinho_100');if(s.clean>=5)unlock('limpeza_5');if(ageDays()>=30&&!p.ach?.adulto){unlock('adulto')}const st=p.daily?.streak||0;if(st>=3)unlock('sequencia_3');if(st>=7)unlock('sequencia_7');if(st>=30)unlock('sequencia_30');if(accList().length)unlock('acessorio');if(p.acc==='gorro')unlock('natal')}
 async function loadRewards(){if(!social?.online()||!p?.id)return;try{acceptInviteLink();const r=await social.call('rewards');p.coins=r.coins;p.daily=r.daily;p.missions=r.missions;syncTricks(r.tricks);mergeAlbum(r.album);badge();p.ach??={};for(const a of r.achievements)p.ach[a]??=1;save();checkAch();if(!r.daily.claimedToday)showDaily()}catch{}}
 function localDaily(){p.daily??={streak:0,best:0,last:''};const today=new Date().toDateString(),y=new Date(Date.now()-DAY).toDateString();return{today,y}}
 function showDaily(){if(!p||p.died)return;const d=p.daily||{streak:0};const next=(d.streak%7);$('dailyDays').replaceChildren(...DAILY.map((v,k)=>{const s=document.createElement('span');s.textContent='Dia '+(k+1)+'\n'+v+'🪙'+(k===6?'\n+🏅':'');s.style.whiteSpace='pre-line';if(k<next)s.className='done';if(k===next)s.className='today';return s}));
