@@ -1,6 +1,6 @@
 export const WHITEFACE='#a8aab3';
 // Canvas renderer: local coordinates, ground at y=44. No network dependencies.
-export function drawPet(c,{species='cat',fur='#e6b37a',light='#f8d69d',stripe='#b57c52',age=0,x=160,y=400,dir=1,pose='sit',elapsed=0,distance=0,jump=0,blanket=false,facing='side',mood='neutral',stuffed=0,ease=1,acc=null,thirsty=false}={}){
+function drawPetInner(c,{species='cat',fur='#e6b37a',light='#f8d69d',stripe='#b57c52',age=0,x=160,y=400,dir=1,pose='sit',elapsed=0,distance=0,jump=0,blanket=false,facing='side',mood='neutral',stuffed=0,ease=1,acc=null,thirsty=false}={}){
 // Calopsita cara-branca: corpo cinza, cara e crista brancas, sem as bochechas laranja.
 const whiteface=species==='bird'&&fur===WHITEFACE;if(whiteface)light='#f8f6ef';
 const ink='#674939',cream='#fff0d4',baby=age===0,t=elapsed;
@@ -9,7 +9,7 @@ const rect=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
 const oval=(x,y,a,b,f)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fillStyle=f;c.fill()};
 const limb=(x,y,ex,ey,px,py)=>{c.lineJoin='round';c.lineCap='round';for(const [w,f] of [[11,ink],[7,fur]]){c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.lineTo(px,py);c.lineWidth=w;c.strokeStyle=f;c.stroke()}};
 const paw=(x,y,r=0,pf=cream)=>{c.save();c.translate(x,y);c.rotate(r);poly([[-5,-4],[4,-4],[7,1],[5,5],[-5,5],[-7,1]],pf);rect(-2,1,1,3,stripe);c.restore()};
-const eye=(x,y,closed,lid)=>{rect(x,y,12,closed?3:15,'#49382e');if(!closed){rect(x+2,y+2,5,5,'#fff5dc');rect(x+8,y+9,2,2,'#fff5dc');if(lid)rect(x-1,y+11,14,5,lid)}};
+const eye=(x0,y0,closed,lid)=>{if(closed){rect(x0,y0,12,3,'#49382e');return}const [x,y,w,h]=eyeBox(x0,y0,12,15);rect(x,y,w,h,'#49382e');rect(x+2,y+2,w*.42,h*.33,'#fff5dc');rect(x+w-4,y+h-6,2,2,'#fff5dc');eyeExtras(rect,x,y,w,h);if(lid)rect(x-1,y+h-4,w+2,5,lid)};
 const walk=pose==='walk'||pose==='run',run=pose==='run',cold=pose==='cold',sick=pose==='sick',nap=pose==='nap',groom=pose==='groom',happy=['purr','love','knead'].includes(pose),crouch=pose==='crouch',air=pose==='jump',reach=pose==='reach',hang=pose==='hang',closed=nap||hang||happy||cold||t%(BLINK[species]||3900)<140;
 c.save();c.globalAlpha=.24;oval(x,y+44,Math.max(18,35-jump*.18),5,'#403a32');c.restore();c.save();c.translate(x+(cold?Math.sin(t/32)*1.8:0),y-jump);let size=([.76,.89,1][age]||1)*(species==='hamster'?.72:1);c.scale(dir*size,size);if(baby&&walk)c.rotate(Math.sin(distance/4)*.045);
 if(species==='hamster'){drawHamster(c,{fur,age,pose,t,distance,facing:pose==='stand'?'front':facing,closed,size,mood,stuffed,ease,jump,blanket,sick,cold,acc,thirsty});c.restore();return}
@@ -111,6 +111,19 @@ c.restore();
 // ---------------------------------------------------------------------------
 const FACING_POSES = new Set(['walk', 'run', 'sit', 'lie', 'nap']);
 const INK = '#674939', CREAM = '#fff0d4';
+// Fase do bichinho que está sendo desenhado agora: muda a carinha (olhos, tufinho, bigodes), não só o tamanho.
+let AGE = 1, SPECIES = 'cat', FUR = '#e6b37a';
+export function drawPet(c, o = {}) { AGE = o.age ?? 0; SPECIES = o.species || 'cat'; FUR = o.fur || '#e6b37a'; return drawPetInner(c, o); }
+// Olhos por fase: filhote tem olhão redondo com dois brilhos; adulto tem olho menor, amendoado, com pálpebra e sobrancelha.
+function eyeBox(x, y, w, h) {
+  if (AGE === 0) { const nw = w * 1.3, nh = h * 1.22; return [x - (nw - w) / 2, y - (nh - h) / 2 + 1, nw, nh]; }
+  if (AGE === 2) { const nw = w * .96, nh = h * .74; return [x + (w - nw) / 2, y + (h - nh) * .65, nw, nh]; }
+  return [x, y, w, h];
+}
+function eyeExtras(R, x, y, w, h) {
+  if (AGE === 0) { R(x + w * .58, y + h * .6, Math.max(2, w * .18), Math.max(2, w * .18), '#fff8e6'); }
+  if (AGE === 2) { R(x - 1, y - 1, w + 2, 2, '#2f2622'); if (SPECIES !== 'bird') R(x + w * .15, y - 5, w * .75, 2, shade(FUR, -.35)); }   // calopsita sem sobrancelha (ficava com cara de brava)
+}
 // Cobertor de verdade: manta xadrez com barra clara, contorno e franjinhas na borda de baixo.
 // pts = [canto sup. esq., canto sup. dir., canto inf. dir., canto inf. esq.]
 function quilt(c, pts, wrap = false) {
@@ -276,7 +289,7 @@ function catFacing(c, { fur, age, pose, t, distance, facing, blanket, closed, si
     for (let i = -1; i <= 1; i++) K.rect(i * 8 - 2, -20, 4, 9, mark);
     for (const a of [-17, 7]) {
       if (closed) { K.rect(a, 2, 10, 2, o); K.rect(a + 2, 0, 6, 2, o); }
-      else { K.rect(a, -8, 11, 15, '#392e2e'); K.rect(a + 1, -6, 9, 10, '#51413b'); K.rect(a + 2, -6, 4, 5, '#fff9eb'); K.rect(a + 7, 1, 2, 2, '#fff9eb'); if (mood === 'happy') K.rect(a - 1, 4, 13, 4, hi); else if (mood === 'sad') K.rect(a, -8, 11, 4, hi); }
+      else { const [x, y, w, h] = eyeBox(a, -8, 11, 15); K.rect(x, y, w, h, '#392e2e'); K.rect(x + 1, y + 2, w - 2, h * .66, '#51413b'); K.rect(x + 2, y + 2, w * .36, h * .33, '#fff9eb'); K.rect(x + w - 4, y + h - 6, 2, 2, '#fff9eb'); eyeExtras(K.rect, x, y, w, h); if (mood === 'happy') K.rect(x - 1, y + h - 4, w + 2, 4, hi); else if (mood === 'sad') K.rect(x, y, w, 4, hi); }
     }
     K.poly([[-14, 9], [-8, 4], [8, 4], [14, 9], [12, 17], [6, 20], [-6, 20], [-12, 17]], CREAM, null);
     K.rect(-24, 8, 7, 4, '#e99a9d'); K.rect(17, 8, 7, 4, '#e99a9d'); K.poly([[-4, 8], [4, 8], [0, 12]], '#c57979', null);
@@ -381,9 +394,10 @@ function flyerBack(c, { species, fur, light, stripe, age, pose, t, distance, siz
 // Desenhadas de frente, centradas em (0, 0); `back` desenha a nuca.
 // ---------------------------------------------------------------------------
 function faceEyes(K, x, y, w, h, closed, mood, lidColor, iris) {
+  [x, y, w, h] = eyeBox(x, y, w, h);
   if (closed) { K.rect(x, y + h / 2, w, 2, '#3b2e2a'); K.rect(x + 2, y + h / 2 - 2, w - 4, 2, '#3b2e2a'); return; }
   K.rect(x, y, w, h, '#2f2622'); if (iris) K.rect(x + 1, y + 2, w - 2, h - 4, iris);
-  K.rect(x + 1, y + 1, Math.max(3, w * .4), Math.max(3, h * .35), '#fff8e6'); K.rect(x + w - 3, y + h - 4, 2, 2, '#fff8e6');
+  K.rect(x + 1, y + 1, Math.max(3, w * .4), Math.max(3, h * .35), '#fff8e6'); K.rect(x + w - 3, y + h - 4, 2, 2, '#fff8e6'); eyeExtras(K.rect, x, y, w, h);
   if (mood === 'happy') K.rect(x - 1, y + h - 4, w + 2, 5, lidColor);
   if (mood === 'sad') K.rect(x - 1, y - 1, w + 2, 4, lidColor);
 }
@@ -519,9 +533,27 @@ function drawHamster(c, { fur, pose, t, distance, facing, closed, size, mood, st
 // Acessórios combinados: um por região — pescoço, cabeça e enfeite (laço/flor). Vários vêm separados por vírgula.
 export const ACC_SLOT = { plumas: 'head', colar: 'neck', chapeu: 'head', gorro: 'head', festa: 'head', coroa: 'head', bone: 'head', laco: 'deco', flor: 'deco', cachecol: 'neck', gravata: 'neck', bandana: 'neck', capacete: 'head', capacete_ouro: 'head', oculos: 'deco', medalha: 'neck', roupa_branca: 'neck', roupa_vermelha: 'neck', roupa_preta: 'neck', tiara_ny: 'head', oculos_ny: 'deco' };
 const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
-function ACC(c, acc, cx, top, bottom, w, back = false) {
+// Detalhes de fase no rosto (chamado junto dos acessórios, que já sabem onde fica a cabeça):
+// filhote ganha um tufinho de pelo no alto da cabeça; adulto (gato, raposa, coelho, hamster) ganha bigodes.
+function FACE(c, cx, top, bottom, w, back) {
+  if (back) return;
+  const K = kit(c);
+  if (AGE === 0 && SPECIES !== 'bird' && SPECIES !== 'bat') {
+    c.save(); c.translate(cx, top + 3);
+    K.poly([[-6, 2], [-3, -6], [0, 2]], FUR, INK, 1.2); K.poly([[-1, 2], [3, -8], [6, 2]], FUR, INK, 1.2); K.rect(-6, 1, 12, 3, FUR);
+    c.restore();
+  }
+  if (AGE === 2 && (SPECIES === 'cat' || SPECIES === 'fox' || SPECIES === 'rabbit' || SPECIES === 'hamster')) {
+    const my = bottom - (bottom - top) * .3;
+    c.save(); c.globalAlpha = .75;
+    for (const s of [-1, 1]) for (const [dy, dy2] of [[-2, -5], [1, 1], [4, 7]]) K.stroke([[cx + s * w * .5, my + dy], [cx + s * w * 1.02, my + dy2]], 1, INK);
+    c.restore();
+  }
+}
+function ACC(c, acc, cx, top, bottom, w, back = false) { FACE(c, cx, top, bottom, w, back); ACC0(c, acc, cx, top, bottom, w, back); }
+function ACC0(c, acc, cx, top, bottom, w, back = false) {
   if (!acc) return;
-  if (acc.includes(',')) { for (const a of acc.split(',').filter(Boolean).sort((x, y) => (SLOT_ORDER[ACC_SLOT[x.split('|')[0]]] ?? 1) - (SLOT_ORDER[ACC_SLOT[y.split('|')[0]]] ?? 1))) ACC(c, a, cx, top, bottom, w, back); return; }
+  if (acc.includes(',')) { for (const a of acc.split(',').filter(Boolean).sort((x, y) => (SLOT_ORDER[ACC_SLOT[x.split('|')[0]]] ?? 1) - (SLOT_ORDER[ACC_SLOT[y.split('|')[0]]] ?? 1))) ACC0(c, a, cx, top, bottom, w, back); return; }
   // Itens criados no painel: "modelo|#cor" reaproveita o desenho com outra cor.
   let tint = null; if (acc.includes('|')) [acc, tint] = acc.split('|');
   const T = d => tint || d, D = d => tint ? shade(tint, -.22) : d;
