@@ -49,18 +49,18 @@ if(species==='bird'||species==='bat'){
   if(flying)for(const side of [-1,1]){c.save();c.scale(side,1);c.translate(14,4);c.rotate(-.5+flap*.75);poly([[0,-4],[38,-14],[46,-6],[34,8],[0,14]],wing);rect(18,-6,14,4,'#f7f3e6');c.restore()}
  }
  oval(0,14,22,26,fur);ink&&(()=>{c.strokeStyle=ink;c.lineWidth=2.5;c.beginPath();c.ellipse(0,14,22,26,0,0,Math.PI*2);c.stroke()})();
- if(!bat)oval(2,20,13,16,shade(fur,.12));{const O=outfitOf(acc);if(O)COAT(c,ellPath(0,14,22,26),-24,0,24,42,O,true)}
+ if(!bat)oval(2,20,13,16,shade(fur,.12));else if(age===2)poly([[-11,6],[11,6],[7,14],[3,11],[0,16],[-3,11],[-7,14]],shade(fur,.22),null);{const O=outfitOf(acc);if(O)COAT(c,ellPath(0,14,22,26),-24,0,24,42,O,true)}
  if(!flying){
-  if(bat)for(const side of [-1,1]){c.save();c.scale(side,1);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));c.restore()}
+  if(bat)for(const side of [-1,1]){const wk=[.82,1,1.22][age]||1;c.save();c.scale(side,1);c.translate(10,-6);c.scale(wk,wk);c.translate(-10,6);poly(hang?[[-2,-6],[24,-2],[26,26],[14,40],[-2,38]]:[[10,-6],[26,0],[28,24],[20,36],[12,30]],wing);rect(hang?8:16,4,2,22,shade(wing,-.2));if(age===2&&!hang){poly([[24,-2],[29,-7],[27,1]],cream,null);rect(19,10,2,16,shade(wing,-.2))}c.restore()}   // asas: filhote pequenas, adulto grandes com garrinha
   else for(const side of [-1,1]){c.save();c.scale(side,1);poly([[12,-4],[24,4],[26,24],[20,40],[13,30]],wing);rect(18,8,6,4,'#f7f3e6');rect(19,14,5,3,'#f7f3e6');c.restore()}
  }
  if(blanket&&!flying)quilt(c,[[-27,4],[27,4],[18,34],[-18,34]],true);
  c.save();c.translate(hang?0:8+(bat?0:Math.max(-1,bob)*3.5)+(eating?8:0),-13+(bat?0:Math.abs(bob)*1.2)+(eating?8+peck*8:0));let hs=baby?1.15:age===1?1.06:1;c.scale(hs,hs);
- if(bat){poly([[-23,-7],[-28,-39],[-9,-24],[9,-24],[28,-39],[23,-7]],fur);poly([[-23,-31],[-13,-23],[-21,-15]],light,null);poly([[23,-31],[13,-23],[21,-15]],light,null)}
+ if(bat){const et=[-31,-39,-46][age]??-39,ex=[25,28,30][age]??28;poly([[-23,-7],[-ex,et],[-9,-24],[9,-24],[ex,et],[23,-7]],fur);poly([[-23,et+8],[-13,-23],[-21,-15]],light,null);poly([[23,et+8],[13,-23],[21,-15]],light,null)}   // orelhas: filhote curtinhas, adulto bem pontudas
  else{const up=happy||air||flying||walk||mood==='happy'?1:nap||mood==='sad'||sick?0:.55;c.save();c.translate(2,-16);c.rotate(-(1-up)*.95);poly([[-9,0],[-2,-28],[7,-17],[13,-1]],light);poly([[-2,-28],[3,-34],[6,-20]],light);c.restore()}
  poly([[-23,-15],[-12,-25],[13,-25],[24,-12],[25,10],[12,20],[-14,20],[-25,8]],bat?fur:light);
  eye(-16,-10,closed,mood==='happy'&&!bat?light:null);eye(5,-10,closed,mood==='happy'&&!bat?light:null);
- if(bat){rect(-4,5,8,4,'#49382e');poly([[-8,9],[-3,9],[-5,15]],cream,null);poly([[3,9],[8,9],[5,15]],cream,null)}else{if(!whiteface){oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53')}poly([[-5,3],[7,3],[1,12]],'#bd9862')}
+ if(bat){rect(-4,5,8,4,'#49382e');if(age===0)poly([[-2,9],[2,9],[0,13]],cream,null);else{const fl=age===2?18:15;poly([[-8,9],[-3,9],[-5,fl]],cream,null);poly([[3,9],[8,9],[5,fl]],cream,null)}}   // presinhas: filhote um dentinho, adulto presas maioreselse{if(!whiteface){oval(-15,8,7,6,'#e99c53');oval(15,8,7,6,'#e99c53')}poly([[-5,3],[7,3],[1,12]],'#bd9862')}
  ACC(c,noCollar(acc),0,-24,19,24);c.restore();
  if(eating)c.restore();
  if(hang){rect(-9,40,4,7,ink);rect(5,40,4,7,ink)}
@@ -538,7 +538,7 @@ const SLOT_ORDER = { neck: 0, head: 1, deco: 2 };
 function FACE(c, cx, top, bottom, w, back) {
   if (back) return;
   const K = kit(c);
-  if (AGE === 0 && SPECIES !== 'bird' && SPECIES !== 'bat') {
+  if (AGE === 0 && SPECIES !== 'bird') {
     c.save(); c.translate(cx, top + 3);
     K.poly([[-6, 2], [-3, -6], [0, 2]], FUR, INK, 1.2); K.poly([[-1, 2], [3, -8], [6, 2]], FUR, INK, 1.2); K.rect(-6, 1, 12, 3, FUR);
     c.restore();
